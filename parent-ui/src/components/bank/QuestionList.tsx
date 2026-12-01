@@ -3,25 +3,19 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Globe,
-  Image as ImageIcon,
-  Pencil,
   Plus,
   Search,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { resolveMediaUrl } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import { FieldDescription } from '@/components/ui/field';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Toolbar, ToolbarGroup, ToolbarSeparator } from '@/components/ui/toolbar';
-import { Count, MathText, Stars, answerOf, dot, labels, questionImages } from './shared';
+import QuestionListRows from './QuestionListRows';
+import { Count } from './shared';
 
 type Props = {
   items: any[];
@@ -32,11 +26,16 @@ type Props = {
   hasFilters: boolean;
   selected: string[];
   pausedCount: number;
+  showAll: boolean;
   bankFilter: string;
+  banks: string[];
   bulkPending: boolean;
   deleteBankPending: boolean;
   onPage: (page: number) => void;
   onToggle: (id: string) => void;
+  onToggleShowAll: () => void;
+  onBank: (bank: string) => void;
+  onToggleEnabled: (id: string, enabled: boolean) => void;
   onSelectPage: () => void;
   onSelectAll: (checked: boolean) => void;
   onClearSelection: () => void;
@@ -79,18 +78,6 @@ function EmptyState({
   );
 }
 
-function firstPreviewMedia(q: any): string {
-  const imgs = questionImages(q);
-  if (imgs.length) return imgs[0];
-  if (Array.isArray(q?.optionImages)) {
-    const found = q.optionImages.find(
-      (s: any) => typeof s === 'string' && /^(\/api\/media\/|https?:\/\/|data:image\/)/.test(s.trim()),
-    );
-    if (found) return found.trim();
-  }
-  return '';
-}
-
 /** 题目列表：桌面表格 / 手机卡片共用同一页数据，勾选只作用于当前页。 */
 export default function QuestionList(props: Props) {
   const {
@@ -102,6 +89,7 @@ export default function QuestionList(props: Props) {
     hasFilters,
     selected,
     pausedCount,
+    showAll,
     bankFilter,
     bulkPending,
     deleteBankPending,
@@ -148,8 +136,39 @@ export default function QuestionList(props: Props) {
           <>
             <ToolbarGroup>
               <Count value={total} suffix="道题目" />
-              {pausedCount > 0 && <Count value={pausedCount} suffix="道已暂停" />}
+              {pausedCount > 0 && (
+                <Button
+                  size="sm"
+                  variant={showAll ? 'secondary' : 'outline'}
+                  onClick={props.onToggleShowAll}
+                >
+                  {showAll ? `隐藏已暂停（${pausedCount}）` : `查看已暂停（${pausedCount}）`}
+                </Button>
+              )}
             </ToolbarGroup>
+            {/* 题库标签：点一下只看这个题库，和「筛选」里的题库条件共用同一个状态；题库会增减，所以横向滚动 */}
+            {props.banks.length > 0 && (
+              <ToolbarGroup className="min-w-0 flex-1 overflow-x-auto">
+                <div className="flex items-center gap-1 py-0.5" role="group" aria-label="按题库筛选">
+                  {['all', ...props.banks].map(bank => {
+                    const active = bankFilter === bank;
+                    return (
+                      <Button
+                        key={bank}
+                        size="sm"
+                        variant={active ? 'secondary' : 'ghost'}
+                        aria-pressed={active}
+                        className="shrink-0"
+                        title={bank === 'all' ? '全部题库' : bank}
+                        onClick={() => props.onBank(bank)}
+                      >
+                        {bank === 'all' ? '全部' : bank}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </ToolbarGroup>
+            )}
             <ToolbarGroup className="ms-auto">
               {bankFilter !== 'all' && (
                 <Button
@@ -173,179 +192,35 @@ export default function QuestionList(props: Props) {
         )}
       </Toolbar>
 
-      <div className="hidden md:block">
-        <Table className="min-w-[800px] text-sm">
-          <TableHeader className="bg-muted/50 text-xs text-muted-foreground">
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="w-10 px-3">
-                <Checkbox
-                  aria-label="全选当前页"
-                  checked={allSelected}
-                  onCheckedChange={checked => props.onSelectAll(checked === true)}
-                />
-              </TableHead>
-              <TableHead className="px-3">题目</TableHead>
-              <TableHead className="w-20 px-3">题型</TableHead>
-              <TableHead className="w-20 px-3">科目</TableHead>
-              <TableHead className="w-20 px-3">年级</TableHead>
-              <TableHead className="w-24 px-3">难度</TableHead>
-              <TableHead className="w-[18%] px-3">答案</TableHead>
-              <TableHead className="w-28 px-3 text-right">操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((q: any) => {
-              const thumb = firstPreviewMedia(q);
-              return (
-                <TableRow key={q.id} className="cursor-pointer" onClick={() => props.onOpen(q.id)}>
-                  <TableCell className="px-3" onClick={e => e.stopPropagation()}>
-                    <Checkbox
-                      aria-label="选择题目"
-                      checked={selected.includes(q.id)}
-                      onCheckedChange={() => props.onToggle(q.id)}
-                    />
-                  </TableCell>
-                  <TableCell className="max-w-0 px-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className={'size-1.5 shrink-0 rounded-full ' + (dot[q.type] || dot.single)} />
-                      <MathText text={q.q} className="truncate" />
-                      {q.enabled === false && (
-                        <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px]">
-                          暂停
-                        </Badge>
-                      )}
-                      {thumb && (
-                        <span className="inline-flex shrink-0 items-center gap-1" title="含配图">
-                          <img
-                            src={resolveMediaUrl(thumb)}
-                            alt=""
-                            loading="lazy"
-                            className="size-5 rounded border bg-muted/20 object-cover"
-                          />
-                          <ImageIcon className="size-3.5 text-muted-foreground sr-only" aria-label="含配图" />
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="px-3">
-                    <Badge variant="secondary">{labels[q.type] || '单选'}</Badge>
-                  </TableCell>
-                  <TableCell className="px-3 text-muted-foreground">{q.subject || '—'}</TableCell>
-                  <TableCell className="px-3 text-muted-foreground">{q.level || '—'}</TableCell>
-                  <TableCell className="px-3">
-                    <Stars n={q.difficulty || 2} />
-                  </TableCell>
-                  <TableCell className="px-3">
-                    <MathText text={answerOf(q)} className="truncate text-muted-foreground" />
-                  </TableCell>
-                  <TableCell className="px-3" onClick={e => e.stopPropagation()}>
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-8"
-                        aria-label="编辑题目"
-                        onClick={() => props.onEdit(q)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-8"
-                        aria-label="复制为新题"
-                        onClick={() => props.onEdit(q, true)}
-                      >
-                        <Copy />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-8"
-                        aria-label="删除题目"
-                        onClick={() => props.onRemove(q)}
-                      >
-                        <Trash2 className="text-destructive/60" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
-
-      <div className="divide-y md:hidden">
-        {items.map((q: any) => {
-          const thumb = firstPreviewMedia(q);
-          return (
-            <div key={q.id} className="space-y-2 px-4 py-3">
-              <Toolbar className="gap-2">
-                <ToolbarGroup className="min-w-0">
-                  <Checkbox
-                    aria-label="选择题目"
-                    checked={selected.includes(q.id)}
-                    onCheckedChange={() => props.onToggle(q.id)}
-                  />
-                  <Badge variant="secondary">{labels[q.type] || '单选'}</Badge>
-                  <Stars n={q.difficulty || 2} />
-                  {q.enabled === false && (
-                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                      已暂停
-                    </Badge>
-                  )}
-                </ToolbarGroup>
-                <ToolbarGroup className="ms-auto">
-                  <Button size="icon" variant="ghost" aria-label="查看题目" onClick={() => props.onOpen(q.id)}>
-                    <ChevronRight />
-                  </Button>
-                </ToolbarGroup>
-              </Toolbar>
-              <div className="flex items-start gap-2.5">
-                <MathText text={q.q} className="min-w-0 flex-1 text-sm font-medium leading-6" />
-                {thumb && (
-                  <img
-                    src={resolveMediaUrl(thumb)}
-                    alt="题目配图"
-                    loading="lazy"
-                    className="size-12 shrink-0 rounded border bg-muted/20 object-contain"
-                  />
-                )}
-              </div>
-              <MathText text={'答案：' + answerOf(q)} className="truncate text-xs text-muted-foreground" />
-              <Toolbar className="gap-1">
-                <ToolbarGroup>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {q.subject || '未分类'}
-                    {q.level ? ' · ' + q.level : ''}
-                  </span>
-                </ToolbarGroup>
-                <ToolbarGroup className="ms-auto">
-                  <Button size="sm" variant="ghost" onClick={() => props.onEdit(q)}>
-                    <Pencil />
-                    编辑
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => props.onEdit(q, true)}>
-                    <Copy />
-                    复制
-                  </Button>
-                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => props.onRemove(q)}>
-                    <Trash2 />
-                    删除
-                  </Button>
-                </ToolbarGroup>
-              </Toolbar>
-            </div>
-          );
-        })}
-      </div>
+      <QuestionListRows
+        items={items}
+        selected={selected}
+        allSelected={allSelected}
+        togglePending={bulkPending}
+        onToggle={props.onToggle}
+        onToggleEnabled={props.onToggleEnabled}
+        onSelectAll={props.onSelectAll}
+        onOpen={props.onOpen}
+        onEdit={props.onEdit}
+        onRemove={props.onRemove}
+      />
 
       {!items.length &&
         (loading ? (
           <div className="px-6 py-16 text-center">
             <FieldDescription>正在加载题库…</FieldDescription>
           </div>
+        ) : total === 0 && !hasFilters && pausedCount > 0 && !showAll ? (
+          <EmptyState
+            icon={BookOpen}
+            title={`当前有 ${pausedCount} 道已暂停的题目`}
+            description="已暂停的题目默认隐藏，点击下方按钮可查看并一键恢复"
+            action={
+              <Button size="sm" onClick={props.onToggleShowAll}>
+                查看已暂停题目
+              </Button>
+            }
+          />
         ) : total === 0 && !hasFilters ? (
           <EmptyState
             icon={BookOpen}

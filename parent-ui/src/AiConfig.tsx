@@ -130,11 +130,11 @@ export default function AiConfig({sessionId,onClose}:{sessionId:number;onClose:(
      </Field>
       <Field orientation="horizontal" className="items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 p-3">
       <FieldContent>
-       <FieldTitle>模型支持图像（手写批改）</FieldTitle>
-       <FieldDescription className="text-xs">开启后可将孩子的手写作答图片发给多模态视觉模型批改</FieldDescription>
+       <FieldTitle>支持识图（手写批改）</FieldTitle>
+       <FieldDescription className="text-xs">开启后可批改手写图片</FieldDescription>
       </FieldContent>
       <Switch
-       aria-label="模型支持图像（手写批改）"
+       aria-label="支持识图（手写批改）"
        checked={form.vision}
        onCheckedChange={toggleVision}
       />
@@ -153,12 +153,12 @@ export default function AiConfig({sessionId,onClose}:{sessionId:number;onClose:(
           value={form.temperature}
           onChange={e=>{setDirty(true);setForm({...form,temperature:e.target.value===''?0:Number(e.target.value)});}}
          />
-         <FieldDescription>默认 0。若模型提示只支持默认值 1（如部分推理模型），请改为 1；允许范围 0–2，具体限制以服务商为准。</FieldDescription>
+         <FieldDescription>默认 0；部分推理模型需填 1（范围 0–2）。</FieldDescription>
         </Field>
        </div>
       </details>
       <Field orientation="responsive" className="border-t border-border/60 pt-4">
-      <FieldDescription className="text-xs leading-5">测试会发一道 1+1，不保存设置；启用后题目和答案会发送到所配置服务。</FieldDescription>
+      <FieldDescription className="text-xs leading-5">发送 1+1 验证连通性，不保存设置。</FieldDescription>
       <div className="flex flex-wrap items-center justify-end gap-2">
        <Button type="button" variant="outline" disabled={test.isPending} onClick={()=>test.mutate()}>{test.isPending?<RefreshCw className="animate-spin"/>:<PlugZap/>}{test.isPending?'测试中…':'测试连接'}</Button>
        {result&&<Badge variant={result.ok?'secondary':'destructive'} role="status" className="max-w-full whitespace-normal py-1 text-left">{result.ok?'连接正常':'连接失败'} · {result.message}</Badge>}

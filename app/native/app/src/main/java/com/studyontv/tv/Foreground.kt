@@ -39,6 +39,49 @@ object Foreground {
     )
     fun isTransient(pkg: String?): Boolean = pkg != null && transientPackages.contains(pkg)
 
+    /**
+     * 厂商把音量条 / 亮度条等临时浮窗放进自家设置或服务包时（如 TCL `com.tcl.settings.module_volume.VolumeDialogNew` #208、
+     * 海信 `com.jamdeo.tv.volume.VolumePanel$1`），不能当成前台切换，否则会误触设置页豁免停计时或冲掉原视频应用。
+     * 只匹配简单类名中的明确浮窗词根，避免误伤 `SoundSettingsActivity` 等真实设置页。
+     */
+    internal fun isTransientClassName(className: String?): Boolean {
+        if (className.isNullOrBlank()) return false
+        val simple = className.substringAfterLast('.').substringBefore('$').lowercase(java.util.Locale.US)
+        return simple.contains("volumedialog") ||
+            simple.contains("volumepanel") ||
+            simple.contains("volumepopup") ||
+            simple.contains("volumebar") ||
+            simple.contains("volumeoverlay") ||
+            simple.contains("volumetoast") ||
+            simple.contains("volumeui") ||
+            simple.contains("brightnessdialog") ||
+            simple.contains("brightnesspanel") ||
+            simple.contains("brightnessbar") ||
+            simple.contains("brightnesspopup")
+    }
+
+    fun isTransientWindow(pkg: String?, className: String?): Boolean =
+        isTransient(pkg) || isTransientClassName(className)
+
+    /**
+     * #173 / #208：使用情况统计的粘性延续策略。
+     * - 未过 STALE_MS 直接采信；
+     * - 超过 STALE_MS 且未收到退后台时，仅对家长白名单应用或「仍在播影音的非系统设置应用」续期，
+     *   避免系统设置/厂商服务弹窗借底层视频的播放态无限锁死计时。
+     */
+    internal fun shouldKeepStickyUsage(
+        isFresh: Boolean,
+        paused: Boolean,
+        playbackActive: Boolean,
+        whitelisted: Boolean,
+        isSettingsPkg: Boolean
+    ): Boolean {
+        if (isFresh) return true
+        if (paused) return false
+        if (whitelisted) return true
+        return playbackActive && !isSettingsPkg
+    }
+
     @Volatile private var cachedImePackages: Set<String> = emptySet()
     @Volatile private var cachedImeAt = 0L
 
@@ -74,6 +117,8 @@ object Foreground {
     }
     fun update(pkg: String?, className: String? = null) {
         if (pkg.isNullOrEmpty()) return
+        // 厂商音量条 / 亮度弹窗等临时浮窗不代表前台切换，直接忽略以保留底层正在观看的应用（#208）
+        if (isTransientClassName(className)) return
         lastPackage = pkg
         lastClass = className
         lastPackageAt = SystemClock.elapsedRealtime()
@@ -188,7 +233,7 @@ object Foreground {
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
                 val pkg = event.packageName ?: continue
-                if (isTransient(pkg) || isInputMethod(context, pkg) || pkg == context.packageName) continue
+                if (isTransientWindow(pkg, event.className) || isInputMethod(context, pkg) || pkg == context.packageName) continue
                 if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND ||
                     (Build.VERSION.SDK_INT >= 29 && event.eventType == UsageEvents.Event.ACTIVITY_RESUMED)) {
                     latest = pkg
@@ -208,13 +253,22 @@ object Foreground {
                 usageLatestAt = (SystemClock.elapsedRealtime() - latestAge).coerceAtLeast(1L)
             }
             val sticky = usageLatest
-            // #173：连续使用同一款不计时应用（如网课 / 阅读 / BiliPicks）超过 30 分钟不切应用时不会产生新的前台事件；
-            // 只要该应用尚未收到退后台事件，且仍在播放音视频或本身在「不计时白名单」内，继续认为它在前台，避免 30 分钟后掉回 pkg=null 误计时弹题。
+            // #173 / #208：连续使用同一款不计时应用超过 30 分钟不切应用时继续沿用；
+            // 但过滤掉临时浮窗，且不让系统设置包借底层视频播放态无限续期。
             val stickyWhitelisted = sticky != null && try {
                 WatchWhitelist.of(DeviceRuntime.store.config()).contains(sticky)
             } catch (_: Throwable) { false }
-            if (sticky != null && !isTransient(sticky) && !isInputMethod(context, sticky) &&
-                (fresh(usageLatestAt) || (!usageLatestPaused && (Playback.hasActive(context) || stickyWhitelisted)))) {
+            val stickySettings = sticky != null && try {
+                SystemSettingsGuard.isSettings(context, sticky)
+            } catch (_: Throwable) { false }
+            if (sticky != null && !isTransientWindow(sticky, usageLatestClass) && !isInputMethod(context, sticky) &&
+                shouldKeepStickyUsage(
+                    isFresh = fresh(usageLatestAt),
+                    paused = usageLatestPaused,
+                    playbackActive = Playback.hasActive(context),
+                    whitelisted = stickyWhitelisted,
+                    isSettingsPkg = stickySettings
+                )) {
                 return sticky
             }
             // 没有可用事件（例如刚开机还没有新事件）时，退到最近真的用过的应用；

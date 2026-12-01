@@ -22,12 +22,20 @@ class UpdateActivity : Activity() {
     private var sha256 = ""
     private var targetVersion = ""
     private var preDownloadedApkPath = ""
+    private var downloadUrl = ""
+    private var progressBar: android.widget.ProgressBar? = null
     private lateinit var status: TextView
     private var goButton: TextView? = null
     @Volatile private var installHandedOff = false
+    /** 交接后探测的代次号，onDestroy / 新一轮安装时自增，用来作废旧的探测线程 */
+    private var probeToken = 0
+    private var probeDeadline = 0L
+    private var autoRetried = false
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UpdateDownload.cancelInstallReadyNotification(this)
         if (LocalOnlyGuard.enabled) {
             finish()
             return
@@ -48,6 +56,7 @@ class UpdateActivity : Activity() {
             .filter { !it.contains("[force]", true) && it.isNotBlank() }
             .joinToString("\n")
         val url = data.optString("url", "")
+        downloadUrl = url
         force = data.optBoolean("force", false)
         sha256 = data.optString("sha256", "")
         preDownloadedApkPath = intent.getStringExtra("apkPath").orEmpty().trim()
@@ -59,8 +68,9 @@ class UpdateActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(if (tv) 32 else 20), dp(if (tv) 44 else 28), dp(if (tv) 32 else 20), dp(30))
         }
+        val preReady = preDownloadedApkPath.isNotEmpty()
         content.addView(TvUi.text(this, if (tv) "题了个题 · TV" else "题了个题", 14f, palette.text3))
-        content.addView(TvUi.text(this, "发现新版本", 15f, palette.text2).apply {
+        content.addView(TvUi.text(this, if (preReady) "新版本已下载好" else "发现新版本", 15f, palette.text2).apply {
             setPadding(0, dp(18), 0, 0)
         })
         content.addView(TvUi.text(this, "v$latest", if (tv) 46f else 38f, palette.text, true).apply {
@@ -94,10 +104,12 @@ class UpdateActivity : Activity() {
             visibility = View.GONE
         }
         content.addView(progress, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(5)).apply { bottomMargin = dp(14) })
+        progressBar = progress
 
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var go: android.widget.Button
         go = TvUi.button(this, "立即更新", true) {
+            autoRetried = false   // 用户主动重试时，重新给一次自动补装的机会
             startUpdate(url, go, progress)
         }
         go.textSize = if (tv) 21f else 18f
@@ -123,7 +135,12 @@ class UpdateActivity : Activity() {
         buttons.addView(secondary, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
         content.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        status = TvUi.text(this, "下载后覆盖安装，题库和设置不会丢", 12f, palette.text3).apply {
+        status = TvUi.text(
+            this,
+            if (preReady) "安装包已下载完成，覆盖安装不会丢失题库和设置" else "下载后覆盖安装，题库和设置不会丢",
+            12f,
+            palette.text3
+        ).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(14), 0, 0)
         }
@@ -156,6 +173,14 @@ class UpdateActivity : Activity() {
         } else if (!ApkInstaller.canInstall(this)) {
             goButton?.text = "去允许安装应用"
             status.text = "这套电视系统默认禁止应用自己安装更新，需要先允许「题了个题」安装应用"
+        } else if (installHandedOff) {
+            // 交接后回到前台：安装成功时系统会先替换并停掉本进程，能执行到这里基本等于
+            // 「用户取消了确认页」或「系统丢了这次安装」。这里不再立刻把按钮点回来
+            // （会和探测线程的自动重试打架），只把判定截止时间提前几秒，
+            // 统一交给 onHandoffTimeout 决定是重试还是提示手动安装。
+            val target = System.currentTimeMillis() + HANDOFF_RESUME_GRACE_MS
+            if (probeDeadline <= 0L || target < probeDeadline) probeDeadline = target
+            status.text = "等待系统完成安装…"
         } else if (goButton?.text?.toString() == "去允许安装应用") {
             goButton?.let { refreshPrimaryButtonLabel(it) }
             status.text = "下载后覆盖安装，题库和设置不会丢"
@@ -163,6 +188,7 @@ class UpdateActivity : Activity() {
     }
 
     override fun onDestroy() {
+        probeToken++   // 作废仍在排队的探测任务
         if (!installHandedOff) {
             Prefs.setUpdateInProgress(this, false)
             if (Updater.currentInstallSnapshot().state == "installing") {
@@ -192,8 +218,8 @@ class UpdateActivity : Activity() {
         Thread {
             val downloaded = try { hasValidCachedApk() } catch (_: Exception) { false }
             runOnUiThread {
-                if (!isFinishing && button.isEnabled && (button.text == "立即更新" || button.text == "去允许安装应用")) {
-                    button.text = if (downloaded) "开始安装" else "立即更新"
+                if (!isFinishing && button.isEnabled && (button.text == "立即更新" || button.text == "去允许安装应用" || button.text == "正在安装…")) {
+                    button.text = if (downloaded) "立即安装" else "立即更新"
                 }
             }
         }.apply { isDaemon = true }.start()
@@ -214,6 +240,58 @@ class UpdateActivity : Activity() {
     }
 
     
+    /**
+     * 交接给系统安装器之后开始探测（#206）。
+     *
+     * 覆盖安装成功时系统会先替换本应用、停掉当前进程，所以「进程还活着 + versionCode 没变」
+     * 就是这次安装没有生效的信号。走 `ACTION_VIEW` 时系统不会给任何结果回调，
+     * 以前界面会一直停在「正在安装…」，家长只能猜要不要再点一次。
+     */
+    private fun armInstallProbe(button: TextView) {
+        val token = ++probeToken
+        val baseline = Updater.currentVersionCode(this)
+        probeDeadline = System.currentTimeMillis() + HANDOFF_TIMEOUT_MS
+        val check = object : Runnable {
+            override fun run() {
+                if (token != probeToken || isFinishing || isDestroyed) return
+                if (Updater.currentVersionCode(this@UpdateActivity) > baseline) return
+                if (System.currentTimeMillis() >= probeDeadline) { onHandoffTimeout(button); return }
+                ui.postDelayed(this, HANDOFF_POLL_MS)
+            }
+        }
+        ui.postDelayed(check, HANDOFF_FIRST_DELAY_MS)
+    }
+
+    private fun onHandoffTimeout(button: TextView) {
+        if (isFinishing || isDestroyed) return
+        installHandedOff = false
+        Prefs.setUpdateInProgress(this, false)
+        if (!autoRetried) {
+            // 实测这台电视上经常是第一次被系统抢杀、第二次就好，自动补一次比让家长自己猜便宜
+            autoRetried = true
+            Diag.warn("Install", "handoff finished without a new version, retrying once")
+            Updater.updateInstallState("installing", 100, "第一次交接未完成，正在自动重试", targetVersion)
+            status.text = "系统没有完成安装，正在自动重试一次…"
+            progressBar?.visibility = View.GONE
+            button.isEnabled = true
+            button.text = "正在重试安装…"
+            startUpdate(downloadUrl, button, progressBar)
+            return
+        }
+        Diag.warn("Install", "handoff retry also finished without a new version")
+        // 两次都没成：可能是用户连着取消了确认页，也可能是这个 ROM 不认 media URI。
+        // 包已经落在公共「下载」目录，给出能立刻执行的手动路径，别让人对着「正在安装…」干等。
+        val hint = if (ApkInstaller.lastPublicUri != null)
+            "安装包已保存到「下载」，可以用文件管理找到它手动安装。"
+        else
+            "可以点「重试安装」再试一次。"
+        Updater.updateInstallState("error", 100, "安装未完成：系统没有返回安装结果", targetVersion)
+        status.text = "安装没有完成。$hint"
+        button.isEnabled = true
+        button.text = "重试安装"
+        button.requestFocus()
+    }
+
     private fun startUpdate(url: String, button: TextView, progress: android.widget.ProgressBar? = null) {
         if (!button.isEnabled) return
         val preDownloaded = resolvePreDownloadedApk()
@@ -251,6 +329,7 @@ class UpdateActivity : Activity() {
                     runOnUiThread {
                         if (installed) {
                             button.text = "正在安装…"
+                            armInstallProbe(button)
                         } else {
                             button.isEnabled = true
                             button.text = "安装失败，重试"
@@ -280,6 +359,7 @@ class UpdateActivity : Activity() {
                 runOnUiThread {
                     if (installed) {
                         button.text = "正在安装…"
+                        armInstallProbe(button)
                     } else {
                         button.isEnabled = true
                         button.text = if (file == null) "下载失败，重试" else "安装失败，重试"
@@ -332,6 +412,15 @@ class UpdateActivity : Activity() {
         ).apply { cornerRadius = dp(radiusDp).toFloat() }
 
     companion object {
+        /** 交接后第一次探测的延迟：给系统安装器留出真正开始装的时间 */
+        private const val HANDOFF_FIRST_DELAY_MS = 6_000L
+        /** 探测间隔 */
+        private const val HANDOFF_POLL_MS = 2_000L
+        /** 交接后多久还没装完就判定失败（覆盖安装正常在 5~15 秒内完成） */
+        private const val HANDOFF_TIMEOUT_MS = 25_000L
+        /** 从安装器界面返回时提前判定的宽限，避免用户只是切出去又切回来就被判失败 */
+        private const val HANDOFF_RESUME_GRACE_MS = 4_000L
+
         /**
          * 校验缓存 APK 文件是否与目标版本 SHA-256 摘要一致。
          * - expectedSha256 为空时不强制比对；

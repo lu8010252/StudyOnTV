@@ -69,6 +69,61 @@ object WavAudio {
         return null
     }
 
+    /**
+     * 对 16 位线性 PCM 做轻量响度归一化（有效语音 RMS 对齐 + 峰值防削波），
+     * 抹平不同题干长度/中英文片段在云端 TTS 合成时的响度忽大忽小。
+     */
+    fun normalizePcm(
+        pcm: Pcm,
+        targetRms: Double = 0.16,
+        maxGain: Double = 3.5,
+        peakCeiling: Double = 0.92
+    ): Pcm {
+        if (pcm.bitsPerSample != 16 || pcm.data.size < 2) return pcm
+        val data = pcm.data
+        val totalSamples = data.size / 2
+        var sumSqActive = 0.0
+        var activeCount = 0
+        var sumSqAll = 0.0
+        var peak = 0
+        var i = 0
+        while (i + 1 < data.size) {
+            val sample = (data[i + 1].toInt() shl 8) or (data[i].toInt() and 0xFF)
+            val absVal = kotlin.math.abs(sample)
+            if (absVal > peak) peak = absVal
+            val d = sample.toDouble()
+            val sq = d * d
+            sumSqAll += sq
+            if (absVal >= 256) {
+                sumSqActive += sq
+                activeCount++
+            }
+            i += 2
+        }
+        if (peak == 0) return pcm
+        val rms = if (activeCount >= maxOf(1, totalSamples / 100)) {
+            kotlin.math.sqrt(sumSqActive / activeCount)
+        } else {
+            kotlin.math.sqrt(sumSqAll / totalSamples)
+        }
+        if (rms < 64.0) return pcm
+        val rawGain = (targetRms * 32767.0) / rms
+        val maxSafeGain = (peakCeiling * 32767.0) / peak.toDouble()
+        val gain = rawGain.coerceIn(0.25, maxGain).coerceAtMost(maxSafeGain)
+        if (kotlin.math.abs(gain - 1.0) < 0.05) return pcm
+
+        val out = ByteArray(data.size)
+        i = 0
+        while (i + 1 < data.size) {
+            val sample = (data[i + 1].toInt() shl 8) or (data[i].toInt() and 0xFF)
+            val scaled = kotlin.math.round(sample * gain).toInt().coerceIn(-32768, 32767)
+            out[i] = (scaled and 0xFF).toByte()
+            out[i + 1] = ((scaled shr 8) and 0xFF).toByte()
+            i += 2
+        }
+        return Pcm(pcm.sampleRate, pcm.channels, pcm.bitsPerSample, out)
+    }
+
     private fun matchesGuid(bytes: ByteArray, offset: Int, expected: ByteArray): Boolean {
         if (offset < 0 || offset + expected.size > bytes.size) return false
         for (i in expected.indices) {

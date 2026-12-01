@@ -53,4 +53,98 @@ class TimePolicyTest {
             TimePolicy.resolveLeft(raw, currentBoot = 4, elapsed = 2_000L, nowWall = 1_700_000_015_000L)
         )
     }
+
+    @Test
+    fun negativeBootCountAlwaysUsesWallClockAcrossRebootAndMidnight() {
+        // Android 5/6 无 BOOT_COUNT，boot 恒为 -1；昨晚开机 6 小时后解锁 30 分钟，次日重启后 elapsedRealtime 归零
+        val unlockWall = 1_763_800_000_000L
+        val record = JSONObject()
+            .put("mode", "unlock")
+            .put("boot", -1)
+            .put("atElapsed", 21_600_000L)
+            .put("untilElapsed", 23_400_000L)
+            .put("until", unlockWall + 1_800_000L)
+
+        // 重启后虽然 elapsed 只有 10 分钟（远小于昨天的 untilElapsed），但墙钟已过次日，必须立即判过期
+        val nextDayWall = unlockWall + 12 * 3_600_000L
+        assertTrue(
+            computeRemoteOverrideLeftMs(record, currentBoot = -1, elapsed = 600_000L, nowWall = nextDayWall) < 0L
+        )
+        assertEquals(
+            0L,
+            TimePolicy.resolveLeft(record.toString(), currentBoot = -1, elapsed = 600_000L, nowWall = nextDayWall)
+        )
+
+        // 即使重启后 elapsed 已超过昨天的 atElapsed（例如昨天开机 1 分钟就设了休息），boot == -1 仍必须走墙钟
+        val earlyRecord = JSONObject()
+            .put("boot", -1)
+            .put("atElapsed", 60_000L)
+            .put("untilElapsed", 660_000L)
+            .put("until", unlockWall + 600_000L)
+        assertEquals(
+            0L,
+            TimePolicy.resolveLeft(earlyRecord.toString(), currentBoot = -1, elapsed = 120_000L, nowWall = nextDayWall)
+        )
+
+        // 未到墙钟截止时间时，仍按墙钟准确返回剩余时长
+        assertEquals(
+            600_000L,
+            computeRemoteOverrideLeftMs(record, currentBoot = -1, elapsed = 22_200_000L, nowWall = unlockWall + 1_200_000L)
+        )
+    }
+
+    @Test
+    fun stuckBootCountAfterRebootFallsBackToWallClockWhenElapsedRegresses() {
+        // 少数固件重启后 boot_count 停在 0 不递增；elapsed < atElapsed 说明已重启，必须改走墙钟
+        val unlockWall = 1_763_800_000_000L
+        val record = JSONObject()
+            .put("boot", 0)
+            .put("atElapsed", 500_000L)
+            .put("untilElapsed", 2_300_000L)
+            .put("until", unlockWall + 1_800_000L)
+
+        assertTrue(
+            computeRemoteOverrideLeftMs(record, currentBoot = 0, elapsed = 30_000L, nowWall = unlockWall + 3_600_000L) < 0L
+        )
+        assertEquals(
+            0L,
+            TimePolicy.resolveLeft(record.toString(), currentBoot = 0, elapsed = 30_000L, nowWall = unlockWall + 3_600_000L)
+        )
+    }
+
+    @Test
+    fun untilShutdownExpiresOnTvStandbyAndDeepSleepButStaysAliveOnMobileScreenOff() {
+        val tvRecord = JSONObject()
+            .put("mode", "unlock")
+            .put("untilShutdown", true)
+            .put("boot", 41)
+            .put("atElapsed", 100_000L)
+            .put("standbyEnds", true)
+            .put("sleepSeq", 3L)
+            .put("atDeepSleepMs", 12_000L)
+
+        // TV 亮屏观看中（含应用重启、±10ms 时钟采样抖动）保持解锁
+        assertFalse(isUntilShutdownExpired(tvRecord, currentBoot = 41, elapsed = 150_000L, currentSleepSeq = 3L, currentDeepSleepMs = 11_990L))
+        assertFalse(isUntilShutdownExpired(tvRecord, currentBoot = 41, elapsed = 150_000L, currentSleepSeq = 3L, currentDeepSleepMs = 12_500L))
+        // TV 遥控器息屏/假关机（sleepSeq 推进，即使 boot_count 未变）必须立即恢复规则
+        assertTrue(isUntilShutdownExpired(tvRecord, currentBoot = 41, elapsed = 155_000L, currentSleepSeq = 4L, currentDeepSleepMs = 12_000L))
+        // TV 熄屏期进程被杀错过广播，但经历 >= 2s STR 深度休眠（elapsed - uptime 增长）也必须恢复规则
+        assertTrue(isUntilShutdownExpired(tvRecord, currentBoot = 41, elapsed = 160_000L, currentSleepSeq = 3L, currentDeepSleepMs = 14_000L))
+        // TV 真冷重启（boot_count 递增或 elapsed 回退）同样恢复规则
+        assertTrue(isUntilShutdownExpired(tvRecord, currentBoot = 42, elapsed = 15_000L, currentSleepSeq = 3L, currentDeepSleepMs = 0L))
+        assertTrue(isUntilShutdownExpired(tvRecord, currentBoot = 41, elapsed = 50_000L, currentSleepSeq = 3L, currentDeepSleepMs = 12_000L))
+
+        val mobileRecord = JSONObject()
+            .put("mode", "unlock")
+            .put("untilShutdown", true)
+            .put("boot", 41)
+            .put("atElapsed", 100_000L)
+            .put("standbyEnds", false)
+            .put("sleepSeq", 3L)
+            .put("atDeepSleepMs", 12_000L)
+
+        // 手机/平板普通锁屏息屏、深度休眠仍保持解锁，只有真关机/重启才恢复规则
+        assertFalse(isUntilShutdownExpired(mobileRecord, currentBoot = 41, elapsed = 300_000L, currentSleepSeq = 9L, currentDeepSleepMs = 90_000L))
+        assertTrue(isUntilShutdownExpired(mobileRecord, currentBoot = 42, elapsed = 10_000L, currentSleepSeq = 9L, currentDeepSleepMs = 0L))
+    }
 }

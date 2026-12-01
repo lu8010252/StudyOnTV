@@ -40,7 +40,7 @@ export default function ChildrenPanel({sessionId}:{sessionId:number}){
   finally{setBusy('');}
  };
 
- return <Panel title="孩子档案" icon={Users} description="学习记录按孩子分开；题库、朗读与批改设置共用" hint={query.isFetching?'正在读取…':undefined}>
+ return <Panel title="孩子档案" icon={Users} description="记录按孩子分开，题库与设置共用。" hint={query.isFetching?'读取中…':undefined}>
   {query.error&&<p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">无法读取孩子档案：{(query.error as any).message||'请确认设备仍在同一局域网'}</p>}
   <div className="divide-y divide-border/60">
    {items.map((child:any)=><div key={child.id} className="flex flex-wrap items-center gap-2 py-3.5 first:pt-0 last:pb-0">
@@ -73,17 +73,17 @@ export default function ChildrenPanel({sessionId}:{sessionId:number}){
        </>}
    </div>)}
   </div>
-  {items.length>0&&<p className="mt-3 text-xs leading-5 text-muted-foreground">第一个孩子不能删除；电视上点名字开始答题，可为孩子单独设置切换密码防其他孩子误切。</p>}
+  {items.length>0&&<p className="mt-3 text-xs leading-5 text-muted-foreground">首位孩子不可删；可设切换密码防误切。</p>}
   <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
    <Input aria-label="新孩子名字" className="h-9 w-36" maxLength={12} placeholder="例如：小明" value={adding} onChange={e=>setAdding(e.target.value)}/>
-   <Input aria-label="新孩子切换密码" type="password" inputMode="numeric" autoComplete="new-password" className="h-9 w-48" maxLength={12} placeholder="切换密码（防误切，可选）" value={addingPin} onChange={e=>setAddingPin(e.target.value)}/>
+   <Input aria-label="新孩子切换密码" type="password" inputMode="numeric" autoComplete="new-password" className="h-9 w-44" maxLength={12} placeholder="切换密码（可选）" value={addingPin} onChange={e=>setAddingPin(e.target.value)}/>
    <Button size="sm" disabled={busy==='add'||items.length>=8||!adding.trim()}
     onClick={async()=>{
      const body:any={name:adding};
      if(addingPin.trim())body.pin=addingPin.trim();
      if(await run('add','/api/children','POST',body,'已添加')){setAdding('');setAddingPin('');}
     }}><Plus/>添加孩子</Button>
-   <span className="text-xs text-muted-foreground">最多 8 个；新孩子沿用当前规则。</span>
+   <span className="text-xs text-muted-foreground">最多 8 个</span>
   </div>
  </Panel>;
 }

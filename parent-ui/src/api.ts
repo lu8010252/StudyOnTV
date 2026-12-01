@@ -1,4 +1,11 @@
-export const SESSION_STORAGE_KEY = 'sotv-panel-session';
+import {
+  SESSION_STORAGE_KEY,
+  forgetHostSession,
+  getRememberPreference,
+  saveHostSession,
+} from './session-storage';
+
+export { SESSION_STORAGE_KEY };
 
 let previewMode = false;
 export function enablePreview() {
@@ -47,20 +54,18 @@ export function getApiOrigin(): string {
   return `${scheme}//${host}`;
 }
 
-export function setToken(value: string) {
+export function setToken(value: string, persist?: boolean) {
   token = value;
-  try {
-    if (typeof localStorage !== 'undefined') {
-      if (value) {
-        const storedHost = getHost();
-        if (storedHost) {
-          localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ host: storedHost, token: value }));
-        }
-      } else {
-        localStorage.removeItem(SESSION_STORAGE_KEY);
-      }
+  if (persist === false) return;
+  const storedHost = getHost();
+  if (!storedHost) return;
+  if (value) {
+    if (persist === true || getRememberPreference()) {
+      saveHostSession(storedHost, value, true);
     }
-  } catch {}
+  } else {
+    forgetHostSession(storedHost);
+  }
 }
 
 export function resolveMediaUrl(src: string): string {
@@ -80,9 +85,10 @@ function buildApiUrl(path: string): string {
   return `${scheme}//${host}${path}`;
 }
 
-const AI_GRADING_TIMEOUT = 60000;
+const AI_GRADING_TIMEOUT = 75000;
 const BULK_IO_TIMEOUT = 60000;
-const AI_GENERATE_TIMEOUT = 90000;
+const AI_GENERATE_TIMEOUT = 195000;
+const WEBHOOK_TEST_TIMEOUT = 30000;
 const LAN_TIMEOUT = 10000;
 
 export function isAiPath(path: string) {
@@ -91,6 +97,7 @@ export function isAiPath(path: string) {
 
 export function defaultTimeout(path: string, method = 'GET') {
   if (path === '/api/questions/generate') return AI_GENERATE_TIMEOUT;
+  if (path === '/api/daily-report/test') return WEBHOOK_TEST_TIMEOUT;
   if (path.startsWith('/api/grading/') || path.startsWith('/api/backup')) return AI_GRADING_TIMEOUT;
   if (path === '/api/peers/sync' || (path === '/api/questions' && method.toUpperCase() === 'POST')) return BULK_IO_TIMEOUT;
   return LAN_TIMEOUT;

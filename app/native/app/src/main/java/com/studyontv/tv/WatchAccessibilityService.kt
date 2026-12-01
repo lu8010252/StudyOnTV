@@ -16,20 +16,21 @@ class WatchAccessibilityService : AccessibilityService() {
     /**
      * 打开 / 关闭系统级按键过滤。
      *
-     * 常驻 `FLAG_REQUEST_FILTER_KEY_EVENTS` 会让所有按键（包括音量键）改走无障碍通路：
-     * 海信 VIDAA 上厂商音量面板因此失效，SystemUI 退回 AOSP 白卡片（#162）。
-     * 这里仅在「学习页正在拦 Home」时申请，其它时候保持关闭。
+     * `FLAG_REQUEST_FILTER_KEY_EVENTS` 是 Android 全局全键开关，无法排除音量键；
+     * 海信 VIDAA 上只要打开它，按键（含音量键）会改走无障碍通路，厂商音量面板失效并退回 AOSP 白卡片（#162 / #209）。
+     * 因此普通机型仅在学习页拦 Home 时开启，海信 VIDAA 全程保持关闭（靠悬浮层常驻与切窗即时拉回防绕过）。
      */
     fun setKeyFilter(enabled: Boolean) {
-        if (keyFilterApplied && enabled == keyFilterOn) return
+        val effective = shouldRequestKeyFilter(enabled)
+        if (keyFilterApplied && effective == keyFilterOn) return
         val info = try { serviceInfo } catch (_: Exception) { null } ?: return
         val flag = android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
-        info.flags = if (enabled) info.flags or flag else info.flags and flag.inv()
+        info.flags = if (effective) info.flags or flag else info.flags and flag.inv()
         try {
             setServiceInfo(info)
-            keyFilterOn = enabled
+            keyFilterOn = effective
             keyFilterApplied = true
-            Diag.info("A11y", if (enabled) "按键过滤已打开（学习页需要拦 Home / 任务键）" else "按键过滤已关闭")
+            Diag.info("A11y", if (effective) "按键过滤已打开（学习页需要拦 Home / 任务键）" else "按键过滤已关闭")
         } catch (e: Exception) {
             Diag.warn("A11y", "切换按键过滤失败 ${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}")
         }
@@ -70,7 +71,7 @@ class WatchAccessibilityService : AccessibilityService() {
             // countdown / gate 悬浮窗不代表应用 Activity 在前台（#96）。
             val ownOverlay = pkg == packageName && !Foreground.hasResumedActivity()
             if (!ownOverlay && (!GateService.hasGate() || pkg != packageName)) {
-                val cls = rawCls?.takeIf { it.contains("Activity") }
+                val cls = rawCls?.takeIf { it.isNotBlank() }
                 Foreground.update(pkg, cls)
                 SystemSettingsGuard.onExternalWindowChanged(this, pkg)
             }
@@ -199,6 +200,7 @@ class WatchAccessibilityService : AccessibilityService() {
         ): Boolean {
             if (pkg.isNullOrEmpty()) return true
             val cls = className.orEmpty()
+            if (Foreground.isTransientClassName(cls)) return true
             if (cls.startsWith("android.inputmethodservice.") ||
                 cls.endsWith("Toast", ignoreCase = true) ||
                 cls.contains("PopupWindow", ignoreCase = true) ||
@@ -255,8 +257,22 @@ class WatchAccessibilityService : AccessibilityService() {
             g.lastError.ifEmpty { "accessibility gate attached but not visible kind=${g.lastErrorKind}" }
         } ?: ""
         fun showNavigationBlocked(): Boolean = instance?.gate?.showNavigationBlocked() == true
-        /** 只在需要拦 Home / 任务键时申请按键过滤（#162），由 GateService 每个 tick 同步 */
+        /** 只在需要拦 Home / 任务键且非海信 VIDAA 时申请按键过滤（#162 / #209），由 GateService 每个 tick 同步 */
         fun setHomeFilter(enabled: Boolean) { instance?.setKeyFilter(enabled) }
+        internal fun isHisenseVendor(
+            manufacturer: String = android.os.Build.MANUFACTURER.orEmpty(),
+            brand: String = android.os.Build.BRAND.orEmpty(),
+            model: String = android.os.Build.MODEL.orEmpty()
+        ): Boolean {
+            val combined = "$manufacturer $brand $model".lowercase(java.util.Locale.US)
+            return "hisense" in combined || "vidaa" in combined || "vidda" in combined || "jamdeo" in combined
+        }
+        internal fun shouldRequestKeyFilter(
+            shouldBlockHome: Boolean,
+            manufacturer: String = android.os.Build.MANUFACTURER.orEmpty(),
+            brand: String = android.os.Build.BRAND.orEmpty(),
+            model: String = android.os.Build.MODEL.orEmpty()
+        ): Boolean = shouldBlockHome && !isHisenseVendor(manufacturer, brand, model)
         fun keyFilterRequested(): Boolean = connected && ((instance?.serviceInfo?.flags ?: 0) and
             android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
         fun showGate(reason: String): Boolean = instance?.gate?.show(reason) == true

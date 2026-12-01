@@ -1,98 +1,86 @@
 package com.studyontv.tv
 
-import android.app.KeyguardManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
-import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
 
 class GateService : Service() {
-    private val handler = Handler(Looper.getMainLooper())
+    internal val handler = Handler(Looper.getMainLooper())
     private var lastTick = SystemClock.elapsedRealtime()
-    @Volatile private var wasUsing = false
-    private var lastStateText = ""
-    private var lastGate = 0L
+    // 上游 v0.5.8+ 的监控循环（GateMonitorLoop/GateScreenState）按名字读这两个字段
+    internal var lastTickElapsed = lastTick
+    internal var lastTickUptime = SystemClock.uptimeMillis()
+    @Volatile internal var wasUsing = false
+    internal var lastStateText = ""
+    internal var lastGate = 0L
     private var lastLaunch = 0L
-    private var lastFallbackNotify = 0L
-    private var lastFallbackActivityAt = 0L
+    internal var lastFallbackNotify = 0L
+    internal var lastFallbackActivityAt = 0L
     /** 上一次主动改用全屏学习页的时间（#122），避免 1.8 秒防抖内重复 startActivity */
-    @Volatile private var lastFullscreenAt = 0L
-    @Volatile private var gateFailures = 0
-    @Volatile private var lastGateError = ""
-    @Volatile private var lastGateErrorAt = -1L
+    @Volatile internal var lastFullscreenAt = 0L
+    @Volatile internal var gateFailures = 0
+    @Volatile internal var lastGateError = ""
+    @Volatile internal var lastGateErrorAt = -1L
     /** 上一轮 tick 的状态：mediaTick / diagnostics 用它做「静音是否同源」的纯函数判定 */
-    @Volatile private var freeNow = false
-    @Volatile private var gateExpectedNow = false
-    @Volatile private var settingsBlockedNow = false
-    private var lastDiag = ""
-    private var lastAccessibilityCheckAt = -1L
-    private var lastOverlayCheckAt = -1L
-    private var lastTelemetryCheckAt = 0L
-    private var countdownActiveAt = -1L
-    private var countdownPackage: String? = null
-    private var lastAwake: Boolean? = null
+    @Volatile internal var freeNow = false
+    @Volatile internal var gateExpectedNow = false
+    @Volatile internal var settingsBlockedNow = false
+    internal var lastDiag = ""
+    internal var lastAccessibilityCheckAt = -1L
+    internal var lastOverlayCheckAt = -1L
+    internal var lastTelemetryCheckAt = 0L
+    internal var countdownActiveAt = -1L
+    internal var countdownPackage: String? = null
+    internal var lastAwake: Boolean? = null
     /** 「一个监控能力都没有」的起始时刻 / 是否已经提示过（#17：不能静默失效） */
-    private var capabilityMissingSince = -1L
-    private var capabilityMissingNotified = false
-    @Volatile private var foregroundPackage: String? = null
-    @Volatile private var ownActivityForeground = false
-    @Volatile private var monitoringNow = false
+    internal var capabilityMissingSince = -1L
+    internal var capabilityMissingNotified = false
+    @Volatile internal var foregroundPackage: String? = null
+    @Volatile internal var ownActivityForeground = false
+    @Volatile internal var monitoringNow = false
     /** 本轮 tick 读到的「不计时应用」白名单（屏保 / 网课 App） */
-    private var whitelistNow: Set<String> = emptySet()
+    internal var whitelistNow: Set<String> = emptySet()
     /** 观看计时心跳：上次写盘的开机时刻，以及上次写的是不是「正在计时」（#148） */
-    private var lastBeatAt = 0L
-    private var beatCounting = false
-    /**
-     * 屏幕是否亮着。TCL 电视「关机」（未断电）后 PowerManager 仍报 interactive，
-     * 计时会照走；系统广播和显示状态任一说熄灭就按熄灭处理。
-     */
-    @Volatile private var screenOn = true
+    internal var lastBeatAt = 0L
+    internal var beatCounting = false
+    /** 屏幕是否亮着：TCL 电视「关机未断电」时 PowerManager 仍报 interactive，须结合广播与显示状态 */
+    @Volatile internal var screenOn = true
     /** 收到系统关机广播后禁止再拉起全屏学习页或覆盖层唤醒屏幕（ST-002 / GitHub #143） */
-    @Volatile private var shuttingDown = false
+    @Volatile internal var shuttingDown = false
     /** 遥控器电源键退出全屏学习页后的退让截止时间（elapsedRealtime），避免下一 tick 立刻重拉 */
-    @Volatile private var powerExitUntil = 0L
-    private var screenReceiverRegistered = false
+    @Volatile internal var powerExitUntil = 0L
+    internal var screenReceiverRegistered = false
+    internal var foregroundChannelCreated = false
+    internal var launcherPkgCache: String? = null
+    internal var launcherClassCache: String? = null
+    internal var launcherPkgAt = -1L
+    internal var anchor: View? = null
+    // 字段名供 HomeNavigationUiRegression 反射读取，禁止改名
+    internal lateinit var overlay: GateOverlay
+    internal val countdown by lazy { CountdownOverlay(this) }
+
+    internal fun currentOverlay(): GateOverlay = overlay
+    internal fun overlayOrNull(): GateOverlay? = if (::overlay.isInitialized) overlay else null
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                Intent.ACTION_SCREEN_ON -> {
-                    screenOn = true
-                    shuttingDown = false
-                    powerExitUntil = 0L
-                }
-                Intent.ACTION_SCREEN_OFF -> screenOn = false
-                Intent.ACTION_SHUTDOWN, "android.intent.action.QUICKBOOT_POWEROFF" -> {
-                    shuttingDown = true
-                    screenOn = false
-                    wasUsing = false
-                    handler.post { hideAll(); countdown.hide() }
-                }
-            }
+            handleScreenBroadcast(intent)
         }
     }
     private val systemSettingsPackage by lazy {
         packageManager.resolveActivity(Intent(android.provider.Settings.ACTION_SETTINGS), 0)?.activityInfo?.packageName
     }
-    private lateinit var overlay: GateOverlay
     private var ticks = 0
     private var cpuLock: PowerManager.WakeLock? = null
-    private val countdown by lazy { CountdownOverlay(this) }
     private val tick = object : Runnable {
         override fun run() {
             try { checkForeground() } catch (e: Exception) { android.util.Log.e("StudyOnTV", "Screen time check failed", e) }
@@ -111,6 +99,8 @@ class GateService : Service() {
         val now = SystemClock.elapsedRealtime()
         val elapsed = now - lastTick
         lastTick = now
+        lastTickElapsed = now
+        lastTickUptime = SystemClock.uptimeMillis()
         val config = DeviceRuntime.store.config()
         if (!config.optBoolean("supervisionEnabled", true)) {
             // 纯刷题背诵模式下不拦截其他应用、不锁系统设置、不静音，也不提醒缺少悬浮窗权限
@@ -554,17 +544,7 @@ class GateService : Service() {
 
     private val mediaTick = object : Runnable {
         override fun run() {
-            try { checkOverlayPermission() } catch (e: Exception) { Diag.error("Gate", "overlay self-check failed", e) }
-            try { checkAccessibilityLost() } catch (e: Exception) { Diag.error("Gate", "accessibility self-check failed", e) }
-            try { BankAutomation.tick(DeviceRuntime.store) } catch (_: Exception) { }
-            // #110：只有 Gate 真的在屏幕上才持续静音；否则立即解除，不能让「静音了但没弹窗」卡住。
-            if (MediaPause.active && !InputSupport.active) {
-                if (muteBackedByVisibleGate()) MediaPause.enforce(this@GateService)
-                else releaseMuteWithoutGate("media")
-            } else if (!MediaPause.active) {
-                // 上次恢复因权限 / 前台限制没生效时保留记录，这里每秒重试一次。
-                MediaPause.recover(this@GateService)
-            }
+            runMediaTickImpl()
             handler.postDelayed(this, 1000)
         }
     }
@@ -666,9 +646,6 @@ class GateService : Service() {
      * 一旦缓存了旧值，「桌面包在播放」的判定就永远不会命中（issue #66）。
      * 这里只做 10 秒短缓存，和 exempt() 里每秒 resolveActivity 的开销相当。
      */
-    private var launcherPkgCache: String? = null
-    private var launcherClassCache: String? = null
-    private var launcherPkgAt = -1L
     private fun launcherPackage(): String? {
         val now = SystemClock.elapsedRealtime()
         if (launcherPkgAt >= 0 && now - launcherPkgAt < 10_000) return launcherPkgCache
@@ -777,8 +754,8 @@ class GateService : Service() {
             try { UsageBackfill.run(this) } catch (e: Exception) { android.util.Log.e("StudyOnTV", "UsageBackfill failed", e) }
         }.apply { isDaemon = true; name = "usage-backfill" }.start()
         MediaPause.recover(this)
-        checkOverlayPermission()
-        checkAccessibilityLost()   // 进程被杀后重启，检查无障碍是否被系统清除
+        checkOverlayPermissionImpl()
+        checkAccessibilityLostImpl()   // 进程被杀后重启，检查无障碍是否被系统清除
         Diag.info("Service", "GateService started via=$startVia")
         // 留证据：距离上次心跳多久。几十秒以内就重新起来 = 进程刚被系统杀过（被内存清理 / 开大应用挤掉）
         Prefs.heartbeat(this).takeIf { it > 0 }?.let {
@@ -794,9 +771,10 @@ class GateService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        enterForeground()
+        enterForegroundNotification()
         return START_STICKY
     }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     /** 被“从最近任务里划掉”时：把自唤醒闹钟续上，手机上 2 秒后再拉起服务 */
@@ -817,7 +795,7 @@ class GateService : Service() {
             screenReceiverRegistered = false
         }
         if (::overlay.isInitialized) overlay.destroy()
-        WatchAccessibilityService.hideGate(); countdown.destroy()
+        WatchAccessibilityService.hideGate(); countdown.destroy(); updateAnchorImpl(false)
         if (GatePresentation.shouldReleaseAllMuteOnDestroy(Foreground.learningActivity() != null)) {
             MediaPause.releaseAll(this)
         } else {
@@ -834,7 +812,8 @@ class GateService : Service() {
 
     companion object {
         /** 一个监控能力都没有时，持续这么久才提示家长（避免刚开机 / 刚装完就弹） */
-        private const val CAPABILITY_GRACE_MS = 300_000L
+        internal const val CAPABILITY_GRACE_MS = 300_000L
+        // 字段名供 HomeNavigationUiRegression 反射读取，禁止改名
         @Volatile private var instance: GateService? = null
         /** 当前识别前台应用的方式：无障碍 / 使用情况 / 仅悬浮窗（只能按亮屏时间粗略计时）/ 未监控 */
         @Volatile var monitorMode: String = ""
@@ -853,10 +832,7 @@ class GateService : Service() {
         }
         @Volatile private var startVia = "app"
 
-        /**
-         * 孩子最近真正在用的受控应用。答题解锁后用它把画面还原，
-         * 而不是让系统跳回桌面（issue #68 小米电视4 / #74 Sony BRAVIA）。
-         */
+        /** 孩子最近真正在用的受控应用：答题解锁后用它还原画面（#68 / #74） */
         @Volatile private var lastActivePackage: String? = null
         fun rememberActive(pkg: String) { lastActivePackage = pkg }
         fun rememberedActive(): String? = lastActivePackage
@@ -885,9 +861,11 @@ class GateService : Service() {
                 alarm.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delayMs, pending)
             } catch (e: Exception) { android.util.Log.w("StudyOnTV", "Cannot schedule restart", e) }
         }
+
         fun hasGate(): Boolean = WatchAccessibilityService.hasGate() || instance?.overlay?.isShowing == true
         fun presentedOverlay(): Boolean = instance?.overlay?.presenting() == true
         fun showNavigationBlocked(): Boolean = instance?.overlay?.showNavigationBlocked() == true
+<<<<<<< HEAD
         /** 家长面板里的能力自检；不依赖服务是否在运行 */
         fun diagnostics(context: Context): org.json.JSONObject {
             val service = instance
@@ -924,7 +902,7 @@ class GateService : Service() {
                 .put("accessibilityLostCount", Prefs.accessibilityLostCount(context))
                 .put("uncleanRestarts", ProcessHealth.uncleanRestarts(context))
                 .put("gate", hasGate())
-                .put("lastTickSeconds", if (service == null) -1 else ((SystemClock.elapsedRealtime() - service.lastTick) / 1000))
+                .put("lastTickSeconds", if (service == null) -1 else ((SystemClock.elapsedRealtime() - service.lastTickElapsed) / 1000))
                 .put("lastError", service?.lastGateError ?: "")
                 // === #110 “静音了但弹不出来”的可读诊断（只新增，不删旧字段） ===
                 .put("gateExpected", gateExpected)
@@ -963,11 +941,10 @@ class GateService : Service() {
                 .put("lastMuteWithoutGateAgeSeconds", if (lastMismatchAt > 0) (now - lastMismatchAt) / 1000 else -1)
         }
 
-        /** 学习状态可能未初始化（仅看设备能力时），诊断不能因此报错 */
-        private fun freeState(): Boolean = try { DeviceRuntime.learning.status().optBoolean("free") } catch (_: Throwable) { false }
         fun hideGates() {
             Handler(Looper.getMainLooper()).post { instance?.overlay?.hide(); WatchAccessibilityService.hideGate() }
         }
+
         fun onOwnActivityResumed() {
             SystemSettingsGuard.revoke()
             Handler(Looper.getMainLooper()).post {
@@ -975,13 +952,8 @@ class GateService : Service() {
                 else { instance?.overlay?.hide(); WatchAccessibilityService.hideGate() }
             }
         }
-        /**
-         * 安装更新时用：不管当前是不是「已用完时间」，都要把闸门藏起来 2 分钟。
-         *
-         * 之前走 openingSystemPage()，时间用完且家长没刚输过密码时它会直接 return，
-         * 闸门于是盖在系统安装确认页上面 —— 家长点「立即更新」只看到转圈或者什么都看不到，
-         * 只能拿电脑用 adb 装。安装确认页要家长在电视上亲手点，本身就不构成「孩子进设置」的风险。
-         */
+
+        /** 安装更新时放行系统安装确认页 2 分钟，避免闸门盖住安装按钮 */
         fun allowInstallPage() {
             instance?.let { service ->
                 SystemSettingsGuard.grant()
@@ -989,6 +961,7 @@ class GateService : Service() {
             }
             hideGates()
         }
+
         fun openingSystemPage(parentAuthorized: Boolean = false) {
             if (parentAuthorized) AdminAuth.markVerified()
             instance?.let { service ->
@@ -998,14 +971,14 @@ class GateService : Service() {
                 val config = DeviceRuntime.store.config()
                 val settingsLocked = config.optBoolean("supervisionEnabled", true) && !unlimited &&
                     config.optBoolean("blockSettingsDuringControl", true)
-                // Installation is allowed; it must not grant a child access to every Settings page.
                 if (!parentAuthorized && !AdminAuth.recentlyVerified() && canIdentify && settingsLocked) return
                 SystemSettingsGuard.grant()
                 service.wasUsing = false
             }
             hideGates()
         }
-        /** 遥控器电源/休眠键退出全屏学习页时通知门卫进入短暂退让期，避免下一 tick 立刻重拉唤醒屏幕（ST-002 / #143） */
+
+        /** 遥控器电源/休眠键退出全屏学习页时通知门卫进入短暂退让期（ST-002 / #143） */
         fun onPowerKeyExit(graceMs: Long = GatePresentation.POWER_EXIT_GRACE_MS) {
             instance?.let { service ->
                 service.powerExitUntil = SystemClock.elapsedRealtime() + graceMs.coerceAtLeast(0L)
@@ -1013,280 +986,14 @@ class GateService : Service() {
             }
             hideGates()
         }
+
         /** 遥控操作后立即重新检查，不等下一秒；锁定时去掉 1.8 秒的防抖 */
         fun refreshNow() {
-            instance?.handler?.post { instance?.lastGate = 0L; instance?.checkForeground() }
+            instance?.handler?.post { instance?.lastGate = 0L; instance?.checkForegroundImpl() }
         }
+
         fun onForegroundChanged(context: Context, pkg: String?) {
-            instance?.handler?.post { instance?.checkForeground() }
+            instance?.handler?.post { instance?.checkForegroundImpl() }
         }
-    }
-}
-
-/**
- * 「静音」与「弹窗」是否同源的纯判定逻辑（issue #110）。
- *
- * 这里不碰任何窗口 / 音频 API，只做布尔运算，方便在 instrumentation 里直接验证；
- * GateService、GateOverlay 和 diagnostics() 共用同一份判断，避免两边口径不一致。
- */
-object GatePresentation {
-    /** 成功路径的防抖窗口：已经没有可见 Gate 时才需要重新检查 */
-    const val VISIBLE_RETRY_MS = 1800L
-    /** addView 成功但窗口还没完成一次可见性校验的宽限期（3 次校验：1.0s / 1.9s / 2.8s） */
-    const val VISIBILITY_GRACE_MS = 3200L
-    /** 兜底全屏 Activity 拉起后给它的启动宽限（避免刚 startActivity 就判定「没有 Gate」而解除静音） */
-    const val FALLBACK_GRACE_MS = 5000L
-    /** 主动切全屏学习页的最小重试冷却间隔 */
-    const val FULLSCREEN_COOLDOWN_MS = 5_000L
-    /** 按遥控器电源键退出全屏学习页后的关机/息屏退让宽限期（ST-002 / #143） */
-    const val POWER_EXIT_GRACE_MS = 8_000L
-    /** 连续失败后的重试间隔上限 */
-    const val MAX_FAILURE_RETRY_MS = 10_000L
-
-    /** 是否允许拉起全屏学习页或覆盖层：非交互、熄屏、关机中或处于电源键退让宽限期时一律禁止（ST-002 / #143） */
-    fun fullscreenLaunchAllowed(
-        interactive: Boolean,
-        screenOn: Boolean,
-        shuttingDown: Boolean,
-        now: Long,
-        powerExitUntil: Long
-    ): Boolean = interactive && screenOn && !shuttingDown && (powerExitUntil <= 0L || now >= powerExitUntil)
-
-    enum class FullscreenDecision {
-        /** 不走全屏优先策略，继续走悬浮窗 / 无障碍覆盖层路径 */
-        USE_OVERLAY,
-        /** 处于全屏学习页冷却期内，等待全屏页拉起，禁止穿透到悬浮窗/无障碍层 */
-        WAIT_COOLDOWN,
-        /** 立即拉起全屏学习页（仅当拉起明确失败时才允许降级走悬浮窗路径） */
-        LAUNCH_FULLSCREEN
-    }
-
-    /**
-     * 全屏优先策略与冷却窗口的状态机判定（ST-101）：
-     * - 当 `preferFullscreen && shouldShow` 时，冷却期内必须返回 [FullscreenDecision.WAIT_COOLDOWN]，
-     *   严禁穿透到悬浮窗/无障碍覆盖层路径；
-     * - 仅当冷却结束时返回 [FullscreenDecision.LAUNCH_FULLSCREEN]，且只有在拉起 Activity 明确失败时才允许降级。
-     */
-    fun fullscreenDecision(
-        preferFullscreen: Boolean,
-        shouldShow: Boolean,
-        now: Long,
-        lastGateAt: Long,
-        lastFullscreenAt: Long
-    ): FullscreenDecision {
-        if (!preferFullscreen || !shouldShow) return FullscreenDecision.USE_OVERLAY
-        val gateReady = lastGateAt <= 0L || now - lastGateAt > VISIBLE_RETRY_MS
-        val fullscreenReady = lastFullscreenAt <= 0L || now - lastFullscreenAt > FULLSCREEN_COOLDOWN_MS
-        return if (gateReady && fullscreenReady) FullscreenDecision.LAUNCH_FULLSCREEN
-        else FullscreenDecision.WAIT_COOLDOWN
-    }
-
-    /** GateService 销毁时，若前台没有活跃的全屏学习页，必须释放全部静音持有者，避免残留静音（ST-103） */
-    fun shouldReleaseAllMuteOnDestroy(hasLearningActivity: Boolean): Boolean = !hasLearningActivity
-
-    enum class OverlayAlertAction {
-        /** 首次未授权，无需发通知也不必取消 */
-        NONE,
-        /** 权限正常或总管控关闭，取消残留的 1003 告警通知 */
-        CANCEL_ALERT,
-        /** 权限曾授权但在管控开启期间被撤回，发出 1003 告警通知 */
-        NOTIFY_REVOKED
-    }
-
-    /** 悬浮窗权限失联告警状态转移判定（ST-110） */
-    fun overlayPermissionAlertAction(
-        supervisionEnabled: Boolean,
-        wasGranted: Boolean,
-        nowGranted: Boolean
-    ): OverlayAlertAction = when {
-        !supervisionEnabled || nowGranted -> OverlayAlertAction.CANCEL_ALERT
-        wasGranted -> OverlayAlertAction.NOTIFY_REVOKED
-        else -> OverlayAlertAction.NONE
-    }
-
-    /**
-     * 失败后的重试间隔：2s → 3s → 5s → 10s（上限）。
-     * 失败路径不吃成功路径的 1.8s 防抖，也不会无限高频地重建 WebView。
-     */
-    fun failureRetryDelayMs(failures: Int): Long = when {
-        failures <= 1 -> 2_000L
-        failures <= 3 -> 3_000L
-        failures <= 6 -> 5_000L
-        else -> MAX_FAILURE_RETRY_MS
-    }
-
-    /**
-     * #122：要不要跳过悬浮窗、直接用全屏学习页。
-     *
-     * 海信 VIDAA 会把普通应用的全屏悬浮窗压在硬件视频层下面：addView 成功、SurfaceFlinger 有 buffer、
-     * `View.isShown` 也是 true，屏幕上却还是视频，任何自检都看不出来。两种情况改走 Activity：
-     * 1. 家长显式开启「强制使用全屏学习页」；
-     * 2. 悬浮窗权限只靠 addView 探针成立（固件 AppOps 不忠实），且暂停时确实有音频在播。
-     */
-    fun preferFullscreen(forced: Boolean, overlayProbeOnly: Boolean, hadAudioAtPause: Boolean): Boolean =
-        forced || (overlayProbeOnly && hadAudioAtPause)
-
-    /** 窗口 attach 了不等于可见：宽限期内算「正在弹出」，超出宽限期仍未校验通过就是失败 */
-    fun presenting(attached: Boolean, verifiedVisible: Boolean, attachedForMs: Long): Boolean =
-        attached && (verifiedVisible || attachedForMs < VISIBILITY_GRACE_MS)
-
-    /** Gate 是否真的呈现在屏幕上（悬浮层 / 无障碍覆盖层 / 全屏学习页 / 刚拉起的兜底 Activity） */
-    fun gateVisible(
-        accessibilityGate: Boolean,
-        overlayPresenting: Boolean,
-        learningActivity: Boolean,
-        gateExpected: Boolean,
-        fallbackPending: Boolean = false
-    ): Boolean = accessibilityGate || overlayPresenting || fallbackPending || (learningActivity && gateExpected)
-
-    /** 静音是否允许：自由时段不允许；答题输入页或可见的 Gate 才算有背书 */
-    fun muteAllowed(gateVisible: Boolean, inputActive: Boolean, free: Boolean): Boolean =
-        !free && (inputActive || gateVisible)
-
-    /** 「静音了但没 Gate」的不一致状态：诊断与修复都必须能看见它 */
-    fun inconsistentMute(muteActive: Boolean, gateVisible: Boolean, inputActive: Boolean, free: Boolean): Boolean =
-        muteActive && !muteAllowed(gateVisible, inputActive, free)
-
-    /** 弹窗失败原因（技术细节，进 Diag / diagnostics） */
-    fun describeShowFailure(canDraw: Boolean, accessibility: Boolean, windowType: Int, overlayError: String, api: Int): String {
-        val window = try { GateOverlay.windowTypeName(windowType) } catch (_: Throwable) { "TYPE_$windowType" }
-        val detail = overlayError.ifEmpty { "no-error-recorded" }
-        return "window=$window api=$api canDraw=$canDraw accessibility=$accessibility overlayError=$detail"
-    }
-
-    /** 弹窗失败原因（人话，进家长能看到的兜底通知） */
-    fun failureSummary(canDraw: Boolean, accessibility: Boolean, api: Int): String = when {
-        !canDraw && !accessibility -> "缺少悬浮窗与无障碍权限"
-        api < 26 -> "系统版本过低，无法悬浮显示"
-        canDraw -> "悬浮窗被系统拒绝"
-        else -> "无障碍覆盖层不可用"
-    }
-}
-
-/**
- * 悬浮窗可用性判定（issue #92 长虹：悬浮窗已开仍提示未开启）。
- *
- * `Settings.canDrawOverlays()` 只读 AppOps 的 SYSTEM_ALERT_WINDOW，部分厂商固件把开关映射到
- * 别的 op / 另一个 uid（多用户、分身），于是系统真实允许、我们却永远读到 false；而旧代码在
- * 真正 `addView` 之前就放弃了，「打开权限也不起作用」。
- *
- * 这里在不申请新权限的前提下按三级判定：设置 API → AppOps → 一次真实 `addView` 探针。
- * 探针结果（成功 / 失败原因）在本次会话内缓存，失败后 60 秒内不重复探测（不是每秒执行）。
- */
-object OverlayAccess {
-    /** 探针失败后的重试间隔：不能每秒都尝试添加窗口 */
-    const val RETRY_MS = 60_000L
-    /** 探测成功后的复检间隔：厂商允许 addView 时也不能每分钟都建一次窗口 */
-    const val SUCCESS_RECHECK_MS = 5 * 60_000L
-
-    @Volatile private var probed = false
-    @Volatile private var probeOk = false
-    @Volatile var lastProbeAt: Long = -1L
-        private set
-    /** 探针失败原因的原始描述：含异常类名与窗口类型，便于按机型排查 */
-    @Volatile var lastProbeError: String = ""
-        private set
-    /** 分类：permission / bad-token / invalid-display / illegal-argument / window / no-window-service */
-    @Volatile var lastProbeErrorKind: String = ""
-        private set
-    /** 最近一次探针是否成功（Settings=false 但厂商实际允许时为 true） */
-    val probeSucceeded: Boolean get() = probeOk && probed
-
-    /** 用户从系统设置返回后调用：让下一次 canDraw() 重新做一次真实探测 */
-    fun invalidate() { probed = false }
-
-    fun canDraw(context: Context): Boolean = settingsCanDraw(context) || appOpsAllows(context) || probe(context)
-
-    /**
-     * 权限只靠 addView 探针成立：Settings 与 AppOps 都说没有。
-     *
-     * 海信 VIDAA（#122）就是这种机型：探针能加窗，但普通悬浮窗被硬件视频层压住，
-     * 画面实际仍是视频；这类设备在播放时改走全屏学习页更可靠。
-     */
-    fun probeOnly(context: Context): Boolean =
-        !settingsCanDraw(context) && !appOpsAllows(context) && probe(context)
-
-    /** 旧的唯一真值：Settings.canDrawOverlays（厂商不忠实时会一直是 false） */
-    @Suppress("DEPRECATION")
-    fun settingsCanDraw(context: Context): Boolean = try {
-        if (Build.VERSION.SDK_INT >= 23) {
-            android.provider.Settings.canDrawOverlays(context)
-        } else {
-            context.checkCallingOrSelfPermission(android.Manifest.permission.SYSTEM_ALERT_WINDOW) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
-    } catch (_: Exception) { false }
-
-    private fun appOpsAllows(context: Context): Boolean = try {
-        val ops = context.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
-        val mode = if (Build.VERSION.SDK_INT >= 29)
-            ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, android.os.Process.myUid(), context.packageName)
-        else @Suppress("DEPRECATION")
-            ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, android.os.Process.myUid(), context.packageName)
-        mode == android.app.AppOpsManager.MODE_ALLOWED
-    } catch (_: Throwable) { false }
-
-    /** 真实探测：能成功 addView 一个 1×1 透明窗口就说明系统真的允许（窗口会被立即移除） */
-    private fun probe(context: Context): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        val interval = if (probeOk) SUCCESS_RECHECK_MS else RETRY_MS
-        if (probed && now - lastProbeAt < interval) return probeOk
-        probed = true
-        lastProbeAt = now
-        if (Looper.myLooper() == Looper.getMainLooper()) return probeOnMain(context)
-        // WindowManager.addView 需要当前线程有 Looper，非主线程调用时跳到主线程执行
-        val latch = java.util.concurrent.CountDownLatch(1)
-        var result = false
-        val posted = try {
-            Handler(Looper.getMainLooper()).post { result = probeOnMain(context); latch.countDown() }
-        } catch (_: Throwable) { false }
-        if (!posted) return false.also { record("no-main-looper", "cannot post probe to main thread") }
-        return if (latch.await(3, java.util.concurrent.TimeUnit.SECONDS)) result else false.also {
-            record("window", "probe timed out after 3000ms")
-        }
-    }
-
-    private fun probeOnMain(context: Context): Boolean {
-        val type = GateOverlay.applicationWindowType()
-        val name = GateOverlay.windowTypeName(type)
-        val manager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-        if (manager == null) return false.also { record("no-window-service", "WindowManager unavailable type=$name") }
-        val view = View(context)
-        val params = WindowManager.LayoutParams(1, 1, type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
-        params.gravity = Gravity.TOP or Gravity.START
-        params.title = "StudyOnTV overlay probe"
-        params.alpha = 0.01f
-        return try {
-            manager.addView(view, params)
-            var removed = true
-            try { manager.removeViewImmediate(view) } catch (_: Throwable) { removed = false }
-            probeOk = true
-            lastProbeErrorKind = ""
-            lastProbeError = ""
-            Diag.warn("Gate", "Settings.canDrawOverlays=false 但 1×1 探针 addView 成功（removed=$removed type=$name）→ 厂商 AppOps 不一致，本次会话按有权限处理")
-            true
-        } catch (e: Throwable) {
-            probeOk = false
-            record(classify(e), "${e.javaClass.name}: ${e.message ?: ""} type=$name")
-            // 探测失败必须清理干净，不能留下一个 1×1 窗口
-            try { manager.removeViewImmediate(view) } catch (_: Throwable) { }
-            false
-        }
-    }
-
-    private fun record(kind: String, detail: String) {
-        lastProbeErrorKind = kind
-        lastProbeError = detail.ifEmpty { kind }
-        Diag.warn("Gate", "overlay probe failed kind=$kind $lastProbeError")
-    }
-
-    private fun classify(e: Throwable): String = when (e) {
-        is WindowManager.BadTokenException -> "bad-token"
-        is WindowManager.InvalidDisplayException -> "invalid-display"
-        is SecurityException -> "permission"
-        is IllegalArgumentException -> "illegal-argument"
-        else -> "window"
     }
 }

@@ -118,7 +118,7 @@ open class DeviceBridge(protected val activity: Activity, private val connection
         Diag.info("Auth", "家长在设置拦截页验证密码，临时放行系统设置 2 分钟")
         GateService.hideGates()
         activity.runOnUiThread {
-            if (activity is GateActivity) activity.finish() else activity.moveTaskToBack(true)
+            leaveLearningPage()
         }
         GateService.refreshNow()
         return JSONObject().put("ok", true).toString()
@@ -130,6 +130,24 @@ open class DeviceBridge(protected val activity: Activity, private val connection
         return true
     }
 
+    /**
+     * 离开学习页并回到上一个任务：
+     * 创维部分 Android 10 固件（如 7T875_A23S）在 system_server 执行 moveActivityTaskToBack
+     * 回退桌面时会远端抛出 NullPointerException（ActivityInfo 为空），捕获后降级 finish 避免闪退。
+     */
+    private fun leaveLearningPage() {
+        if (activity is GateActivity) {
+            activity.finish()
+            return
+        }
+        try {
+            activity.moveTaskToBack(true)
+        } catch (e: RuntimeException) {
+            Diag.warn("UI", "moveTaskToBack failed ${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}")
+            try { activity.finish() } catch (_: Exception) { }
+        }
+    }
+
     @JavascriptInterface
     fun exitToLauncher() {
         val status = DeviceRuntime.learning.status()
@@ -139,8 +157,7 @@ open class DeviceBridge(protected val activity: Activity, private val connection
             // 答题结束回到「上一个任务」，绝不能主动跳桌面，否则正在播放的视频会被顶掉（#54 / #63）。
             // GateActivity 是独立任务（singleInstance + 独立 taskAffinity），finish 之后系统会自动
             // 把下面的任务（云视听 / 腾讯视频）带回前台；主界面则直接把整个任务压到后台。
-            if (activity is GateActivity) activity.finish()
-            else activity.moveTaskToBack(true)
+            leaveLearningPage()
         }
     }
 
@@ -161,7 +178,7 @@ open class DeviceBridge(protected val activity: Activity, private val connection
         activity.runOnUiThread {
             GateService.hideGates()
             val target = GateService.rememberedActive()
-            if (activity is GateActivity) activity.finish() else activity.moveTaskToBack(true)
+            leaveLearningPage()
             if (target == null || target == activity.packageName || Foreground.isLauncher(target)) return@runOnUiThread
             val appContext = activity.applicationContext
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -184,17 +201,30 @@ open class DeviceBridge(protected val activity: Activity, private val connection
     @JavascriptInterface
     fun updateInfo(): String {
         val info = Updater.newerThanCurrent(activity, Updater.cachedInfo(activity)) ?: return ""
-        return Updater.toJson(info).put("current", Updater.currentVersion(activity)).toString()
+        val autoDownload = Updater.resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(activity), LocalOnlyGuard.enabled)
+        val ready = Updater.isApkReady(activity, info)
+        if (!Updater.shouldPromptOnDevice(autoDownload, ready, info.force)) return ""
+        return Updater.toJson(info)
+            .put("current", Updater.currentVersion(activity))
+            .put("apkReady", ready)
+            .toString()
     }
 
     @JavascriptInterface
     fun installUpdate(url: String, latest: String, notes: String) {
         val cached = Updater.newerThanCurrent(activity, Updater.cachedInfo(activity))
-        val payload = if (cached != null && cached.url == url) Updater.toJson(cached) else JSONObject()
+        val matched = cached != null && (cached.url == url || cached.latest == latest)
+        val payload = if (matched) Updater.toJson(cached!!) else JSONObject()
             .put("latest", latest).put("notes", notes).put("url", url)
         payload.put("current", BuildConfig.VERSION_NAME)
+        val ready = matched && Updater.isApkReady(activity, cached)
         activity.runOnUiThread {
-            activity.startActivity(Intent(activity, UpdateActivity::class.java).putExtra("payload", payload.toString()))
+            val intent = Intent(activity, UpdateActivity::class.java).putExtra("payload", payload.toString())
+            if (ready) {
+                intent.putExtra("apkPath", ApkInstaller.apkFile(activity).absolutePath)
+                intent.putExtra("auto", true)
+            }
+            activity.startActivity(intent)
         }
     }
 

@@ -82,4 +82,17 @@ class WatchAccessibilityUninstallTest {
         assertFalse(WatchAccessibilityService.isAcceptableActiveWindow("com.android.systemui", self, true, false, false, appType))
         assertFalse(WatchAccessibilityService.isAcceptableActiveWindow("com.sohu.inputmethod.sogou", self, false, true, false, appType))
     }
+
+    @Test
+    fun disablesKeyFilterOnHisenseVidaaDevicesToPreserveVendorVolumeUi() {
+        // 海信 / VIDAA（含固件拼写 VIDDA_TV 与 Jamdeo）在答题页也保持关闭按键过滤，防止音量条退回 AOSP 白卡片
+        assertFalse(WatchAccessibilityService.shouldRequestKeyFilter(true, "Hisense", "Hisense", "VIDAA_TV"))
+        assertFalse(WatchAccessibilityService.shouldRequestKeyFilter(true, "hisense", "hisense", "32X8N-PRO"))
+        assertFalse(WatchAccessibilityService.shouldRequestKeyFilter(true, "Unknown", "Unknown", "VIDDA_TV"))
+        assertFalse(WatchAccessibilityService.shouldRequestKeyFilter(true, "Jamdeo", "Jamdeo", "TV"))
+        // 其它电视品牌在需要拦 Home 时正常开启，平时关闭
+        assertTrue(WatchAccessibilityService.shouldRequestKeyFilter(true, "Xiaomi", "Xiaomi", "MiTV-MOOQ0"))
+        assertTrue(WatchAccessibilityService.shouldRequestKeyFilter(true, "TCL", "TCL", "75Q10G"))
+        assertFalse(WatchAccessibilityService.shouldRequestKeyFilter(false, "Xiaomi", "Xiaomi", "MiTV-MOOQ0"))
+    }
 }

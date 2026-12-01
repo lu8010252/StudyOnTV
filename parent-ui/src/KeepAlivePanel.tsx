@@ -67,20 +67,20 @@ export default function KeepAlivePanel({sessionId}:{sessionId:number}){
     <LevelIcon className="size-5 shrink-0 mt-0.5"/>
     <div className="min-w-0">
      <div className="font-semibold text-sm">{summary.text}</div>
-     <p className="mt-1 text-xs leading-5 opacity-90">{summary.level==='ok'?'各项检查和重启后的自启都正常，不需要额外设置。':summary.level==='warn'?'按下面的提示处理后，回到这里点「重新检测」。':'刚安装或更新后需要重启一次设备，才能判断开机自启是否生效。'}</p>
+     <p className="mt-1 text-xs leading-5 opacity-90">{summary.level==='ok'?'各项保活与自启均正常。':summary.level==='warn'?'按下方提示处理后点「重新检测」。':'重启一次设备即可验证开机自启。'}</p>
     </div>
    </div>
 
    {checks.map(check=>{
     const style=LEVEL[check.level],Icon=style.icon;
     return <Row key={check.id} title={check.title} note={check.detail}>
-     <span className={`inline-flex items-center gap-1.5 text-sm ${style.className}`}><Icon className="size-4"/>{style.label}</span>
+     <span className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 text-sm ${style.className}`}><Icon className="size-4 shrink-0"/>{style.label}</span>
     </Row>;
    })}
 
    <div className="rounded-xl border bg-secondary/30 p-4 mt-4">
     <h4 className="text-sm font-medium">调试状态</h4>
-    <p className="mt-1 text-xs leading-5 text-muted-foreground">系统调试开关，不影响学习管控。需要在被控设备的「权限设置」里调整；应用不能代为开启 USB 调试。</p>
+    <p className="mt-1 text-xs leading-5 text-muted-foreground">系统调试开关，不影响学习管控。</p>
     <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
      <div className="flex justify-between gap-3"><dt className="text-muted-foreground">开发者选项</dt><dd>{debug.developer?'已开启':'未开启'}</dd></div>
      <div className="flex justify-between gap-3"><dt className="text-muted-foreground">USB 调试</dt><dd>{debug.usb?'已开启':'未开启'}</dd></div>
@@ -88,21 +88,21 @@ export default function KeepAlivePanel({sessionId}:{sessionId:number}){
    </div>
 
    {autostart&&<div className="rounded-xl border bg-secondary/30 p-4 mt-4">
-    <h4 className="text-sm font-medium">重启后的存活结果</h4>
+    <h4 className="text-sm font-medium">重启自启结果</h4>
     <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
      <div className="flex justify-between gap-3"><dt className="text-muted-foreground">开机广播</dt><dd>{!autostart.known?'无法判断':autostart.bootBroadcast?'已收到':'未收到'}</dd></div>
      <div className="flex justify-between gap-3"><dt className="text-muted-foreground">启动方式</dt><dd>{autostart.via?(VIA[autostart.via]||autostart.via):'尚未记录'}</dd></div>
-     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">开机后启动耗时</dt><dd>{Number(autostart.startedAfterSeconds)>=0?`${Math.round(Number(autostart.startedAfterSeconds))} 秒`:'尚未记录'}</dd></div>
-     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">本次已运行</dt><dd>{uptime(Number(autostart.uptimeMinutes))}</dd></div>
+     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">启动耗时</dt><dd>{Number(autostart.startedAfterSeconds)>=0?`${Math.round(Number(autostart.startedAfterSeconds))} 秒`:'尚未记录'}</dd></div>
+     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">本次运行</dt><dd>{uptime(Number(autostart.uptimeMinutes))}</dd></div>
     </dl>
-    {autostart.pending&&<p className="mt-3 rounded-lg bg-amber-600/10 px-3 py-2 text-xs leading-5 text-amber-700 dark:text-amber-400">刚安装或更新过应用。请重启一次设备，开机后回到这里，就能看到是否被系统拦截。</p>}
-    {!autostart.known&&<p className="mt-3 text-xs leading-5 text-muted-foreground">这台设备不提供开机次数。可以在重启后打开本页看「管控服务」是否自行恢复，或者直接开启无障碍服务作为兜底。</p>}
+    {autostart.pending&&<p className="mt-3 rounded-lg bg-amber-600/10 px-3 py-2 text-xs leading-5 text-amber-700 dark:text-amber-400">请重启一次设备，开机后回到本页查看结果。</p>}
+    {!autostart.known&&<p className="mt-3 text-xs leading-5 text-muted-foreground">设备不支持开机计数，建议开启无障碍兜底。</p>}
    </div>}
 
    <div className="rounded-xl border border-amber-600/25 bg-amber-600/5 p-4 mt-4">
-    <h4 className="text-sm font-medium">按品牌设置自启动</h4>
+    <h4 className="text-sm font-medium">品牌自启动指引</h4>
     <p className="mt-2 text-sm leading-6 text-muted-foreground">{brandTip(data)}</p>
-    <p className="mt-2 text-xs leading-5 text-muted-foreground">设置完成后回到这里点「重新检测」；刚改完权限时结果可能延迟几秒。</p>
+    <p className="mt-2 text-xs leading-5 text-muted-foreground">改完后点「重新检测」（可能延迟几秒）。</p>
    </div>
 
    {!!data.monitor?.lastError&&<Row title="最近一次弹窗失败" note={data.monitor.lastError}><span className="text-xs text-muted-foreground">可随自检信息一起反馈</span></Row>}

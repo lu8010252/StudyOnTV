@@ -105,6 +105,10 @@ class GradingRequestFallbackTest {
         )
         assertEquals("502 Bad Gateway", GradingService.extractErrorDetail("  502 Bad Gateway  "))
         assertEquals("", GradingService.extractErrorDetail("   "))
+        assertTrue(
+            GradingService.localizeApiError(400, "messages.content.type 参数非法，取值范围 ['text']")
+                .contains("不支持识图")
+        )
     }
 
     @Test
@@ -171,5 +175,91 @@ class GradingRequestFallbackTest {
         // clearKey=true alone: removes apiKey.
         GradingService.applyApiKeyMutation(next, JSONObject().put("clearKey", true))
         assertFalse(next.has("apiKey"))
+    }
+
+    @Test
+    fun clampsMaxTokensWhenProviderRejectsUpperBoundAndPreservesRenameFallback() {
+        val deepseekBody = JSONObject().put("max_tokens", 16384)
+        val localizedRange = GradingService.localizeApiError(
+            400,
+            "Invalid max_tokens value, the valid range of max_tokens is [1, 8192]"
+        )
+        assertEquals(
+            "clamp max_tokens → 8192",
+            GradingService.RequestFallback.apply(deepseekBody, localizedRange)
+        )
+        assertEquals(8192, deepseekBody.getInt("max_tokens"))
+
+        val limitBody = JSONObject().put("max_tokens", 12000)
+        val localizedLimit = GradingService.localizeApiError(
+            400,
+            "max_tokens exceeds limit of 4096"
+        )
+        assertTrue(localizedLimit.contains("HTTP 400"))
+        assertEquals(
+            "clamp max_tokens → 4096",
+            GradingService.RequestFallback.apply(limitBody, localizedLimit)
+        )
+        assertEquals(4096, limitBody.getInt("max_tokens"))
+        // Already at 4096 floor -> no infinite retry.
+        assertNull(GradingService.RequestFallback.apply(limitBody, localizedLimit))
+    }
+
+    @Test
+    fun extractChatReplyExplainsThinkingBudgetExhaustionAndLengthTruncation() {
+        val thinkingOnly = JSONObject().put(
+            "choices",
+            org.json.JSONArray().put(
+                JSONObject()
+                    .put("finish_reason", "length")
+                    .put(
+                        "message",
+                        JSONObject()
+                            .put("content", "")
+                            .put("reasoning_content", "先分析知识点再构思十道题...")
+                    )
+            )
+        )
+        var emptyErr = ""
+        try {
+            GradingService.extractChatReply(thinkingOnly)
+        } catch (e: Exception) {
+            emptyErr = e.message.orEmpty()
+        }
+        assertTrue(emptyErr.contains("思考内容过长"))
+
+        val truncatedJson = JSONObject().put(
+            "choices",
+            org.json.JSONArray().put(
+                JSONObject()
+                    .put("finish_reason", "length")
+                    .put("message", JSONObject().put("content", "{\"items\":[{\"q\":\"未写完"))
+            )
+        )
+        var truncatedErr = ""
+        try {
+            GradingService.extractChatReply(truncatedJson)
+        } catch (e: Exception) {
+            truncatedErr = e.message.orEmpty()
+        }
+        assertTrue(truncatedErr.contains("长度上限截断"))
+
+        // Complete JSON even if finish_reason == length (trailing prose cut off) still succeeds.
+        val completeWithLength = JSONObject().put(
+            "choices",
+            org.json.JSONArray().put(
+                JSONObject()
+                    .put("finish_reason", "length")
+                    .put(
+                        "message",
+                        JSONObject()
+                            .put("content", "{\"items\":[]}\n备注被截")
+                            .put("reasoning_content", "简要思考")
+                    )
+            )
+        )
+        val reply = GradingService.extractChatReply(completeWithLength)
+        assertTrue(reply.content.startsWith("{\"items\":[]}"))
+        assertEquals(4, reply.reasoningChars)
     }
 }

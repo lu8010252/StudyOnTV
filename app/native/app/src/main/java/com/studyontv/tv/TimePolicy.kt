@@ -13,7 +13,7 @@ class TimePolicy(
     private fun n(key: String) = store.get(key, "0").toLongOrNull() ?: 0L
     private fun put(key: String, value: Long) = store.set(key, value.toString())
     private fun sameBoot(record: JSONObject, bootId: Int, elapsed: Long): Boolean =
-        record.optInt("boot", -2) == bootId && elapsed >= record.optLong("atElapsed")
+        isSameBoot(record, bootId, elapsed)
 
     fun dailyLimit(config: JSONObject): Long = if (!config.optBoolean("dailyLimitEnabled", true)) Long.MAX_VALUE / 4
         else (config.optLong("dailyMinutes", 40) * 60000L + n("cap_adjust_ms")).coerceAtLeast(0)
@@ -126,6 +126,14 @@ class TimePolicy(
     }
 
     companion object {
+        /**
+         * 判断期限记录是否仍属于当前这一次开机：
+         * Android 5/6 没有 BOOT_COUNT，`bootCount()` 恒返回 -1，绝不能把 `-1 == -1` 误判为同次开机，
+         * 否则断电重启后 elapsedRealtime 归零会导致临时解锁/强制休息跨天不失效。
+         */
+        internal fun isSameBoot(record: JSONObject, currentBoot: Int, elapsed: Long): Boolean =
+            currentBoot >= 0 && record.optInt("boot", -2) == currentBoot && elapsed >= record.optLong("atElapsed")
+
         /** 解析持久化期限 JSON 并计算剩余毫秒数；坏数据返回 0 并回调清理，避免打崩管控 tick 与状态接口（ST-107） */
         internal fun resolveLeft(
             raw: String,
@@ -141,7 +149,7 @@ class TimePolicy(
                 onCorrupted()
                 return 0L
             }
-            val sameBoot = deadline.optInt("boot", -2) == currentBoot && elapsed >= deadline.optLong("atElapsed")
+            val sameBoot = isSameBoot(deadline, currentBoot, elapsed)
             return (if (sameBoot) deadline.optLong("untilElapsed") - elapsed else deadline.optLong("until") - nowWall).coerceAtLeast(0L)
         }
     }

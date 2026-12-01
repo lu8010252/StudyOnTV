@@ -1,5 +1,6 @@
 package com.studyontv.tv
 
+import android.media.AudioAttributes
 import android.media.AudioTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -183,5 +184,108 @@ class SpeechReaderTest {
         // clearKeys=true alone: removes all keys.
         SpeechReader.applySpeechKeyMutations(next, org.json.JSONObject().put("clearKeys", true))
         assertFalse(next.has("deepseekKey"))
+    }
+
+    @Test
+    fun resolveAudioUsageRoutesAroundMutedMusicStreamOnlyWhenMediaPauseMutedIt() {
+        // Music stream NOT muted: always keep USAGE_MEDIA (preserves Huawei/TCL HDMI speaker routing).
+        assertEquals(
+            AudioAttributes.USAGE_MEDIA,
+            SpeechAudioPlayer.resolveAudioUsage(
+                musicMuted = false,
+                sdkInt = 31,
+                accessibilityAudible = true,
+                alarmAudible = true,
+                notificationAudible = true
+            )
+        )
+
+        // Music muted on API 26+ with audible accessibility stream -> USAGE_ASSISTANCE_ACCESSIBILITY (#196).
+        assertEquals(
+            AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY,
+            SpeechAudioPlayer.resolveAudioUsage(
+                musicMuted = true,
+                sdkInt = 26,
+                accessibilityAudible = true,
+                alarmAudible = true,
+                notificationAudible = true
+            )
+        )
+
+        // Music muted on API 25 (no STREAM_ACCESSIBILITY) -> falls back to USAGE_ALARM.
+        assertEquals(
+            AudioAttributes.USAGE_ALARM,
+            SpeechAudioPlayer.resolveAudioUsage(
+                musicMuted = true,
+                sdkInt = 25,
+                accessibilityAudible = true,
+                alarmAudible = true,
+                notificationAudible = true
+            )
+        )
+
+        // Accessibility muted/zero -> USAGE_ALARM; alarm also muted -> USAGE_NOTIFICATION; none audible -> USAGE_MEDIA.
+        assertEquals(
+            AudioAttributes.USAGE_ALARM,
+            SpeechAudioPlayer.resolveAudioUsage(true, 31, false, true, true)
+        )
+        assertEquals(
+            AudioAttributes.USAGE_NOTIFICATION,
+            SpeechAudioPlayer.resolveAudioUsage(true, 31, false, false, true)
+        )
+        assertEquals(
+            AudioAttributes.USAGE_MEDIA,
+            SpeechAudioPlayer.resolveAudioUsage(true, 31, false, false, false)
+        )
+
+        // 海信 VIDAA 避开 STREAM_ACCESSIBILITY，优先切闹钟/通知流，两者均不可听时再兜底回无障碍流（#209）
+        assertEquals(
+            AudioAttributes.USAGE_ALARM,
+            SpeechAudioPlayer.resolveAudioUsage(
+                musicMuted = true,
+                sdkInt = 29,
+                accessibilityAudible = true,
+                alarmAudible = true,
+                notificationAudible = true,
+                avoidAccessibilityStream = true
+            )
+        )
+        assertEquals(
+            AudioAttributes.USAGE_NOTIFICATION,
+            SpeechAudioPlayer.resolveAudioUsage(
+                musicMuted = true,
+                sdkInt = 29,
+                accessibilityAudible = true,
+                alarmAudible = false,
+                notificationAudible = true,
+                avoidAccessibilityStream = true
+            )
+        )
+        assertEquals(
+            AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY,
+            SpeechAudioPlayer.resolveAudioUsage(
+                musicMuted = true,
+                sdkInt = 29,
+                accessibilityAudible = true,
+                alarmAudible = false,
+                notificationAudible = false,
+                avoidAccessibilityStream = true
+            )
+        )
+    }
+
+    @Test
+    fun computeFallbackGainMatchesPreMuteMusicRatioAndClampsBounds() {
+        // 正常走媒体流不额外衰减
+        assertEquals(1f, SpeechAudioPlayer.computeFallbackGain(AudioAttributes.USAGE_MEDIA, 0.3f, 1f), 0.001f)
+        // 切到满音量闹钟流时按原媒体流比例衰减，避免换题突然变响
+        assertEquals(0.33f, SpeechAudioPlayer.computeFallbackGain(AudioAttributes.USAGE_ALARM, 0.33f, 1f), 0.001f)
+        // 备用流本身比原媒体流更轻时封顶 1.0，不放大失真
+        assertEquals(1f, SpeechAudioPlayer.computeFallbackGain(AudioAttributes.USAGE_ALARM, 0.8f, 0.4f), 0.001f)
+        // 极低比例保底 0.08，避免静音不可闻
+        assertEquals(0.08f, SpeechAudioPlayer.computeFallbackGain(AudioAttributes.USAGE_ALARM, 0.02f, 1f), 0.001f)
+        // 缺少有效读数时回退 1.0
+        assertEquals(1f, SpeechAudioPlayer.computeFallbackGain(AudioAttributes.USAGE_ALARM, null, 1f), 0.001f)
+        assertEquals(1f, SpeechAudioPlayer.computeFallbackGain(AudioAttributes.USAGE_ALARM, 0.5f, 0f), 0.001f)
     }
 }

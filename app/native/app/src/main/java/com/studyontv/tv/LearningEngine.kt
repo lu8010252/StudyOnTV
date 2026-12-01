@@ -1,57 +1,39 @@
 package com.studyontv.tv
 
-import org.json.JSONArray
+import android.os.SystemClock
 import org.json.JSONObject
-import java.text.Normalizer
 import java.util.Calendar
-import java.util.UUID
-import kotlin.math.ceil
-import kotlin.math.min
-
-/**
- * 网课时段 / 大人豁免的命中判断（Issue #112）。
- *
- * 与 [LearningEngine] 内部的 `dayIndex()` 不同：这里用**真实星期几**，不把法定节假日折算成周日，
- * 因为「周三 19:00 的网课」在节假日也仍然是周三；0 = 周一 … 6 = 周日。
- *
- * 时间精确到分钟，区间左闭右开（19:00–20:15 含 19:00 与 20:14，不含 20:15）。
- * end < start 表示跨午夜（23:30–00:30），午夜之后的部分算作**前一天**的安排。
- */
-object TimePointsMath {
-    private val pattern = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
-
-    /** "HH:mm" → 当天第几分钟；格式不对返回 null。 */
-    fun minutes(value: String?): Int? {
-        val text = value ?: return null
-        if (!pattern.matches(text)) return null
-        return text.substring(0, 2).toInt() * 60 + text.substring(3, 5).toInt()
-    }
-
-    fun label(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
-
-    /** [minute] 是否落在 [start, end) 内；start == end 视为空窗口。 */
-    fun inRange(start: Int, end: Int, minute: Int): Boolean = when {
-        start == end -> false
-        start < end -> minute >= start && minute < end
-        else -> minute >= start || minute < end
-    }
-
-    /** [days] 里的某一天在 [minute] 是否命中 [start, end)；跨午夜时延续到次日的部分属于前一天。 */
-    fun hits(days: Set<Int>, start: Int, end: Int, day: Int, minute: Int): Boolean = when {
-        start == end -> false
-        start < end -> day in days && inRange(start, end, minute)
-        else -> (day in days && minute >= start) || ((day + 6) % 7 in days && minute < end)
-    }
-}
+import java.util.TimeZone
 
 class LearningEngine(
-    private val store: LocalStore,
-    private val usageDayStart: () -> Long = store::startOfToday
+    internal val store: LocalStore,
+    internal val usageDayStart: (Long) -> Long = { store.startOfTodayAt(it) },
+    internal val isTvDevice: () -> Boolean = { DeviceBridge.isTv(store.appContext) },
+    internal val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    internal val uptimeMillis: () -> Long = SystemClock::uptimeMillis
 ) {
     companion object {
-        private val SECRET_QUESTION_FIELDS = listOf("k", "answers", "correctIndices", "tip", "modelAnswer", "rubric")
+        internal val SECRET_QUESTION_FIELDS = listOf("k", "answers", "correctIndices", "tip", "modelAnswer", "rubric")
+        /** 单次扣时安全封顶（60 分钟），避免 OEM 后台节流吞掉真实活跃时长 */
+        internal const val MAX_SINGLE_CONSUME_MS = 60 * 60 * 1000L
 
-        /** 闪卡自评的纯状态机计划：在写库前统一完成轮次匹配、卡组归属与同轮幂等去重校验。 */
+        internal data class UsageDeduction(
+            val freeQuotaConsumed: Long,
+            val bootQuotaConsumed: Long,
+            val creditConsumed: Long
+        ) {
+            val totalConsumed: Long get() = freeQuotaConsumed + bootQuotaConsumed + creditConsumed
+        }
+
+        internal fun planUsageDeduction(
+            requestedMs: Long,
+            availableMs: Long,
+            freeQuotaMs: Long,
+            bootQuotaMs: Long,
+            creditMs: Long,
+            maxSingleMs: Long = MAX_SINGLE_CONSUME_MS
+        ): UsageDeduction = planUsageDeductionImpl(requestedMs, availableMs, freeQuotaMs, bootQuotaMs, creditMs, maxSingleMs)
+
         internal data class FlashcardRatePlan(
             val quality: Int,
             val correct: Boolean,
@@ -62,286 +44,87 @@ class LearningEngine(
             val deckSize: Int
         )
 
-        internal fun planFlashcardRate(round: JSONObject?, roundId: String, qid: String, quality: Int): FlashcardRatePlan {
-            val q = quality.coerceIn(1, 5)
-            val correct = q >= 3
-            if (roundId.isNotEmpty()) {
-                require(round != null && round.optString("id") == roundId) { "任务已更新，请重新加载" }
-            }
-            if (round == null) {
-                return FlashcardRatePlan(q, correct, alreadyRated = false, finished = false, emptyList(), emptyList(), 0)
-            }
-            val deck = round.optJSONArray("studyDeck")
-            val deckIds = LinkedHashSet<String>()
-            if (deck != null) {
-                for (i in 0 until deck.length()) {
-                    val id = deck.optJSONObject(i)?.optString("id").orEmpty()
-                    if (id.isNotEmpty()) deckIds.add(id)
-                }
-            }
-            if (deckIds.isNotEmpty()) {
-                require(qid in deckIds) { "该题目不在当前闪卡轮次中" }
-            }
-            val ratedArr = round.optJSONArray("ratedIds") ?: JSONArray()
-            val ratedSet = LinkedHashSet<String>()
-            for (i in 0 until ratedArr.length()) {
-                val id = ratedArr.optString(i)
-                if (id.isNotEmpty()) ratedSet.add(id)
-            }
-            val correctArr = round.optJSONArray("ratedCorrectIds") ?: JSONArray()
-            val correctSet = LinkedHashSet<String>()
-            for (i in 0 until correctArr.length()) {
-                val id = correctArr.optString(i)
-                if (id.isNotEmpty()) correctSet.add(id)
-            }
-            if (qid in ratedSet) {
-                return FlashcardRatePlan(q, correct, alreadyRated = true, finished = false, ratedSet.toList(), correctSet.toList(), deckIds.size)
-            }
-            ratedSet.add(qid)
-            if (correct) correctSet.add(qid) else correctSet.remove(qid)
-            val finished = round.optString("focus") == "memorize" && deckIds.isNotEmpty() && ratedSet.containsAll(deckIds)
-            return FlashcardRatePlan(q, correct, alreadyRated = false, finished = finished, ratedSet.toList(), correctSet.toList(), deckIds.size)
-        }
+        internal fun planFlashcardRate(round: JSONObject?, roundId: String, qid: String, quality: Int): FlashcardRatePlan =
+            planFlashcardRateImpl(round, roundId, qid, quality)
 
-        /** 本轮主阶段是否已达标（nextQuestion 与 answer 的唯一真理源）。 */
-        internal fun isBaseDone(round: JSONObject): Boolean {
-            val target = round.optInt("target")
-            return when (round.optString("mode")) {
-                "streak" -> round.optInt("streak") >= target
-                "count" -> round.optInt("correct") >= target
-                else -> round.optInt("answered") >= target
-            }
-        }
+        internal fun isBaseDone(round: JSONObject): Boolean = isBaseDoneImpl(round)
 
-        /** 是否处于自主学习/非管控轮次（纯刷题模式、自由时段或主动发起的学习）。 */
         internal fun isVoluntary(round: JSONObject, supervisionEnabled: Boolean): Boolean =
-            round.optBoolean("voluntary") || !supervisionEnabled
+            isVoluntaryImpl(round, supervisionEnabled)
 
-        /** 当前轮次是否启用错题加练机制。 */
-        internal fun isExtraEnabled(round: JSONObject, supervisionEnabled: Boolean): Boolean {
-            if (isVoluntary(round, supervisionEnabled)) return false
-            if (round.optString("mode") == "count") return false
-            return round.optJSONObject("rules")?.optBoolean("extraEnabled", true) ?: true
-        }
+        internal fun isExtraEnabled(round: JSONObject, supervisionEnabled: Boolean): Boolean =
+            isExtraEnabledImpl(round, supervisionEnabled)
 
-        /** 当前是否应进入错题加练出题阶段（统一约束 extraEnabled、extraPool 与 baseDone）。 */
-        internal fun isExtraStage(round: JSONObject, extraPool: Long, supervisionEnabled: Boolean): Boolean {
-            if (!isExtraEnabled(round, supervisionEnabled) || extraPool <= 0L) return false
-            return round.optString("mode") == "practice" || isBaseDone(round)
-        }
+        internal fun isExtraStage(round: JSONObject, extraPool: Long, supervisionEnabled: Boolean): Boolean =
+            isExtraStageImpl(round, extraPool, supervisionEnabled)
 
-        /** 从精准加练队列中挑选下一道有效题号，同时收集已失效（被删或暂停）的题号以便清理。 */
         internal fun selectNextExtraQueueId(
             queueIds: List<String>,
             lastId: String?,
             isValid: (String) -> Boolean
-        ): Pair<String?, List<String>> {
-            val stale = mutableListOf<String>()
-            var fallback: String? = null
-            for (qid in queueIds) {
-                if (!isValid(qid)) {
-                    stale.add(qid)
-                    continue
-                }
-                if (qid != lastId) return qid to stale
-                if (fallback == null) fallback = qid
-            }
-            return fallback to stale
-        }
+        ): Pair<String?, List<String>> = selectNextExtraQueueIdImpl(queueIds, lastId, isValid)
 
         /** 清空加练池时对进行中轮次的收敛动作，防止电视端卡在「加练中 0/0」。 */
         internal enum class ClearExtraRoundAction { NONE, SETTLE_PASS, SETTLE_FAIL, CLEAR_EXTRA_FLAG }
 
-        internal fun planClearExtraActiveRound(round: JSONObject?, supervisionEnabled: Boolean): ClearExtraRoundAction {
-            if (round == null || round.has("pendingReview")) return ClearExtraRoundAction.NONE
-            val mode = round.optString("mode")
-            if (mode == "practice") {
-                return if (round.optBoolean("extra")) ClearExtraRoundAction.CLEAR_EXTRA_FLAG else ClearExtraRoundAction.NONE
-            }
-            if (!isBaseDone(round)) {
-                return if (round.optBoolean("extra")) ClearExtraRoundAction.CLEAR_EXTRA_FLAG else ClearExtraRoundAction.NONE
-            }
-            val rules = round.optJSONObject("rules")
-            val passRatio = rules?.optDouble("passRatio", 0.6) ?: 0.6
-            val passed = mode in listOf("streak", "count") ||
-                round.optInt("correct") >= ceil(round.optInt("target") * passRatio).toInt()
-            return if (passed) ClearExtraRoundAction.SETTLE_PASS else ClearExtraRoundAction.SETTLE_FAIL
-        }
+        internal fun planClearExtraActiveRound(round: JSONObject?, supervisionEnabled: Boolean): ClearExtraRoundAction =
+            planClearExtraActiveRoundImpl(round, supervisionEnabled)
 
-        /** 当前是否存在可用观看额度（答题赚取额度 或 每日/开机免费额度）。 */
         internal fun hasUsableWatchQuota(remainingMs: Long, freeQuotaMs: Long): Boolean =
-            (remainingMs / 1000L) > 0L || (freeQuotaMs / 1000L) > 0L
+            hasUsableWatchQuotaImpl(remainingMs, freeQuotaMs)
 
-        /** 统一 canExit 判定：非管控模式、或无阻断原因且处于自由放行/拥有可用观看额度（含免费额度）。 */
         internal fun computeCanExit(
             supervision: Boolean,
             reason: String,
             remainingMs: Long,
             freeQuotaMs: Long,
             free: Boolean
-        ): Boolean = !supervision || (reason.isEmpty() && (free || hasUsableWatchQuota(remainingMs, freeQuotaMs)))
+        ): Boolean = computeCanExitImpl(supervision, reason, remainingMs, freeQuotaMs, free)
 
-        /** 在 9 天窗口内查找下一个开放半小时槽；若周计划全禁（无任何 '1'）返回 0L，避免误报当前时刻或明日零点。 */
         internal fun findNextAvailableSlotMillis(
             slots: List<String>,
             nowMs: Long,
             tomorrow: Boolean,
-            timeZone: java.util.TimeZone,
+            timeZone: TimeZone,
             dayIndexOf: (Calendar) -> Int
-        ): Long {
-            val base = Calendar.getInstance(timeZone).apply {
-                timeInMillis = nowMs
-                if (tomorrow) {
-                    add(Calendar.DAY_OF_YEAR, 1)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                }
-                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }
-            for (offset in 0..8) {
-                val day = (base.clone() as Calendar).apply {
-                    add(Calendar.DAY_OF_YEAR, offset)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }
-                val index = dayIndexOf(day)
-                val daySlots = slots.getOrNull(index) ?: continue
-                for (slot in 0 until minOf(48, daySlots.length)) {
-                    if (daySlots[slot] != '1') continue
-                    val candidate = (day.clone() as Calendar).apply {
-                        set(Calendar.HOUR_OF_DAY, slot / 2); set(Calendar.MINUTE, (slot % 2) * 30)
-                    }.timeInMillis
-                    if (candidate > nowMs) return candidate
-                }
-            }
-            return 0L
-        }
+        ): Long = findNextAvailableSlotMillisImpl(slots, nowMs, tomorrow, timeZone, dayIndexOf)
 
-        /** 把题目正确答案格式化成闪卡背面可直接阅读的答案文本。 */
-        internal fun formatAnswerDisplay(question: JSONObject): String = when (val type = question.optString("type", "single")) {
-            "boolean" -> {
-                val opts = question.optJSONArray("a")
-                val k = question.optInt("k", 0)
-                opts?.optString(k).orEmpty().ifEmpty { if (k == 0) "正确" else "错误" }
-            }
-            "multiple" -> {
-                val opts = question.optJSONArray("a")
-                val indices = question.optJSONArray("correctIndices") ?: JSONArray()
-                (0 until indices.length()).map { i ->
-                    val k = indices.optInt(i)
-                    val label = ('A' + k).toString()
-                    val text = opts?.optString(k).orEmpty().trim()
-                    if (text.isEmpty()) label else "$label. $text"
-                }.joinToString(" / ")
-            }
-            "text" -> {
-                val answers = question.optJSONArray("answers") ?: JSONArray()
-                (0 until answers.length()).map { answers.optString(it).trim() }.filter { it.isNotEmpty() }.joinToString(" / ")
-            }
-            "subjective" -> question.optString("modelAnswer").trim()
-            else -> {
-                val opts = question.optJSONArray("a")
-                val k = question.optInt("k", 0)
-                val label = ('A' + k).toString()
-                val text = opts?.optString(k).orEmpty().trim()
-                if (text.isEmpty()) label else "$label. $text"
-            }
-        }
+        internal fun formatAnswerDisplay(question: JSONObject): String = formatAnswerDisplayImpl(question)
 
-        private fun isCjkChar(c: Char): Boolean =
-            c in '\u4E00'..'\u9FFF' || c in '\u3400'..'\u4DBF' || c in '\uF900'..'\uFAFF'
+        internal fun collapseCjkSpaces(text: String): String = collapseCjkSpacesImpl(text)
 
-        /**
-         * 去掉两个汉字之间的空白字符。
-         * 纯字符区间循环实现，避免 Android ICU 正则不支持 OpenJDK 的 `\p{IsHan}` 导致 `<clinit>` 闪退（ST-608）。
-         */
-        internal fun collapseCjkSpaces(text: String): String {
-            if (text.isEmpty()) return ""
-            val sb = StringBuilder(text.length)
-            var i = 0
-            while (i < text.length) {
-                val c = text[i]
-                if (c.isWhitespace()) {
-                    var j = i + 1
-                    while (j < text.length && text[j].isWhitespace()) j++
-                    val prevIsCjk = sb.isNotEmpty() && isCjkChar(sb[sb.length - 1])
-                    val nextIsCjk = j < text.length && isCjkChar(text[j])
-                    if (!(prevIsCjk && nextIsCjk)) {
-                        sb.append(text, i, j)
-                    }
-                    i = j
-                } else {
-                    sb.append(c)
-                    i++
-                }
-            }
-            return sb.toString()
-        }
+        internal fun normalizeTextExact(value: String): String = normalizeTextExactImpl(value)
 
-        internal fun normalizeTextExact(value: String): String =
-            Normalizer.normalize(value.trim(), Normalizer.Form.NFKC)
-                .lowercase(java.util.Locale.ROOT)
-                .replace(Regex("\\s+"), " ")
+        internal fun normalizeTextIgnoringPunctuation(value: String): String =
+            normalizeTextIgnoringPunctuationImpl(value)
 
-        /**
-         * 简答/填空判分归一化：排除自然语言标点（中英文句号、逗号、顿号、问号、感叹号、引号、括号等），
-         * 同时保留小数点（数字间的 '.'）与数学语义符号（+ - * / % = < > ^），避免误伤数值/公式答案。
-         */
-        internal fun normalizeTextIgnoringPunctuation(value: String): String {
-            val base = normalizeTextExact(value)
-            if (base.isEmpty()) return ""
-            val sb = StringBuilder(base.length)
-            for (i in base.indices) {
-                val c = base[i]
-                val keepMath = c == '+' || c == '-' || c == '*' || c == '/' ||
-                    c == '%' || c == '=' || c == '<' || c == '>' || c == '^'
-                val keepDecimal = c == '.' &&
-                    i > 0 && i + 1 < base.length &&
-                    base[i - 1].isDigit() && base[i + 1].isDigit()
-                if (keepMath || keepDecimal) {
-                    sb.append(c)
-                    continue
-                }
-                val type = Character.getType(c).toByte()
-                val isPunctuation = type == Character.DASH_PUNCTUATION ||
-                    type == Character.START_PUNCTUATION ||
-                    type == Character.END_PUNCTUATION ||
-                    type == Character.CONNECTOR_PUNCTUATION ||
-                    type == Character.OTHER_PUNCTUATION ||
-                    type == Character.INITIAL_QUOTE_PUNCTUATION ||
-                    type == Character.FINAL_QUOTE_PUNCTUATION
-                sb.append(if (isPunctuation) ' ' else c)
-            }
-            return collapseCjkSpaces(
-                sb.toString()
-                    .trim()
-                    .replace(Regex("\\s+"), " ")
-            )
-        }
-
-        internal fun matchesTextAnswer(actual: String, expected: String): Boolean {
-            val exactActual = normalizeTextExact(actual)
-            val exactExpected = normalizeTextExact(expected)
-            if (exactActual.isEmpty() || exactExpected.isEmpty()) return false
-            if (exactActual == exactExpected) return true
-            val strippedActual = normalizeTextIgnoringPunctuation(actual)
-            val strippedExpected = normalizeTextIgnoringPunctuation(expected)
-            return strippedActual.isNotEmpty() && strippedActual == strippedExpected
-        }
+        internal fun matchesTextAnswer(actual: String, expected: String): Boolean =
+            matchesTextAnswerImpl(actual, expected)
     }
 
     @Volatile var exitSnapshot = LearningExitSnapshot(false, 0)
         private set
-    private fun number(key: String) = store.get(key, "0").toLongOrNull() ?: 0L
-    private fun put(key: String, value: Long) = store.set(key, value.toString())
-    private val time = TimePolicy(store, wallTime = { store.clockReading().millis }) { bootCount() }
-    private val videos = VideoLessons(store)
-    private var lastLoggedRollbackDay: Long? = null
 
-    /** Cache publication must not turn a committed operation into a reported failure. */
-    private fun publishNavigation() {
+    internal fun updateExitSnapshot(snapshot: LearningExitSnapshot) {
+        exitSnapshot = snapshot
+    }
+
+    internal fun number(key: String) = store.get(key, "0").toLongOrNull() ?: 0L
+    internal fun put(key: String, value: Long) = store.set(key, value.toString())
+    internal val time = TimePolicy(store, elapsedRealtime = elapsedRealtime, wallTime = { store.clockReading().millis }) { store.bootCount() }
+    internal val videos = VideoLessons(store)
+    internal var lastLoggedRollbackDay: Long? = null
+    internal var pendingUsageMs = 0L
+
+    /** 测试可以固定时钟（例如验证跨午夜窗口）；生产环境统一由 DeviceClock 取时。 */
+    internal var now: () -> Calendar = { DeviceClock.calendar(store) }
+
+    /** 导航快照刷新失败不应把已提交的业务操作变成错误。 */
+    internal fun publishNavigation() {
         try {
             if (!store.writableDatabase.inTransaction()) status()
         } catch (e: Exception) {
-            exitSnapshot = LearningExitSnapshot(false, android.os.SystemClock.elapsedRealtime())
+            exitSnapshot = LearningExitSnapshot(false, SystemClock.elapsedRealtime())
             android.util.Log.w("StudyOnTV", "Navigation snapshot unavailable", e)
         }
     }
@@ -361,355 +144,35 @@ class LearningEngine(
         return deleted
     }
 
-    /**
-     * 今天还能扣掉的额度：每日上限 - 已用，并且不能超过「距离必须休息」的额度。
-     */
-    private fun capacity(config: JSONObject): Long {
-        if (time.left("feedback_deadline") > 0) return 0
-        return minOf(
-            (time.dailyLimit(limitConfig(config)) - number("used_ms")).coerceAtLeast(0),
-            time.beforeRest(config)
-        )
-    }
-
-    /** 测试可以固定时钟（例如验证跨午夜窗口）；生产环境统一由 DeviceClock 取时。 */
-    internal var now: () -> Calendar = { DeviceClock.calendar(store) }
-
-    /** 一个命中的网课时段或大人豁免窗口。 */
-    private class Window(val name: String, val days: Set<Int>, val start: Int, val end: Int,
-                         val mode: String, val dailyMinutes: Int, val until: String)
-
-    private fun windows(config: JSONObject, key: String, defaultMode: String): List<Window> {
-        val raw = config.optJSONArray(key) ?: return emptyList()
-        val out = ArrayList<Window>(raw.length())
-        for (i in 0 until raw.length()) {
-            val item = raw.optJSONObject(i) ?: continue
-            val start = TimePointsMath.minutes(item.optString("start")) ?: continue
-            val end = TimePointsMath.minutes(item.optString("end")) ?: continue
-            if (start == end) continue
-            val days = LinkedHashSet<Int>()
-            item.optJSONArray("days")?.let { arr ->
-                for (d in 0 until arr.length()) arr.optInt(d, -1).takeIf { it in 0..6 }?.let { days.add(it) }
-            }
-            if (days.isEmpty()) continue
-            val mode = if (defaultMode == "exempt") "exempt" else if (item.optString("mode") == "counted") "counted" else "free"
-            val minutes = item.optInt("dailyMinutes", 0)
-            if (mode == "counted" && minutes !in 1..480) continue
-            out.add(Window(item.optString("name").take(20), days, start, end, mode, if (mode == "counted") minutes else 0, TimePointsMath.label(end)))
-        }
-        return out
-    }
-
-    private fun resolve(config: JSONObject, cal: Calendar): Window? {
-        val day = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
-        val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        for (w in windows(config, "exemptWindows", "exempt")) if (TimePointsMath.hits(w.days, w.start, w.end, day, minute)) return w
-        for (w in windows(config, "timePoints", "free")) if (TimePointsMath.hits(w.days, w.start, w.end, day, minute)) return w
-        return null
-    }
-
-    private fun activeWindow(config: JSONObject): Window? = resolve(config, now())
-
-    private fun limitConfig(config: JSONObject): JSONObject {
-        val point = activeWindow(config) ?: return config
-        if (point.mode != "counted") return config
-        return JSONObject(config.toString()).put("dailyMinutes", point.dailyMinutes)
-    }
-
-    private fun freeBalance(): Long = number("free_quota_ms") + number("boot_quota_ms")
-
-    private fun usableFree(config: JSONObject): Long = min(freeBalance(), capacity(config))
-
-    private fun usableCredit(config: JSONObject): Long =
-        min(number("credit_ms"), (capacity(config) - usableFree(config)).coerceAtLeast(0))
-
-    @Synchronized fun awake(awake: Boolean) { day(); time.awake(store.config(), awake); publishNavigation() }
-
-    private fun day() {
-        val db = store.writableDatabase
-        // 结算在开启事务前确定用量日期，事务中的 status() 不能重新日切。
-        if (db.inTransaction()) return
-        val current = usageDayStart()
-        val previousUsageDay = store.get("usage_day").toLongOrNull()
-        // 部分设备冷启动会先使用出厂日期，校时后才恢复。回拨时保留原来的用量日期和余额。
-        if (previousUsageDay != null && current < previousUsageDay && lastLoggedRollbackDay != previousUsageDay) {
-            lastLoggedRollbackDay = previousUsageDay
-            Diag.warn("Day", "检测到日期回拨，保留记账日和额度 previous=$previousUsageDay current=$current")
-        }
-        if (previousUsageDay == null || current > previousUsageDay) {
-            db.beginTransaction()
-            try {
-                if (pendingUsageMs > 0) store.logEvent("usage", JSONObject().put("milliseconds", pendingUsageMs))
-                put("usage_day", current)
-                put("credit_ms", 0)
-                put("used_ms", 0)
-                put("cap_adjust_ms", 0)
-                store.set("video_lesson", "")
-                if (time.left("rest_deadline") == 0L) put("rest_watched_ms", 0)
-                val freeMin = store.config().optLong("dailyFreeMinutes", 0L)
-                put("free_quota_ms", freeMin * 60000L)
-                put("free_used_ms", 0)
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
-            }
-            pendingUsageMs = 0
-        } else if (store.get("free_used_ms").isEmpty()) {
-            // 旧版本升级：没有 free_used_ms，用当天已用时长估算已消耗的免费额度。
-            // 免费额度总是先于奖励余额扣除，所以这个估算不会把奖励时间算成免费时间。
-            val daily = store.config().optLong("dailyFreeMinutes", 0L) * 60000L
-            put("free_used_ms", min(number("used_ms"), daily).coerceAtLeast(0))
-        }
-    }
-
     @Synchronized
-    fun saveConfig(input: JSONObject): JSONObject {
+    fun awake(awake: Boolean) {
         day()
-        val previousDaily = store.config().optLong("dailyFreeMinutes") * 60000L
-        val previousFree = number("free_quota_ms")
-        val usedFree = number("free_used_ms")
-        val db = store.writableDatabase
-        db.beginTransaction()
-        try {
-            val config = store.saveConfig(input)
-            val daily = config.optLong("dailyFreeMinutes") * 60000L
-            val granted = (previousFree + (daily - previousDaily)).coerceAtLeast(0)
-            val cap = (daily - usedFree).coerceAtLeast(0)
-            put("free_quota_ms", min(granted, cap))
-            db.setTransactionSuccessful()
-            return config
-        } finally { db.endTransaction(); publishNavigation() }
+        recordAwakeTransition(awake)
+        time.awake(store.config(), awake)
+        publishNavigation()
     }
 
-    private fun weekSlots(config: JSONObject): List<String>? {
-        val raw = config.optJSONArray("weekSlots") ?: return null
-        if (raw.length() != 7) return null
-        val list = (0 until 7).map { raw.optString(it) }
-        return list.takeIf { days -> days.all { it.length == 48 && it.all { ch -> ch == '0' || ch == '1' } } }
+    /** 电视收到息屏 / 关机 / 快速开机等事件时递增全局待机代次，使所有孩子的「到本次关机」解锁失效 */
+    @Synchronized
+    fun recordStandby() {
+        recordStandbyTransition()
+        publishNavigation()
     }
 
-    /** 周一 = 0 … 周日 = 6；法定节假日可以按周日安排 */
-    private fun dayIndex(config: JSONObject, cal: Calendar): Int {
-        if (config.optString("holidayMode", "sunday") == "sunday") {
-            val holiday = try { HolidayService.isHoliday(DeviceRuntime.appContext, cal) } catch (_: Throwable) { false }
-            if (holiday) return 6
-        }
-        return (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
-    }
+    @Synchronized fun saveConfig(input: JSONObject): JSONObject = saveConfigImpl(input)
 
-    private fun allowedAt(config: JSONObject, cal: Calendar): Boolean {
-        if (config.optBoolean("allDay")) return true
-        val slots = weekSlots(config) ?: return true
-        val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        return slots[dayIndex(config, cal)].getOrNull(minute / 30) == '1'
-    }
-
-    private fun inWindow(config: JSONObject): Boolean = allowedAt(config, now())
-
-    private fun scheduleText(config: JSONObject): String {
-        if (config.optBoolean("allDay")) return "全天可用"
-        val slots = weekSlots(config) ?: return ""
-        val labels = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-        val parts = mutableListOf<String>()
-        var start = 0
-        while (start < 7) {
-            var end = start
-            while (end + 1 < 7 && slots[end + 1] == slots[start]) end++
-            val label = when (end - start) {
-                0 -> labels[start]
-                1 -> labels[start] + "、" + labels[end]
-                else -> labels[start] + "至" + labels[end]
-            }
-            val ranges = slotRanges(slots[start])
-            parts += if (ranges.isEmpty()) "$label 不可用" else label + " " + ranges.joinToString("、")
-            start = end + 1
-        }
-        val text = parts.joinToString("，")
-        return if (text.length <= 80) text else text.take(78) + "…"
-    }
-
-    private fun slotRanges(day: String): List<String> {
-        fun clock(slot: Int) = "%02d:%02d".format(slot / 2, (slot % 2) * 30)
-        val out = mutableListOf<String>()
-        var i = 0
-        while (i < 48) {
-            if (day[i] != '1') { i++; continue }
-            var j = i
-            while (j + 1 < 48 && day[j + 1] == '1') j++
-            out += clock(i) + "–" + clock(j + 1)
-            i = j + 1
-        }
-        return out
-    }
-
-    private fun nextAvailable(config: JSONObject, tomorrow: Boolean): Long {
-        val currentCal = now()
-        val nowMs = currentCal.timeInMillis
-        val base = (currentCal.clone() as Calendar).apply {
-            if (tomorrow) {
-                add(Calendar.DAY_OF_YEAR, 1)
-                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            }
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        if (config.optBoolean("allDay")) return base.timeInMillis
-        val slots = weekSlots(config) ?: return base.timeInMillis
-        return findNextAvailableSlotMillis(slots, nowMs, tomorrow, currentCal.timeZone) { dayIndex(config, it) }
-    }
-
-    private fun scheduleFree(c: JSONObject): Boolean =
-        c.optString("scheduleMode", "allow") == "control" && !c.optBoolean("allDay") && !inWindow(c)
+    @Synchronized fun override(): JSONObject? = overrideImpl()
 
     @Synchronized
-    fun override(): JSONObject? {
-        val raw = store.get("remote_override").takeIf { it.isNotEmpty() } ?: return null
-        val o = try { JSONObject(raw) } catch (_: Exception) { store.set("remote_override", ""); return null }
-        val until = o.optLong("until")
-        val mode = o.optString("mode")
-        if (mode == "indefinite") return o.put("remainingSeconds", -1)
-        if (until == 0L) return o.put("remainingSeconds", -1)
-        val left = if (o.optInt("boot", -2) == bootCount()) o.optLong("untilElapsed") - android.os.SystemClock.elapsedRealtime()
-            else until - System.currentTimeMillis()
-        if (left <= 0) {
-            store.set("remote_override", "")
-            store.logEvent("remote", JSONObject().put("action", "expired").put("mode", o.optString("mode")))
-            return null
-        }
-        return o.put("remainingSeconds", (left + 999) / 1000)
-    }
+    fun remote(action: String, minutes: Int, source: String, untilShutdown: Boolean = false): JSONObject =
+        remoteImpl(action, minutes, source, untilShutdown)
 
-    @Synchronized
-    fun remote(action: String, minutes: Int, source: String): JSONObject {
-        when (action) {
-            "credit" -> { day(); time.adjust(minutes, store.config()) }
-            "cancel" -> store.set("remote_override", "")
-            "indefinite" -> {
-                store.set("remote_override", JSONObject().put("mode", "indefinite").put("minutes", 0)
-                    .put("at", System.currentTimeMillis()).put("source", source).put("boot", bootCount())
-                    .put("until", 0L).put("untilElapsed", 0L).toString())
-            }
-            "unlock", "lock" -> {
-                require(action == "lock" || minutes in 1..24 * 60) { "解锁时长需要 1 分钟到 24 小时" }
-                require(minutes in 0..7 * 24 * 60) { "锁定时长不正确" }
-                val ms = minutes * 60000L
-                store.set("remote_override", JSONObject().put("mode", action).put("minutes", minutes)
-                    .put("at", System.currentTimeMillis()).put("source", source).put("boot", bootCount())
-                    .put("until", if (ms == 0L) 0L else System.currentTimeMillis() + ms)
-                    .put("untilElapsed", if (ms == 0L) 0L else android.os.SystemClock.elapsedRealtime() + ms).toString())
-            }
-            "clear_extra" -> {
-                val cleared = clearExtraPool().optLong("cleared", 0L)
-                store.logEvent("remote", JSONObject().put("action", action).put("cleared", cleared).put("source", source))
-                return status()
-            }
-            else -> throw IllegalArgumentException("未知操作")
-        }
-        flushUsage()
-        store.logEvent("remote", JSONObject().put("action", action).put("minutes", minutes).put("source", source))
-        return status()
-    }
+    @Synchronized fun addWrongToExtraPool(ids: List<String>): JSONObject = addWrongToExtraPoolImpl(ids)
 
-    /** ST-601：将错题库中选中的有效题目去重加入精准加练队列，并同步增加加练池计数。 */
-    @Synchronized
-    fun addWrongToExtraPool(ids: List<String>): JSONObject {
-        day()
-        val db = store.writableDatabase
-        var added = 0
-        var nextPool = 0L
-        var queue: List<String> = emptyList()
-        db.beginTransaction()
-        try {
-            added = store.addToExtraQueue(ids)
-            queue = store.extraQueue()
-            val currentPool = number("extra_pool")
-            nextPool = maxOf(currentPool + added.toLong(), queue.size.toLong())
-            put("extra_pool", nextPool)
-            if (added > 0) {
-                store.logEvent("extra_added", JSONObject().put("count", added).put("source", "wrong_book"))
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-            publishNavigation()
-        }
-        return JSONObject()
-            .put("ok", true)
-            .put("added", added)
-            .put("extraPool", nextPool)
-            .put("extraQueueIds", JSONArray(queue))
-            .put("learning", status())
-    }
+    @Synchronized fun clearExtraPool(): JSONObject = clearExtraPoolImpl()
 
-    /** ST-602：原子清空加练池、错题累积进度与精准加练队列；若当前轮次处于加练阶段则妥善收敛不卡死。 */
-    @Synchronized
-    fun clearExtraPool(): JSONObject {
-        day()
-        val db = store.writableDatabase
-        var cleared = 0L
-        db.beginTransaction()
-        try {
-            cleared = number("extra_pool")
-            put("extra_pool", 0)
-            put("wrong_progress", 0)
-            store.clearExtraQueue()
-
-            val round = active()
-            val config = store.config()
-            val supervisionEnabled = config.optBoolean("supervisionEnabled", true)
-            when (planClearExtraActiveRound(round, supervisionEnabled)) {
-                ClearExtraRoundAction.SETTLE_PASS, ClearExtraRoundAction.SETTLE_FAIL -> {
-                    val r = round!!
-                    val passed = planClearExtraActiveRound(r, supervisionEnabled) == ClearExtraRoundAction.SETTLE_PASS
-                    val voluntary = isVoluntary(r, supervisionEnabled)
-                    val rules = r.optJSONObject("rules") ?: config
-                    var grant = 0L
-                    if (passed && !voluntary) {
-                        val requested = if (rules.optBoolean("difficultyRewardEnabled")) r.optLong("earnedMs")
-                        else rules.optLong("sessionMinutes", 10) * 60000L
-                        val budget = time.dailyLimit(limitConfig(config)) - number("used_ms") - number("credit_ms") - freeBalance()
-                        grant = min(requested, budget.coerceAtLeast(0))
-                        put("credit_ms", number("credit_ms") + grant)
-                        store.logEvent("quiz_pass", JSONObject().put("roundId", r.optString("id")).put("minutes", grant / 60000.0))
-                    }
-                    store.logEvent("quiz", JSONObject().put("native", true).put("voluntary", voluntary)
-                        .put("total", r.optInt("answered")).put("correct", r.optInt("correct")).put("passed", passed))
-                    store.set("active_round", "")
-                    put("quiz_generation", number("quiz_generation") + 1)
-                }
-                ClearExtraRoundAction.CLEAR_EXTRA_FLAG -> {
-                    val r = round!!
-                    r.put("extra", false)
-                    store.set("active_round", r.toString())
-                    put("quiz_generation", number("quiz_generation") + 1)
-                }
-                ClearExtraRoundAction.NONE -> Unit
-            }
-
-            store.logEvent("extra_pool_cleared", JSONObject().put("cleared", cleared))
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-            publishNavigation()
-        }
-        return JSONObject()
-            .put("ok", true)
-            .put("cleared", cleared)
-            .put("extraPool", 0)
-            .put("learning", status())
-    }
-
-    private fun bootCount(): Int = try {
-        android.provider.Settings.Global.getInt(DeviceRuntime.appContext.contentResolver, "boot_count", -1)
-    } catch (_: Throwable) { -1 }
-
-    /** 纯刷题背诵模式（supervisionEnabled=false）下不启用时长锁屏，优先于一切管控规则放行。 */
-    private fun freeNow(c: JSONObject, point: Window? = activeWindow(c)): Boolean {
-        if (!c.optBoolean("supervisionEnabled", true)) return true
-        val o = override()
-        if (o != null) return o.optString("mode") in listOf("unlock", "indefinite")
-        if (point != null) return point.mode != "counted"
-        return scheduleFree(c)
-    }
+    /** 扣时并直接返回最新状态：消除 GateService 单 tick 内 publishNavigation() + status() 的重复查库 */
+    @Synchronized fun consumeAndStatus(milliseconds: Long): JSONObject = consumeAndStatusImpl(milliseconds)
 
     @Synchronized
     fun status(): JSONObject {
@@ -766,8 +229,6 @@ class LearningEngine(
             exitSnapshot = LearningExitSnapshot(canExit, android.os.SystemClock.elapsedRealtime())
         return result
     }
-
-    private var pendingUsageMs = 0L
 
     @Synchronized
     fun consume(milliseconds: Long) {
@@ -1108,229 +569,12 @@ class LearningEngine(
             if (fromGate) put("fromGate", true)
         })
 
-    @Synchronized
-    fun start(options: JSONObject): JSONObject {
-        val st = status()
-        val c = store.config()
-        val supervision = c.optBoolean("supervisionEnabled", true)
-        val requestedLevel = options.optString("level").trim().takeIf { it.isNotEmpty() }
-        val requestedSubject = options.optString("subject").trim()
-        val requestedBank = options.optString("bank").trim()
-        val focus = options.optString("focus").trim()
-        require(focus in listOf("", "due", "wrong", "memorize", "quiz")) { "未知学习模式" }
-        val explicitStudy = options.optBoolean("forceStart", false) || focus.isNotEmpty() ||
-            requestedSubject.isNotEmpty() || requestedBank.isNotEmpty() || options.has("memorizeFirst")
-        val wantMemorizeFirst = when {
-            focus == "memorize" -> true
-            options.has("memorizeFirst") -> options.optBoolean("memorizeFirst")
-            else -> c.optBoolean("memorizeFirst", false)
-        }
+    @Synchronized fun start(options: JSONObject): JSONObject = startImpl(options)
 
-        if (st.getString("reason") == "feedback") {
-            val held = JSONObject(store.get("feedback_result").takeIf { it.isNotEmpty() } ?: "{}")
-            if (!held.has("question")) {
-                store.set("feedback_deadline", "")
-                store.set("feedback_result", "")
-                return start(options)
-            }
-            return held.put("heldFeedback", true).put("status", st)
-        }
-        if (supervision && st.getString("reason") in listOf("locked", "rest")) {
-            return JSONObject().put("blocked", st.getString("reason")).put("status", st)
-        }
-        if (supervision && !explicitStudy && st.optBoolean("free") && c.getString("playMode") != "practice") {
-            return JSONObject().put("free", true).put("status", st).put("study", store.studySummary())
-        }
-        val feedbackId = store.get("review_feedback")
-        val feedback = feedbackId.takeIf { it.isNotEmpty() }?.let { store.review(it) }
-        if (feedback?.optString("state") == "graded") return JSONObject().put("reviewed", true).put("status", st)
-            .put("reviewId", feedbackId).put("score", feedback.getDouble("score"))
-            .put("feedback", feedback.optString("feedback")).put("result", feedback.getJSONObject("result"))
-        if (supervision && !explicitStudy && c.getString("playMode") != "practice" && st.getString("reason") in listOf("quota", "rounds", "schedule")) {
-            return JSONObject().put("blocked", st.getString("reason")).put("status", st)
-        }
-        val hasWatchQuota = st.optLong("remainingSeconds") > 0L || st.optLong("freeQuotaSeconds") > 0L
-        if (supervision && !explicitStudy && hasWatchQuota && c.getString("playMode") != "practice") {
-            return JSONObject().put("watching", true).put("status", st).put("study", store.studySummary())
-        }
-        var round = active()
-        healPendingReview(round)
-        if (!explicitStudy && round == null && supervision && videos.wanted(c)) {
-            return JSONObject().put("videoLesson", videos.start(c)).put("status", st)
-        }
-        if (round?.has("pendingReview") == true) {
-            return JSONObject().put("pending", true).put("reviewId", round.getString("pendingReview")).put("status", st)
-        }
-        if (round != null && round.optInt("answered") == 0 && round.optJSONObject("rules")?.optInt("version") != c.optInt("version")) {
-            round = null
-        }
-        // 自主学习（无管控或空闲时从学习主页点不同专项）允许切换专项；强制解锁中的半途任务不允许重置逃课
-        if (round != null && explicitStudy && (!supervision || round.optBoolean("voluntary"))) {
-            val changed = (focus.isNotEmpty() && focus != round.optString("focus")) ||
-                requestedSubject != round.optString("subjectFilter") ||
-                requestedBank != round.optString("bankFilter") ||
-                (options.has("memorizeFirst") && wantMemorizeFirst != round.optBoolean("memorizeFirst"))
-            if (changed) round = null
-        }
+    @Synchronized fun memorized(roundId: String = ""): JSONObject = memorizedImpl(roundId)
 
-        val voluntary = !supervision || st.optBoolean("free") || hasWatchQuota ||
-            st.getString("reason") in listOf("quota", "rounds", "schedule")
-        val desiredMode = if (voluntary && c.getString("playMode") == "practice" && !wantMemorizeFirst && focus.isEmpty()) "practice"
-            else if (voluntary && focus.isNotEmpty()) "round"
-            else c.getString("playMode")
-
-        if (round == null || (!round.optBoolean("voluntary") && round.optString("mode") != c.getString("playMode"))) {
-            var selectedLevel = ""
-            val subjects = if (requestedSubject.isNotEmpty()) listOf(requestedSubject) else scopeValues(c, "quizSubjects")
-            val hasExplicitSubject = requestedSubject.isNotEmpty()
-            val banks = if (requestedBank.isNotEmpty()) listOf(requestedBank) else scopeValues(c, "quizBanks")
-            val allowedLevels = scopeValues(c, "quizLevels")
-            val gradeSubjects = LocalStore.parseGradeSubjects(c.optJSONObject("gradeSubjects"))
-            if (c.optBoolean("childSelectLevel")) {
-                val choices = store.distinctLevels(
-                    allowedLevels = allowedLevels,
-                    subjects = subjects,
-                    banks = banks,
-                    gradeSubjects = gradeSubjects,
-                    explicitSubjectFilter = hasExplicitSubject
-                )
-                require(choices.isNotEmpty()) { "请先为启用题目标注年级，或关闭孩子选择年级" }
-                if (requestedLevel == null && choices.size > 1) return JSONObject().put("chooseLevel", JSONArray(choices)).put("status", st)
-                selectedLevel = requestedLevel ?: choices.single()
-                require(selectedLevel in choices) { "请选择家长允许的年级" }
-            }
-
-            if (focus == "wrong") {
-                val sampleWrong = store.pickQuestion(
-                    subjects = subjects, levels = allowedLevels, selectedLevel = selectedLevel,
-                    banks = banks, onlyWrong = true,
-                    gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject
-                )
-                if (sampleWrong == null) {
-                    return JSONObject().put("wrongEmpty", true).put("status", st).put("study", store.studySummary())
-                }
-            }
-
-            round = JSONObject()
-                .put("id", UUID.randomUUID().toString())
-                .put("mode", desiredMode)
-                .put("voluntary", voluntary)
-                .put("focus", focus)
-                .put("subjectFilter", requestedSubject)
-                .put("bankFilter", requestedBank)
-                .put("memorizeFirst", wantMemorizeFirst)
-                .put("level", selectedLevel)
-                .put("target", c.getInt("questionsPerRound"))
-                .put("answered", 0).put("correct", 0)
-                .put("streak", 0).put("earnedMs", 0).put("rules", c)
-
-            if (wantMemorizeFirst) {
-                val deckCount = c.getInt("questionsPerRound").coerceIn(1, 20)
-                val spaced = c.optBoolean("spacedRepetitionEnabled") || focus in listOf("due", "memorize")
-                val spacedWrongOnly = c.optString("spacedScope") == "wrong_only"
-                var deck = when {
-                    focus == "wrong" -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = spaced, wrongFirst = true, onlyWrong = true, gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
-                    spaced && spacedWrongOnly -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = true, missedOnly = true, gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
-                        .takeIf { it.length() > 0 }
-                        ?: store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = true, coverageFirst = c.optBoolean("coverageFirst"), newFirst = c.optBoolean("newFirst"), gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
-                    else -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = spaced, wrongFirst = c.optBoolean("wrongFirst"), coverageFirst = c.optBoolean("coverageFirst"), newFirst = c.optBoolean("newFirst"), gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
-                }
-                require(deck.length() > 0) {
-                    if (subjects.isNotEmpty() || allowedLevels.isNotEmpty() || banks.isNotEmpty() || gradeSubjects.isNotEmpty())
-                        "当前答题范围没有题目，请检查题库的科目 / 年级或调整答题范围"
-                    else "题库为空，请由家长添加题目"
-                }
-                round.put("target", deck.length())
-                    .put("studyPhase", "memorize")
-                    .put("studyDeck", deck)
-                    .put("deckIndex", -1)
-                    .put("ratedIds", JSONArray())
-                    .put("ratedCorrectIds", JSONArray())
-                    .put("question", deck.getJSONObject(0))
-                    .put("nonce", UUID.randomUUID().toString())
-            } else {
-                round.put("studyPhase", "quiz")
-                nextQuestion(round)
-            }
-            store.set("active_round", round.toString())
-        }
-        return publicRound(round)
-    }
-
-    /** 「先背再测」背诵完毕后切入闭卷小测阶段（纯闪卡模式下也可直接结束本组背诵）。 */
-    @Synchronized
-    fun memorized(roundId: String = ""): JSONObject {
-        val round = active() ?: return JSONObject().put("error", "round_missing")
-        if (roundId.isNotEmpty()) require(round.optString("id") == roundId) { "任务已更新，请重新加载" }
-        if (round.optString("focus") == "memorize") {
-            val deckLen = round.optJSONArray("studyDeck")?.length() ?: 0
-            val correctLen = round.optJSONArray("ratedCorrectIds")?.length() ?: deckLen
-            store.logEvent("quiz", JSONObject().put("native", true).put("memorize", true).put("total", deckLen).put("correct", correctLen).put("passed", true))
-            store.set("active_round", "")
-            publishNavigation()
-            return JSONObject().put("ok", true).put("finished", true).put("status", status()).put("study", store.studySummary())
-        }
-        if (round.optString("studyPhase") == "memorize") {
-            round.put("studyPhase", "quiz").put("deckIndex", -1)
-            nextQuestion(round)
-            store.set("active_round", round.toString())
-            store.logEvent("memorize_completed", JSONObject().put("roundId", round.optString("id")))
-        }
-        return publicRound(round)
-    }
-
-    /** Anki 风格闪卡自评：1=重来(10分钟)、3=困难、4=良好、5=简单。 */
-    @Synchronized
-    fun rateFlashcard(roundId: String, qid: String, quality: Int): JSONObject {
-        require(qid.isNotBlank() && store.questionExists(qid)) { "题目不存在" }
-        val round = active()
-        val plan = planFlashcardRate(round, roundId, qid, quality)
-        if (plan.alreadyRated) {
-            return JSONObject()
-                .put("ok", true)
-                .put("alreadyRated", true)
-                .put("finished", false)
-                .put("intervals", store.previewIntervals(qid))
-                .put("status", status())
-                .put("study", store.studySummary())
-        }
-        val db = store.writableDatabase
-        db.beginTransaction()
-        try {
-            store.recordProgress(qid, plan.quality)
-            store.answered(qid, plan.correct)
-            store.logEvent("flashcard", JSONObject().put("qid", qid).put("quality", plan.quality).put("correct", plan.correct))
-
-            if (round != null) {
-                round.put("ratedIds", JSONArray(plan.updatedRatedIds))
-                round.put("ratedCorrectIds", JSONArray(plan.updatedCorrectIds))
-
-                if (plan.finished) {
-                    store.logEvent("quiz", JSONObject().put("native", true).put("memorize", true)
-                        .put("total", plan.deckSize).put("correct", plan.updatedCorrectIds.size).put("passed", true))
-                    store.set("active_round", "")
-                    db.setTransactionSuccessful()
-                    return JSONObject()
-                        .put("ok", true)
-                        .put("finished", true)
-                        .put("intervals", store.previewIntervals(qid))
-                        .put("status", status())
-                        .put("study", store.studySummary())
-                }
-                store.set("active_round", round.toString())
-            }
-            db.setTransactionSuccessful()
-            return JSONObject()
-                .put("ok", true)
-                .put("finished", false)
-                .put("intervals", store.previewIntervals(qid))
-                .put("status", status())
-                .put("study", store.studySummary())
-        } finally {
-            db.endTransaction()
-            publishNavigation()
-        }
-    }
+    @Synchronized fun rateFlashcard(roundId: String, qid: String, quality: Int): JSONObject =
+        rateFlashcardImpl(roundId, qid, quality)
 
     @Synchronized
     fun clearQuestions(bank: String? = null): Int {

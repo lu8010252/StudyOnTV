@@ -7,381 +7,89 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 艾宾浩斯 / Anki（SM-2 改良）间隔计算纯函数。
- *
- * 抽离成无副作用对象有两个原因：
- * 1. 背诵闪卡正面/背面要提前展示「重来 / 困难 / 良好 / 简单」四个按钮对应的下次复习间隔，必须和点击后实际落库的值完全一致；
- * 2. 纯 JVM 单元测试可以直接验证各评分档位的演进，不依赖 Android SQLite。
- */
-object SpacedRepetition {
-    data class State(val repetitions: Int = 0, val intervalDays: Long = 0L, val ease: Double = 2.5)
-    data class Step(val repetitions: Int, val intervalDays: Long, val ease: Double, val dueAt: Long)
-
-    fun next(current: State, quality: Int, nowMs: Long): Step {
-        val q = quality.coerceIn(0, 5)
-        var repetitions = current.repetitions
-        var interval = current.intervalDays
-        val dueAt: Long
-        if (q < 3) {
-            repetitions = 0
-            interval = 0L
-            dueAt = nowMs + 10 * 60 * 1000L
-        } else {
-            repetitions++
-            val standardGood = when (repetitions) {
-                1 -> 1L
-                2 -> 6L
-                else -> kotlin.math.round(current.intervalDays * current.ease).toLong().coerceIn(1L, 36500L)
-            }
-            interval = when (q) {
-                3 -> if (current.repetitions == 0) 1L
-                else maxOf(1L, kotlin.math.round(current.intervalDays * 1.2).toLong()).coerceIn(1L, 36500L)
-                5 -> when (repetitions) {
-                    1 -> 4L
-                    2 -> maxOf(7L, kotlin.math.round(current.intervalDays.coerceAtLeast(1L) * current.ease * 1.3).toLong()).coerceIn(1L, 36500L)
-                    else -> maxOf(standardGood + 1L, kotlin.math.round(current.intervalDays * current.ease * 1.3).toLong()).coerceIn(1L, 36500L)
-                }
-                else -> standardGood
-            }
-            dueAt = nowMs + interval * 86_400_000L
-        }
-        val nextEase = (current.ease + 0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)).coerceAtLeast(1.3)
-        return Step(repetitions, interval, nextEase, dueAt)
-    }
-
-    fun previewLabels(current: State): JSONObject {
-        val hardDays = next(current, 3, 0L).intervalDays.coerceAtLeast(1L)
-        val goodDays = next(current, 4, 0L).intervalDays.coerceAtLeast(1L)
-        val easyDays = maxOf(goodDays + 1L, next(current, 5, 0L).intervalDays)
-        return JSONObject()
-            .put("again", "10分钟")
-            .put("hard", "${hardDays}天")
-            .put("good", "${goodDays}天")
-            .put("easy", "${easyDays}天")
-    }
-}
-
 class LocalStore(
     context: Context,
     databaseName: String = "studyontv.db",
+    private val readBootCount: () -> Int = {
+        try {
+            android.provider.Settings.Global.getInt(context.contentResolver, "boot_count", -1)
+        } catch (_: Exception) { -1 }
+    },
     private val readClock: () -> DeviceClock.Reading = DeviceClock::read
 ) : SQLiteOpenHelper(context, databaseName, null, 13) {
     internal fun clockReading(): DeviceClock.Reading = readClock()
+    internal fun bootCount(): Int = readBootCount()
     companion object {
         val DEFAULT_PRAISE = listOf("太棒了！", "答对啦！", "完全正确！", "真厉害！", "好样的，继续保持！", "漂亮！你越来越熟练了")
         val DEFAULT_ENCOURAGE = listOf("没关系，记住正确答案就好", "差一点点，下一题加油！", "错误也是学习的一部分", "别灰心，再接再厉！")
         /** 第一个孩子沿用旧版本的存储键（不带前缀），升级时不需要搬运任何数据 */
         const val DEFAULT_CHILD = ""
         /** 设备级共享的设置：不随当前孩子切换 */
-        private val SHARED_KEYS = setOf(
+        internal val SHARED_KEYS = setOf(
             "admin_token", "speech_settings", "grading_settings", "bank_automation", "bank_automation_status",
-            "children", "active_child", "parent_access", "onboarded", "bank_market_sources"
+            "daily_report_settings", "daily_report_status",
+            "children", "active_child", "parent_access", "onboarded", "bank_market_sources",
+            "tv_sleep_seq", "tv_last_awake"
         )
         /** 备份导出时必须排除的含密钥 / 鉴权存储键 */
-        private val SECRET_KV_KEYS = setOf(
-            "admin_token", "speech_settings", "grading_settings", "parent_access"
+        internal val SECRET_KV_KEYS = setOf(
+            "admin_token", "speech_settings", "grading_settings", "parent_access", "daily_report_settings"
         )
         /** 绑定本机单调时钟、重启计数或半途会话的瞬态存储键：导出与恢复一律跳过，避免换机污染 */
-        private val EPHEMERAL_KV_KEYS = setOf(
+        internal val EPHEMERAL_KV_KEYS = setOf(
             "active_round", "last_answer", "feedback_result", "feedback_deadline",
             "review_feedback", "remote_override", "rest_deadline", "rest_watched_ms",
-            "boot_quota_ms", "video_lesson"
+            "boot_quota_ms", "video_lesson", "daily_report_status",
+            "tv_sleep_seq", "tv_last_awake"
         )
-        private val CHILD_ID_PATTERN = Regex("^[A-Za-z0-9_-]{1,32}$")
-        private val pinRandom = SecureRandom()
         const val MAX_CHILDREN = 8
-
-        internal fun isValidChildId(id: String): Boolean =
-            id == DEFAULT_CHILD || CHILD_ID_PATTERN.matches(id)
-
-        /**
-         * 归一化孩子切换密码输入：
-         * - `null`：保持原密码不变
-         * - `""`（或全空白）：清空密码
-         * - 非空：校验长度为 1..16 位后返回去首尾空白的值
-         */
-        internal fun normalizeChildPin(raw: String?): String? {
-            if (raw == null) return null
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return ""
-            require(trimmed.length in 1..16) { "切换密码需要 1–16 位" }
-            return trimmed
-        }
-
-        internal fun generatePinSalt(): String =
-            ByteArray(16).also { pinRandom.nextBytes(it) }
-                .joinToString("") { "%02x".format(it) }
-
-        internal fun hashChildPin(pin: String, salt: String): String =
-            MessageDigest.getInstance("SHA-256")
-                .digest("$salt:$pin".toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-
-        internal fun verifyPinHash(pin: String, salt: String, expectedHash: String): Boolean {
-            val candidate = pin.trim()
-            if (candidate.isEmpty() || salt.isEmpty() || expectedHash.isEmpty()) return false
-            val actual = hashChildPin(candidate, salt)
-            return MessageDigest.isEqual(
-                actual.toByteArray(Charsets.UTF_8),
-                expectedHash.toByteArray(Charsets.UTF_8)
-            )
-        }
-
-        /** 对外序列化孩子档案：绝不下发 pin_hash / pin_salt / 原文，仅下发 hasPin。 */
-        internal fun childSummaryJson(
-            id: String,
-            name: String,
-            createdAt: Long,
-            active: Boolean,
-            hasPin: Boolean
-        ): JSONObject = JSONObject()
-            .put("id", id)
-            .put("name", name)
-            .put("createdAt", createdAt)
-            .put("active", active)
-            .put("hasPin", hasPin)
-
-        internal fun isEphemeralKvKey(key: String): Boolean {
-            val base = if (key.startsWith("child:")) key.substringAfterLast(':') else key
-            return base in EPHEMERAL_KV_KEYS
-        }
-
         /** 多设备裁剪式同步允许的范围白名单 */
         val SYNC_SCOPES = setOf("config", "questions", "speech", "grading")
-
-        internal fun normalizeSyncScopes(scopes: Collection<String>): Set<String> =
-            scopes.mapTo(LinkedHashSet()) { it.trim().lowercase(Locale.US) }.filterTo(LinkedHashSet()) { it in SYNC_SCOPES }
-
-        /** 仅允许同步学习计划规则（`config` 与 `child:<id>:config`），严禁同步单机运行态计时、密码或设备名。 */
-        internal fun isConfigSyncKvKey(key: String): Boolean {
-            if (key == "config") return true
-            if (key.startsWith("child:") && key.endsWith(":config")) {
-                val childId = key.removePrefix("child:").removeSuffix(":config")
-                return childId.isNotEmpty() && isValidChildId(childId)
-            }
-            return false
-        }
-
-        /**
-         * 纯函数：从备份/源对象按 `scopes` 白名单精准裁剪同步载荷。
-         * 严禁携带 `deviceName`、`activeChild`、`events`、`reviews`、`questionStats`、`questionProgress`
-         * 及任何单机运行态 kv（如 `used_ms` / `free_used_ms` / `credit_ms` / `active_round` / `admin_token`）。
-         */
-        internal fun buildScopedSyncPayload(source: JSONObject, scopes: Set<String>): JSONObject {
-            val validScopes = normalizeSyncScopes(scopes)
-            require(validScopes.isNotEmpty()) { "请至少选择一项需要同步的内容" }
-            val out = JSONObject()
-                .put("format", "studyontv-backup")
-                .put("version", source.optInt("version", 1))
-                .put("exportedAt", source.optLong("exportedAt", System.currentTimeMillis()))
-                .put("appVersion", source.optString("appVersion", BuildConfig.VERSION_NAME))
-                .put("scopes", JSONArray(validScopes.sorted()))
-                .put("includeQuestions", "questions" in validScopes)
-            if ("config" in validScopes) {
-                source.optJSONArray("children")?.let { out.put("children", it) }
-                val filteredKv = JSONObject()
-                source.optJSONObject("kv")?.let { kv ->
-                    val keys = kv.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        if (isConfigSyncKvKey(k)) {
-                            filteredKv.put(k, kv.optString(k, ""))
-                        }
-                    }
-                }
-                out.put("kv", filteredKv)
-            }
-            if ("questions" in validScopes) {
-                out.put("questions", source.optJSONArray("questions") ?: JSONArray())
-            }
-            if ("speech" in validScopes) {
-                source.optJSONObject("speech")?.let { out.put("speech", it) }
-            }
-            if ("grading" in validScopes) {
-                source.optJSONObject("grading")?.let { out.put("grading", it) }
-            }
-            return out
-        }
-
-        /** EU Local-Only 模式下清洗单个备份 kv 项（剥离 config 中的公网公益视频与 bank_market_sources 中的公网源）。 */
-        internal fun sanitizeKvValueForLocalOnly(key: String, value: String, localOnly: Boolean = LocalOnlyGuard.enabled): String {
-            if (!localOnly) return value
-            val base = if (key.startsWith("child:")) key.substringAfterLast(':') else key
-            return when (base) {
-                "config" -> try {
-                    val cfg = JSONObject(value)
-                    val videos = cfg.optJSONArray("educationalVideos")
-                    if (videos != null) {
-                        val kept = JSONArray()
-                        for (i in 0 until videos.length()) {
-                            val raw = videos.optString(i).trim()
-                            if (raw.isNotEmpty() && LocalOnlyGuard.isLocalUrl(raw)) kept.put(raw)
-                        }
-                        cfg.put("educationalVideos", kept)
-                        if (kept.length() == 0 && cfg.optString("learningContent", "quiz") != "quiz") {
-                            cfg.put("learningContent", "quiz")
-                        }
-                    }
-                    cfg.toString()
-                } catch (_: Exception) { value }
-                "bank_market_sources" -> try {
-                    val arr = JSONArray(value)
-                    val kept = JSONArray()
-                    for (i in 0 until arr.length()) {
-                        val item = arr.optJSONObject(i) ?: continue
-                        val url = item.optString("url").trim()
-                        if (url.isNotEmpty() && LocalOnlyGuard.isLocalUrl(url)) kept.put(item)
-                    }
-                    kept.toString()
-                } catch (_: Exception) { value }
-                "bank_automation" -> try {
-                    sanitizeBankAutomationForLocalOnly(JSONObject(value), localOnly).toString()
-                } catch (_: Exception) { value }
-                else -> value
-            }
-        }
-
-        /** EU Local-Only 模式下清洗备份中的 bankAutomation.sources 公网远程题库源。 */
-        internal fun sanitizeBankAutomationForLocalOnly(raw: JSONObject, localOnly: Boolean = LocalOnlyGuard.enabled): JSONObject {
-            val next = JSONObject(raw.toString())
-            next.remove("running")
-            next.remove("status")
-            if (!localOnly) return next
-            val sources = next.optJSONArray("sources")
-            if (sources != null) {
-                val kept = JSONArray()
-                for (i in 0 until sources.length()) {
-                    val item = sources.optJSONObject(i) ?: continue
-                    val url = item.optString("url").trim()
-                    if (url.isNotEmpty() && LocalOnlyGuard.isLocalUrl(url)) kept.put(item)
-                }
-                next.put("sources", kept)
-            }
-            return next
-        }
-
-        /** 间隔复习纳入范围判断（repetitionStats / studySummary / learningAnalytics 唯一真理源）。 */
-        internal fun inSpacedScope(wrongOnly: Boolean, lastCorrect: Int, answered: Int, correct: Int): Boolean =
-            !wrongOnly || lastCorrect == 0 || answered > correct
-
-        /** 按 IANA 时区 ID 解析时区；留空或非法值回退设备默认时区。 */
-        internal fun resolveTimeZone(rawZoneId: String): TimeZone {
-            val id = rawZoneId.trim()
-            if (id.isEmpty()) return TimeZone.getDefault()
-            val zone = TimeZone.getTimeZone(id)
-            return if (zone.id == "GMT" && id != "GMT" && id != "UTC") TimeZone.getDefault() else zone
-        }
-
-        /** 计算指定时区在给定时刻所在自然日的 00:00:00.000 毫秒时间戳。 */
-        internal fun startOfDayMillis(nowMs: Long, zone: TimeZone): Long = Calendar.getInstance(zone).apply {
-            timeInMillis = nowMs
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
 
         /** 统一 SQL 范围过滤结果：全部值通过参数化占位符绑定，杜绝 SQL 注入。 */
         internal data class SqlFilter(val clause: String, val args: List<String>)
 
-        /** 解析加练队列 JSON 数组，过滤空值并保序去重。 */
-        internal fun parseExtraQueue(raw: String): List<String> {
-            if (raw.isBlank()) return emptyList()
-            val arr = try { JSONArray(raw) } catch (_: Exception) { return emptyList() }
-            val out = LinkedHashSet<String>()
-            for (i in 0 until arr.length()) {
-                val id = arr.optString(i).trim()
-                if (id.isNotEmpty()) out.add(id)
-            }
-            return out.toList()
-        }
+        internal fun isValidChildId(id: String): Boolean = isValidChildIdImpl(id)
+        internal fun normalizeChildPin(raw: String?): String? = normalizeChildPinImpl(raw)
+        internal fun generatePinSalt(): String = generatePinSaltImpl()
+        internal fun hashChildPin(pin: String, salt: String): String = hashChildPinImpl(pin, salt)
+        internal fun verifyPinHash(pin: String, salt: String, expectedHash: String): Boolean = verifyPinHashImpl(pin, salt, expectedHash)
+        internal fun childSummaryJson(id: String, name: String, createdAt: Long, active: Boolean, hasPin: Boolean): JSONObject =
+            childSummaryJsonImpl(id, name, createdAt, active, hasPin)
 
-        /** 将新增题号合并进加练队列（保序去重），返回合并后的队列与实际新增数。 */
-        internal fun mergeExtraQueue(existing: List<String>, additions: List<String>): Pair<List<String>, Int> {
-            val merged = LinkedHashSet<String>()
-            existing.forEach { id -> id.trim().takeIf { it.isNotEmpty() }?.let { merged.add(it) } }
-            val before = merged.size
-            additions.forEach { id -> id.trim().takeIf { it.isNotEmpty() }?.let { merged.add(it) } }
-            return merged.toList() to (merged.size - before)
-        }
+        internal fun isEphemeralKvKey(key: String): Boolean = isEphemeralKvKeyImpl(key)
+        internal fun normalizeSyncScopes(scopes: Collection<String>): Set<String> = normalizeSyncScopesImpl(scopes)
+        internal fun isConfigSyncKvKey(key: String): Boolean = isConfigSyncKvKeyImpl(key)
+        internal fun buildScopedSyncPayload(source: JSONObject, scopes: Set<String>): JSONObject =
+            buildScopedSyncPayloadImpl(source, scopes)
+        internal fun sanitizeKvValueForLocalOnly(key: String, value: String, localOnly: Boolean = LocalOnlyGuard.enabled): String =
+            sanitizeKvValueForLocalOnlyImpl(key, value, localOnly)
+        internal fun sanitizeBankAutomationForLocalOnly(raw: JSONObject, localOnly: Boolean = LocalOnlyGuard.enabled): JSONObject =
+            sanitizeBankAutomationForLocalOnlyImpl(raw, localOnly)
 
-        /** 规范化 config.gradeSubjects：自动过滤空年级/超长键、科目去重，保留空数组（表示该年级全部科目）。 */
-        internal fun normalizeGradeSubjects(raw: JSONObject?): JSONObject {
-            val clean = JSONObject()
-            if (raw == null) return clean
-            val keys = raw.keys()
-            var gradeCount = 0
-            while (keys.hasNext() && gradeCount < 50) {
-                val rawKey = keys.next()
-                val grade = rawKey.trim()
-                if (grade.isEmpty() || grade.length > 32) continue
-                val arr = raw.optJSONArray(rawKey)
-                val cleanSubjects = JSONArray()
-                val seen = LinkedHashSet<String>()
-                if (arr != null) {
-                    for (i in 0 until minOf(arr.length(), 50)) {
-                        val sub = arr.optString(i).trim()
-                        if (sub.isNotEmpty() && sub.length <= 32 && seen.add(sub)) {
-                            cleanSubjects.put(sub)
-                        }
-                    }
-                }
-                clean.put(grade, cleanSubjects)
-                gradeCount++
-            }
-            return clean
-        }
+        internal fun inSpacedScope(wrongOnly: Boolean, lastCorrect: Int, answered: Int, correct: Int): Boolean =
+            inSpacedScopeImpl(wrongOnly, lastCorrect, answered, correct)
+        internal fun resolveTimeZone(rawZoneId: String): TimeZone = resolveTimeZoneImpl(rawZoneId)
+        internal fun startOfDayMillis(nowMs: Long, zone: TimeZone): Long = startOfDayMillisImpl(nowMs, zone)
 
-        /** 将 config.gradeSubjects 解析为保序 Map<年级, 科目列表>（空列表表示该年级不限科目）。 */
-        internal fun parseGradeSubjects(raw: JSONObject?): Map<String, List<String>> {
-            val normalized = normalizeGradeSubjects(raw)
-            val out = LinkedHashMap<String, List<String>>()
-            val keys = normalized.keys()
-            while (keys.hasNext()) {
-                val grade = keys.next()
-                val arr = normalized.optJSONArray(grade)
-                val subjects = ArrayList<String>()
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        val sub = arr.optString(i).trim()
-                        if (sub.isNotEmpty()) subjects.add(sub)
-                    }
-                }
-                out[grade] = subjects
-            }
-            return out
-        }
+        internal fun parseExtraQueue(raw: String): List<String> = parseExtraQueueImpl(raw)
+        internal fun mergeExtraQueue(existing: List<String>, additions: List<String>): Pair<List<String>, Int> =
+            mergeExtraQueueImpl(existing, additions)
 
-        /** 内存态主从范围匹配判断（与 buildScopeFilter SQL 语义严格一致）。 */
+        internal fun normalizeGradeSubjects(raw: JSONObject?): JSONObject = normalizeGradeSubjectsImpl(raw)
+        internal fun parseGradeSubjects(raw: JSONObject?): Map<String, List<String>> = parseGradeSubjectsImpl(raw)
         internal fun matchesGradeSubjects(
             level: String,
             subject: String,
             gradeSubjects: Map<String, List<String>>,
             selectedLevel: String = ""
-        ): Boolean {
-            if (gradeSubjects.isEmpty()) return true
-            if (selectedLevel.isNotEmpty()) {
-                if (level != selectedLevel) return false
-                val allowed = gradeSubjects[selectedLevel] ?: return false
-                return allowed.isEmpty() || subject in allowed
-            }
-            val allowed = gradeSubjects[level] ?: return false
-            return allowed.isEmpty() || subject in allowed
-        }
+        ): Boolean = matchesGradeSubjectsImpl(level, subject, gradeSubjects, selectedLevel)
 
-        /**
-         * 构建题目范围 SQL 过滤片段（pickQuestion / pickDeck / distinctLevels / coverage 单一真理源）。
-         * - gradeSubjects 为空时 100% 沿用旧的 levels × subjects 笛卡尔积语义；
-         * - gradeSubjects 非空时按每个年级各自允许的科目精确匹配；若指定 selectedLevel 则只对该年级生效。
-         */
         internal fun buildScopeFilter(
             subjects: List<String> = emptyList(),
             levels: List<String> = emptyList(),
@@ -389,72 +97,10 @@ class LocalStore(
             banks: List<String> = emptyList(),
             gradeSubjects: Map<String, List<String>> = emptyMap(),
             explicitSubjectFilter: Boolean = false
-        ): SqlFilter {
-            fun ph(count: Int) = List(count) { "?" }.joinToString(",")
-            val where = StringBuilder()
-            val args = mutableListOf<String>()
-
-            if (gradeSubjects.isNotEmpty()) {
-                if (selectedLevel.isNotEmpty()) {
-                    val allowedSubjects = gradeSubjects[selectedLevel]
-                    if (allowedSubjects == null) {
-                        where.append(" AND 1=0")
-                    } else if (allowedSubjects.isEmpty()) {
-                        where.append(" AND questions.level=?")
-                        args.add(selectedLevel)
-                    } else {
-                        where.append(" AND (questions.level=? AND questions.subject IN (${ph(allowedSubjects.size)}))")
-                        args.add(selectedLevel)
-                        args.addAll(allowedSubjects)
-                    }
-                } else {
-                    val branches = mutableListOf<String>()
-                    for ((grade, allowedSubjects) in gradeSubjects) {
-                        if (allowedSubjects.isEmpty()) {
-                            branches.add("questions.level=?")
-                            args.add(grade)
-                        } else {
-                            branches.add("(questions.level=? AND questions.subject IN (${ph(allowedSubjects.size)}))")
-                            args.add(grade)
-                            args.addAll(allowedSubjects)
-                        }
-                    }
-                    if (branches.isNotEmpty()) {
-                        where.append(" AND (${branches.joinToString(" OR ")})")
-                    }
-                }
-                if (explicitSubjectFilter && subjects.isNotEmpty()) {
-                    where.append(" AND questions.subject IN (${ph(subjects.size)})")
-                    args.addAll(subjects)
-                }
-            } else {
-                if (subjects.isNotEmpty()) {
-                    where.append(" AND questions.subject IN (${ph(subjects.size)})")
-                    args.addAll(subjects)
-                }
-                if (levels.isNotEmpty()) {
-                    where.append(" AND questions.level IN (${ph(levels.size)})")
-                    args.addAll(levels)
-                }
-                if (selectedLevel.isNotEmpty()) {
-                    where.append(" AND questions.level=?")
-                    args.add(selectedLevel)
-                }
-            }
-
-            if (banks.isNotEmpty()) {
-                if ("默认题库" in banks) {
-                    where.append(" AND (questions.bank IN (${ph(banks.size)}) OR questions.bank='')")
-                } else {
-                    where.append(" AND questions.bank IN (${ph(banks.size)})")
-                }
-                args.addAll(banks)
-            }
-            return SqlFilter(where.toString(), args)
-        }
+        ): SqlFilter = buildScopeFilterImpl(subjects, levels, selectedLevel, banks, gradeSubjects, explicitSubjectFilter)
     }
 
-    private val appContext: Context = context.applicationContext ?: context
+    internal val appContext: Context = context.applicationContext ?: context
 
     /** 测试库使用独立目录，避免回归测试清理媒体时伤到家庭题库的图片。 */
     val mediaDir: File = File(
@@ -464,7 +110,16 @@ class LocalStore(
     )
 
     /** 按孩子缓存归一化后的配置 JSON 字符串，避免每秒 tick 反复查库、跑正则和解析周计划。 */
-    private val configCache = ConcurrentHashMap<String, String>()
+    internal val configCache = ConcurrentHashMap<String, String>()
+    @Volatile internal var cachedChild: String? = null
+    internal val childLock = Any()
+    /** 批改其他孩子的主观题时在当前线程临时绑定到该孩子，避免改动全局 active_child 影响电视前台。 */
+    internal val childOverride = ThreadLocal<String?>()
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        try { db.enableWriteAheadLogging() } catch (_: Exception) { }
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         // bank / type 原来只存在 details 这个 JSON 字段里，题库页筛选、覆盖率统计都得全表扫描再逐行解析。
@@ -519,6 +174,7 @@ class LocalStore(
             addColumn(db, "children", "pin_salt", "TEXT NOT NULL DEFAULT ''")
         }
     }
+
 
     override fun close() {
         super.close()
@@ -955,10 +611,10 @@ class LocalStore(
     }
 
     /** 当前孩子：默认孩子用空串，沿用旧版本的存储键，升级时不用搬运数据 */
-    @Volatile private var cachedChild: String? = null
-    private val childLock = Any()
+    @Volatile internal var cachedChild: String? = null
+    internal val childLock = Any()
     /** 批改其他孩子的主观题时在当前线程临时绑定到该孩子，避免改动全局 active_child 影响电视上前台正在学习的孩子。 */
-    private val childOverride = ThreadLocal<String?>()
+    internal val childOverride = ThreadLocal<String?>()
 
     fun childExists(id: String): Boolean =
         id == DEFAULT_CHILD || readableDatabase.rawQuery("SELECT 1 FROM children WHERE id=? LIMIT 1", arrayOf(id)).use { it.moveToFirst() }
@@ -990,17 +646,17 @@ class LocalStore(
     }
 
     /** 学习相关的键按孩子隔离；朗读 / 批改 / 远程题库这类设备设置仍共用一份 */
-    private fun scoped(key: String, child: String = activeChild()): String {
+    internal fun scoped(key: String, child: String = activeChild()): String {
         if (key in SHARED_KEYS) return key
         return if (child == DEFAULT_CHILD) key else "child:$child:$key"
     }
 
-    private fun rawGet(key: String, default: String = ""): String =
+    internal fun rawGet(key: String, default: String = ""): String =
         readableDatabase.rawQuery("SELECT v FROM kv WHERE k=?", arrayOf(key)).use {
             if (it.moveToFirst()) it.getString(0) ?: default else default
         }
 
-    private fun rawSet(key: String, value: String) {
+    internal fun rawSet(key: String, value: String) {
         writableDatabase.insertWithOnConflict("kv", null, ContentValues().apply {
             put("k", key); put("v", value)
         }, SQLiteDatabase.CONFLICT_REPLACE)
@@ -1010,91 +666,14 @@ class LocalStore(
     }
 
     fun get(key: String, default: String = ""): String = rawGet(scoped(key), default)
-
     fun set(key: String, value: String) = rawSet(scoped(key), value)
 
-    // ---- 多孩子档案（#132） ----
-
-    fun children(): JSONArray {
-        ensureDefaultChild()
-        val active = activeChild()
-        val out = JSONArray()
-        readableDatabase.rawQuery("SELECT id,name,created_at,pin_hash FROM children ORDER BY created_at,id", null).use {
-            while (it.moveToNext()) {
-                val id = it.getString(0)
-                val hasPin = !(it.getString(3).isNullOrEmpty())
-                out.put(childSummaryJson(id, it.getString(1), it.getLong(2), id == active, hasPin))
-            }
-        }
-        return out
-    }
-
-    private fun ensureDefaultChild() {
-        val exists = readableDatabase.rawQuery("SELECT 1 FROM children WHERE id=? LIMIT 1", arrayOf(DEFAULT_CHILD)).use { it.moveToFirst() }
-        if (!exists) writableDatabase.insertWithOnConflict("children", null, ContentValues().apply {
-            put("id", DEFAULT_CHILD); put("name", "孩子1"); put("created_at", System.currentTimeMillis())
-        }, SQLiteDatabase.CONFLICT_IGNORE)
-    }
-
-    private fun validName(raw: String, except: String? = null): String {
-        val name = raw.trim()
-        require(name.length in 1..12) { "孩子名字需要 1–12 个字" }
-        val taken = readableDatabase.rawQuery("SELECT id FROM children WHERE name=?", arrayOf(name)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
-        require(taken == null || taken == except) { "已经有同名的孩子" }
-        return name
-    }
-
-    fun createChild(raw: String, pin: String? = null): JSONObject {
-        ensureDefaultChild()
-        val name = validName(raw)
-        val normalizedPin = normalizeChildPin(pin)
-        val count = readableDatabase.rawQuery("SELECT COUNT(*) FROM children", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-        require(count < MAX_CHILDREN) { "最多只能添加 $MAX_CHILDREN 个孩子" }
-        val id = "c" + UUID.randomUUID().toString().replace("-", "").take(8)
-        val salt = if (!normalizedPin.isNullOrEmpty()) generatePinSalt() else ""
-        val hash = if (!normalizedPin.isNullOrEmpty()) hashChildPin(normalizedPin, salt) else ""
-        // 新孩子沿用当前的规则（时长、时段、奖励…），不需要家长再配一遍；学习进度从零开始
-        val inherited = rawGet(scoped("config"))
-        writableDatabase.insertWithOnConflict("children", null, ContentValues().apply {
-            put("id", id); put("name", name); put("created_at", System.currentTimeMillis())
-            put("pin_hash", hash); put("pin_salt", salt)
-        }, SQLiteDatabase.CONFLICT_REPLACE)
-        if (inherited.isNotEmpty()) rawSet("child:$id:config", inherited)
-        return JSONObject().put("id", id).put("name", name).put("hasPin", hash.isNotEmpty())
-    }
-
-    fun updateChild(id: String, raw: String, pin: String? = null): JSONObject {
-        ensureDefaultChild()
-        val name = validName(raw, id)
-        val normalizedPin = normalizeChildPin(pin)
-        val cv = ContentValues().apply {
-            put("name", name)
-            when {
-                normalizedPin == null -> Unit // 不改动现有密码
-                normalizedPin.isEmpty() -> {
-                    put("pin_hash", "")
-                    put("pin_salt", "")
-                }
-                else -> {
-                    val salt = generatePinSalt()
-                    put("pin_hash", hashChildPin(normalizedPin, salt))
-                    put("pin_salt", salt)
-                }
-            }
-        }
-        val updated = writableDatabase.update("children", cv, "id=?", arrayOf(id))
-        require(updated > 0) { "孩子档案不存在" }
-        return JSONObject().put("id", id).put("name", name).put("hasPin", childHasPin(id))
-    }
-
+    fun <T> withChild(childId: String, block: () -> T): T = withChildImpl(childId, block)
+    fun children(): JSONArray = childrenImpl()
+    fun createChild(raw: String, pin: String? = null): JSONObject = createChildImpl(raw, pin)
+    fun updateChild(id: String, raw: String, pin: String? = null): JSONObject = updateChildImpl(id, raw, pin)
     fun renameChild(id: String, raw: String): JSONObject = updateChild(id, raw, null)
-
-    fun childHasPin(childId: String): Boolean {
-        ensureDefaultChild()
-        return readableDatabase.rawQuery("SELECT pin_hash FROM children WHERE id=? LIMIT 1", arrayOf(childId)).use {
-            it.moveToFirst() && !(it.getString(0).isNullOrEmpty())
-        }
-    }
+    fun childHasPin(childId: String): Boolean = childHasPinImpl(childId)
 
     fun verifyChildPin(childId: String, pin: String): Boolean {
         ensureDefaultChild()
@@ -1501,9 +1080,6 @@ class LocalStore(
         return if (items.length() > 0) items.getJSONObject(0) else null
     }
 
-    /**
-     * 为「先背再测」或闪卡学习一次性抽取一组不重复题目。
-     */
     fun pickDeck(
         count: Int,
         subjects: List<String> = emptyList(),
@@ -1557,284 +1133,36 @@ class LocalStore(
         )
     }
 
-    /** 孩子自选年级时只查去重后的非空年级列，不再加载整套题库。 */
     fun distinctLevels(
-        allowedLevels: List<String> = emptyList(),
-        subjects: List<String> = emptyList(),
-        banks: List<String> = emptyList(),
-        gradeSubjects: Map<String, List<String>> = emptyMap(),
+        allowedLevels: List<String> = emptyList(), subjects: List<String> = emptyList(),
+        banks: List<String> = emptyList(), gradeSubjects: Map<String, List<String>> = emptyMap(),
         explicitSubjectFilter: Boolean = false
-    ): List<String> {
-        val where = StringBuilder("questions.enabled=1 AND TRIM(COALESCE(questions.level,''))!=''")
-        val args = mutableListOf<String>()
-        appendScopeFilters(where, args, subjects, allowedLevels, "", banks, gradeSubjects, explicitSubjectFilter)
-        val out = ArrayList<String>()
-        readableDatabase.rawQuery(
-            "SELECT DISTINCT questions.level FROM questions WHERE $where",
-            args.toTypedArray()
-        ).use { c ->
-            while (c.moveToNext()) {
-                val lvl = c.getString(0)?.trim().orEmpty()
-                if (lvl.isNotEmpty()) out.add(lvl)
-            }
-        }
-        return out.distinct().sorted()
-    }
+    ): List<String> = distinctLevelsImpl(allowedLevels, subjects, banks, gradeSubjects, explicitSubjectFilter)
 
-    /** 按题号读取单道题目（供精准加练队列优先出题使用）。 */
-    fun questionById(id: String, enabledOnly: Boolean = true, child: String = activeChild()): JSONObject? {
-        if (id.isBlank()) return null
-        val enabledClause = if (enabledOnly) " AND questions.enabled=1" else ""
-        val arr = readQuestions(
-            "SELECT questions.*,COALESCE(stats.presented,0) AS presented,COALESCE(stats.answered,0) AS answered_count," +
-                "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_correct,-1) AS last_correct " +
-                "FROM questions LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=? " +
-                "WHERE questions.id=?$enabledClause LIMIT 1",
-            arrayOf(child, id)
-        )
-        return if (arr.length() > 0) arr.getJSONObject(0) else null
-    }
+    fun questionById(id: String, enabledOnly: Boolean = true, child: String = activeChild()): JSONObject? =
+        questionByIdImpl(id, enabledOnly, child)
 
-    /** 当前孩子的精准加练队列（KV JSON 数组，保序去重）。 */
-    fun extraQueue(child: String = activeChild()): List<String> =
-        parseExtraQueue(rawGet(scoped("extra_queue", child), "[]"))
+    fun extraQueue(child: String = activeChild()): List<String> = extraQueueImpl(child)
+    fun addToExtraQueue(ids: List<String>, child: String = activeChild()): Int = addToExtraQueueImpl(ids, child)
+    fun popExtraQueue(id: String, child: String = activeChild()): Boolean = popExtraQueueImpl(id, child)
+    fun clearExtraQueue(child: String = activeChild()) = clearExtraQueueImpl(child)
 
-    /** 将有效且已启用的题号去重追加到当前孩子加练队列，返回实际新增条数。 */
-    fun addToExtraQueue(ids: List<String>, child: String = activeChild()): Int {
-        val cleaned = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        if (cleaned.isEmpty()) return 0
-        val valid = LinkedHashSet<String>()
-        val chunkSize = 500
-        for (start in cleaned.indices step chunkSize) {
-            val chunk = cleaned.subList(start, minOf(start + chunkSize, cleaned.size))
-            readableDatabase.rawQuery(
-                "SELECT id FROM questions WHERE enabled=1 AND id IN (${placeholders(chunk.size)})",
-                chunk.toTypedArray()
-            ).use { c ->
-                while (c.moveToNext()) c.getString(0)?.let { valid.add(it) }
-            }
-        }
-        val orderedValid = cleaned.filter { it in valid }
-        if (orderedValid.isEmpty()) return 0
-        val existing = extraQueue(child)
-        val (merged, added) = mergeExtraQueue(existing, orderedValid)
-        if (added > 0) {
-            rawSet(scoped("extra_queue", child), JSONArray(merged).toString())
-        }
-        return added
-    }
-
-    /** 将指定题号移出当前孩子加练队列；若存在并移出返回 true。 */
-    fun popExtraQueue(id: String, child: String = activeChild()): Boolean {
-        val target = id.trim()
-        if (target.isEmpty()) return false
-        val existing = extraQueue(child)
-        if (target !in existing) return false
-        val remaining = existing.filter { it != target }
-        rawSet(scoped("extra_queue", child), JSONArray(remaining).toString())
-        return true
-    }
-
-    /** 清空当前孩子的精准加练队列。 */
-    fun clearExtraQueue(child: String = activeChild()) {
-        rawSet(scoped("extra_queue", child), "[]")
-    }
-
-    /**
-     * 错题库查询（ST-601 / #159）：以 question_stats.last_correct=0 为唯一真源，按孩子隔离。
-     */
     fun listWrongQuestions(
-        subject: String? = null,
-        level: String? = null,
-        bank: String? = null,
-        q: String? = null,
-        child: String = activeChild()
-    ): JSONObject {
-        val where = StringBuilder("questions.enabled=1 AND stats.last_correct=0")
-        val args = mutableListOf(child)
-        if (!subject.isNullOrBlank()) {
-            where.append(" AND questions.subject=?")
-            args.add(subject.trim())
-        }
-        if (!level.isNullOrBlank()) {
-            where.append(" AND questions.level=?")
-            args.add(level.trim())
-        }
-        if (!bank.isNullOrBlank()) {
-            val b = bank.trim()
-            if (b == "默认题库") {
-                where.append(" AND (questions.bank=? OR questions.bank='')")
-            } else {
-                where.append(" AND questions.bank=?")
-            }
-            args.add(b)
-        }
-        val keyword = q?.trim()?.takeIf { it.isNotEmpty() }
-        if (keyword != null) {
-            val like = "%${escapeLike(keyword)}%"
-            where.append(" AND (questions.stem LIKE ? ESCAPE '\\' OR questions.tip LIKE ? ESCAPE '\\' OR questions.options LIKE ? ESCAPE '\\' OR questions.subject LIKE ? ESCAPE '\\' OR questions.level LIKE ? ESCAPE '\\')")
-            repeat(5) { args.add(like) }
-        }
-        val items = JSONArray()
-        readableDatabase.rawQuery(
-            "SELECT questions.*,COALESCE(stats.answered,0) AS answered_count," +
-                "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_at,0) AS last_at," +
-                "COALESCE(stats.last_correct,-1) AS last_correct " +
-                "FROM questions JOIN question_stats stats ON questions.id=stats.qid AND stats.child=? " +
-                "WHERE $where ORDER BY stats.last_at DESC, (stats.answered - stats.correct) DESC, questions.rowid DESC LIMIT 500",
-            args.toTypedArray()
-        ).use { c ->
-            while (c.moveToNext()) {
-                val details = c.getString(c.getColumnIndexOrThrow("details"))
-                val full = if (details.isNullOrEmpty()) JSONObject() else try { JSONObject(details) } catch (_: Exception) { JSONObject() }
-                val id = c.getString(c.getColumnIndexOrThrow("id"))
-                val stem = c.getString(c.getColumnIndexOrThrow("stem"))
-                val options = try { JSONArray(c.getString(c.getColumnIndexOrThrow("options"))) } catch (_: Exception) { JSONArray() }
-                val k = c.getInt(c.getColumnIndexOrThrow("answer"))
-                val tip = c.getString(c.getColumnIndexOrThrow("tip")) ?: ""
-                val subj = c.getString(c.getColumnIndexOrThrow("subject")) ?: ""
-                val lvl = c.getString(c.getColumnIndexOrThrow("level")) ?: ""
-                val bankName = (c.getString(c.getColumnIndexOrThrow("bank")) ?: "").ifBlank { full.optString("bank").ifBlank { "默认题库" } }
-                val type = (c.getString(c.getColumnIndexOrThrow("type")) ?: "").ifBlank { full.optString("type").ifBlank { "single" } }
-                full.put("a", options).put("k", k).put("type", type)
-                val answered = c.getInt(c.getColumnIndexOrThrow("answered_count"))
-                val correct = c.getInt(c.getColumnIndexOrThrow("correct_count"))
-                val lastAt = c.getLong(c.getColumnIndexOrThrow("last_at"))
-                val lastCorrect = c.getInt(c.getColumnIndexOrThrow("last_correct"))
-                val wrongCount = (answered - correct).coerceAtLeast(if (lastCorrect == 0) 1 else 0)
-                items.put(
-                    JSONObject()
-                        .put("id", id)
-                        .put("q", stem)
-                        .put("type", type)
-                        .put("subject", subj)
-                        .put("level", lvl)
-                        .put("bank", bankName)
-                        .put("options", options)
-                        .put("answer", LearningEngine.formatAnswerDisplay(full))
-                        .put("explain", tip)
-                        .put("answered", answered)
-                        .put("correct", correct)
-                        .put("wrongCount", wrongCount)
-                        .put("lastAt", lastAt)
-                        .put("lastCorrect", lastCorrect == 1)
-                )
-            }
-        }
-        val extraPool = rawGet(scoped("extra_pool", child), "0").toLongOrNull() ?: 0L
-        val extraQueueIds = extraQueue(child)
-        return JSONObject()
-            .put("items", items)
-            .put("total", items.length())
-            .put("extraPool", extraPool)
-            .put("extraQueueIds", JSONArray(extraQueueIds))
-    }
+        subject: String? = null, level: String? = null, bank: String? = null,
+        q: String? = null, child: String = activeChild()
+    ): JSONObject = listWrongQuestionsImpl(subject, level, bank, q, child)
 
-    /**
-     * 非破坏性“标为已掌握”：不删除原题目，仅将 question_stats.last_correct 置为 1 并对齐 correct>=answered，
-     * 使 wrongCount 与 onlyWrong/missedOnly 查询均不再命中，同时将其移出 extra_queue。
-     */
-    fun markWrongMastered(ids: List<String> = emptyList(), all: Boolean = false, child: String = activeChild()): Int {
-        val db = writableDatabase
-        var updated = 0
-        db.beginTransaction()
-        try {
-            if (all) {
-                val masteredIds = ArrayList<String>()
-                db.rawQuery(
-                    "SELECT qid FROM question_stats WHERE child=? AND (last_correct=0 OR answered>correct)",
-                    arrayOf(child)
-                ).use { c ->
-                    while (c.moveToNext()) c.getString(0)?.let { masteredIds.add(it) }
-                }
-                val stmt = db.compileStatement(
-                    "UPDATE question_stats SET last_correct=1, correct=CASE WHEN correct<answered THEN answered ELSE correct END " +
-                        "WHERE child=? AND (last_correct=0 OR answered>correct)"
-                )
-                try {
-                    stmt.bindString(1, child)
-                    updated = stmt.executeUpdateDelete()
-                } finally {
-                    stmt.close()
-                }
-                if (masteredIds.isNotEmpty()) {
-                    val remaining = extraQueue(child).filter { it !in masteredIds.toSet() }
-                    rawSet(scoped("extra_queue", child), JSONArray(remaining).toString())
-                }
-            } else {
-                val cleaned = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                if (cleaned.isNotEmpty()) {
-                    val stmt = db.compileStatement(
-                        "UPDATE question_stats SET last_correct=1, correct=CASE WHEN correct<answered THEN answered ELSE correct END " +
-                            "WHERE qid=? AND child=? AND (last_correct=0 OR answered>correct)"
-                    )
-                    try {
-                        for (qid in cleaned) {
-                            stmt.clearBindings()
-                            stmt.bindString(1, qid)
-                            stmt.bindString(2, child)
-                            updated += stmt.executeUpdateDelete()
-                        }
-                    } finally {
-                        stmt.close()
-                    }
-                    val cleanedSet = cleaned.toSet()
-                    val existing = extraQueue(child)
-                    if (existing.any { it in cleanedSet }) {
-                        rawSet(scoped("extra_queue", child), JSONArray(existing.filter { it !in cleanedSet }).toString())
-                    }
-                }
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-        return updated
-    }
+    fun markWrongMastered(ids: List<String> = emptyList(), all: Boolean = false, child: String = activeChild()): Int =
+        markWrongMasteredImpl(ids, all, child)
 
-    /** 供 AI 错题举一反三抽取典型薄弱题样本（优先当前错题，其次累计失误次数多的题）。 */
-    fun wrongQuestionsSample(subject: String? = null, limit: Int = 8, child: String = activeChild()): List<JSONObject> {
-        val where = StringBuilder("questions.enabled=1 AND (stats.last_correct=0 OR COALESCE(stats.answered,0)>COALESCE(stats.correct,0))")
-        val args = mutableListOf(child)
-        if (!subject.isNullOrBlank()) {
-            where.append(" AND questions.subject=?")
-            args.add(subject.trim())
-        }
-        val arr = readQuestions(
-            "SELECT questions.*,COALESCE(stats.presented,0) AS presented,COALESCE(stats.answered,0) AS answered_count," +
-                "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_correct,-1) AS last_correct " +
-                "FROM questions JOIN question_stats stats ON questions.id=stats.qid AND stats.child=? " +
-                "WHERE $where ORDER BY CASE WHEN stats.last_correct=0 THEN 0 ELSE 1 END, " +
-                "(stats.answered-stats.correct) DESC, stats.last_at DESC LIMIT ${limit.coerceIn(1, 20)}",
-            args.toTypedArray()
-        )
-        return (0 until arr.length()).map { arr.getJSONObject(it) }
-    }
+    fun wrongQuestionsSample(subject: String? = null, limit: Int = 8, child: String = activeChild()): List<JSONObject> =
+        wrongQuestionsSampleImpl(subject, limit, child)
 
     fun questions(
         subject: String? = null, level: String? = null, limit: Int = 200, spaced: Boolean = false,
         enabledOnly: Boolean = true, sortBy: String = "random", wrongFirst: Boolean = false,
         coverageFirst: Boolean = false, newFirst: Boolean = false, child: String = activeChild()
-    ): JSONArray {
-        val where = StringBuilder(if (enabledOnly) "questions.enabled=1" else "1=1")
-        val args = mutableListOf<String>()
-        if (!subject.isNullOrEmpty()) { where.append(" AND questions.subject=?"); args.add(subject) }
-        if (!level.isNullOrEmpty()) { where.append(" AND questions.level=?"); args.add(level) }
-        val joinArgs = mutableListOf<String>()
-        val progressJoin = if (spaced) {
-            joinArgs.add(child)
-            " LEFT JOIN question_progress progress ON questions.id=progress.qid AND progress.child=?"
-        } else ""
-        joinArgs.add(child)
-        val source = "questions$progressJoin LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=?"
-        val order = buildQuestionOrder(spaced, sortBy, wrongFirst, coverageFirst, newFirst)
-        return readQuestions(
-            "SELECT questions.*,COALESCE(stats.presented,0) AS presented,COALESCE(stats.answered,0) AS answered_count," +
-                "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_correct,-1) AS last_correct " +
-                "FROM $source WHERE $where ORDER BY $order LIMIT ${limit.coerceIn(1, 50000)}",
-            (joinArgs + args).toTypedArray()
-        )
-    }
+    ): JSONArray = questionsImpl(subject, level, limit, spaced, enabledOnly, sortBy, wrongFirst, coverageFirst, newFirst, child)
 
     /** 题目行的统一映射：出题、题库页、导出共用，保证返回字段口径一致。 */
     private fun readQuestions(sql: String, args: Array<String>): JSONArray {
@@ -1897,1218 +1225,41 @@ class LocalStore(
         type: String? = null, difficulty: Int? = null, wrongOnly: Boolean = false, enabledOnly: Boolean = true,
         sortBy: String = "newest", limit: Int = 50, offset: Int = 0, inlineMedia: Boolean = false,
         child: String = activeChild()
-    ): JSONObject {
-        val where = StringBuilder(if (enabledOnly) "questions.enabled=1" else "1=1")
-        val args = mutableListOf<String>()
-        if (!subject.isNullOrEmpty()) { where.append(" AND questions.subject=?"); args.add(subject) }
-        if (!level.isNullOrEmpty()) { where.append(" AND questions.level=?"); args.add(level) }
-        if (!bank.isNullOrEmpty()) { where.append(" AND questions.bank=?"); args.add(bank) }
-        if (!type.isNullOrEmpty()) { where.append(" AND questions.type=?"); args.add(type) }
-        if (difficulty != null) { where.append(" AND questions.difficulty=?"); args.add(difficulty.toString()) }
-        if (wrongOnly) where.append(" AND stats.last_correct=0")
-        val keyword = search?.trim()?.takeIf { it.isNotEmpty() }
-        if (keyword != null) {
-            val like = "%${escapeLike(keyword)}%"
-            where.append(" AND (questions.stem LIKE ? ESCAPE '\\' OR questions.tip LIKE ? ESCAPE '\\' OR questions.options LIKE ? ESCAPE '\\' OR questions.subject LIKE ? ESCAPE '\\' OR questions.level LIKE ? ESCAPE '\\')")
-            repeat(5) { args.add(like) }
-        }
-        val source = "questions LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=?"
-        val queryArgs = (listOf(child) + args).toTypedArray()
-        val total = readableDatabase.rawQuery("SELECT COUNT(*) FROM $source WHERE $where", queryArgs).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
-        val order = when (sortBy) {
-            "random" -> "RANDOM()"
-            "oldest" -> "questions.created_at ASC, questions.rowid ASC"
-            "diff", "difficulty" -> "questions.difficulty DESC, questions.rowid DESC"
-            "type" -> "questions.type ASC, questions.difficulty DESC, questions.rowid DESC"
-            else -> "questions.created_at DESC, questions.rowid DESC"
-        }
-        val page = limit.coerceIn(1, 50000)
-        val start = offset.coerceAtLeast(0)
-        val rawItems = readQuestions(
-            "SELECT questions.*,COALESCE(stats.presented,0) AS presented,COALESCE(stats.answered,0) AS answered_count," +
-                "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_correct,-1) AS last_correct " +
-                "FROM $source WHERE $where ORDER BY $order LIMIT $page OFFSET $start",
-            queryArgs
-        )
-        val items = if (!inlineMedia) rawItems else JSONArray().also { arr ->
-            for (i in 0 until rawItems.length()) arr.put(MediaStore.inlineQuestionMedia(mediaDir, rawItems.getJSONObject(i)))
-        }
-        return JSONObject().put("items", items).put("total", total).put("offset", start).put("limit", page)
-    }
+    ): JSONObject = questionPageImpl(
+        subject, level, bank, search, type, difficulty, wrongOnly, enabledOnly, sortBy, limit, offset, inlineMedia, child
+    )
 
-    /** 题库页的筛选项和计数：题库名 / 科目 / 年级 + 总题数、启用、暂停、当前孩子的错题数。 */
-    fun questionMeta(child: String = activeChild()): JSONObject {
-        val banks = sortedSetOf<String>()
-        val subjects = sortedSetOf<String>()
-        val levels = sortedSetOf<String>()
-        var total = 0
-        var enabled = 0
-        var wrong = 0
-        readableDatabase.rawQuery(
-            "SELECT questions.bank,questions.subject,questions.level,questions.enabled," +
-                "CASE WHEN stats.last_correct=0 THEN 1 ELSE 0 END AS wrong " +
-                "FROM questions LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=?",
-            arrayOf(child)
-        ).use { c ->
-            while (c.moveToNext()) {
-                total++
-                (c.getString(0) ?: "").ifBlank { "默认题库" }.let { banks.add(it) }
-                (c.getString(1) ?: "").takeIf { it.isNotBlank() }?.let { subjects.add(it) }
-                (c.getString(2) ?: "").takeIf { it.isNotBlank() }?.let { levels.add(it) }
-                if (c.getInt(3) != 0) enabled++
-                if (c.getInt(4) == 1) wrong++
-            }
-        }
-        return JSONObject()
-            .put("banks", JSONArray(banks.toList()))
-            .put("subjects", JSONArray(subjects.toList()))
-            .put("levels", JSONArray(levels.toList()))
-            .put("total", total).put("enabled", enabled).put("paused", total - enabled).put("wrong", wrong)
-    }
+    fun questionMeta(child: String = activeChild()): JSONObject = questionMetaImpl(child)
+    fun countQuestions(): Int = countQuestionsImpl()
+    fun coverage(sample: Int = 20, child: String = activeChild(), gradeSubjects: Map<String, List<String>> = emptyMap()): JSONObject =
+        coverageImpl(sample, child, gradeSubjects)
+    fun studySummary(child: String = activeChild()): JSONObject = studySummaryImpl(child)
+    fun learningAnalytics(days: Int = 14, child: String = activeChild()): JSONObject = learningAnalyticsImpl(days, child)
 
-    fun countQuestions(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM questions WHERE enabled=1", null).use {
-        if (it.moveToFirst()) it.getInt(0) else 0
-    }
-
-    /**
-     * 答题覆盖：口径是当前孩子「答对过一次」（stats.correct>0），和出题时的覆盖优先用同一套判断。
-     */
-    fun coverage(
-        sample: Int = 20,
-        child: String = activeChild(),
-        gradeSubjects: Map<String, List<String>> = emptyMap()
-    ): JSONObject {
-        val banks = LinkedHashMap<String, IntArray>()
-        val pending = ArrayList<JSONObject>()
-        var total = 0
-        var covered = 0
-        var untouched = 0
-        val where = StringBuilder("questions.enabled=1")
-        val args = mutableListOf(child)
-        val filter = buildScopeFilter(gradeSubjects = gradeSubjects)
-        where.append(filter.clause)
-        args.addAll(filter.args)
-        readableDatabase.rawQuery(
-            "SELECT questions.id,questions.stem,questions.subject,questions.level,questions.bank," +
-                "COALESCE(stats.presented,0) AS presented,COALESCE(stats.answered,0) AS answered_count," +
-                "COALESCE(stats.correct,0) AS correct_count " +
-                "FROM questions LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=? WHERE $where",
-            args.toTypedArray()
-        ).use { c ->
-            while (c.moveToNext()) {
-                val presented = c.getInt(5)
-                val answered = c.getInt(6)
-                val correct = c.getInt(7)
-                val bank = (c.getString(4) ?: "").ifBlank { "默认题库" }
-                val bucket = banks.getOrPut(bank) { intArrayOf(0, 0) }
-                total++
-                bucket[0]++
-                if (correct > 0) {
-                    covered++
-                    bucket[1]++
-                } else {
-                    if (presented == 0) untouched++
-                    pending.add(JSONObject().put("id", c.getString(0) ?: "")
-                        .put("q", (c.getString(1) ?: "").take(80))
-                        .put("bank", bank)
-                        .put("subject", c.getString(2) ?: "")
-                        .put("level", c.getString(3) ?: "")
-                        .put("presented", presented)
-                        .put("answered", answered))
-                }
-            }
-        }
-        pending.sortWith(compareBy<JSONObject>({ it.optInt("presented") }, { it.optInt("answered") }))
-        val items = JSONArray()
-        for (i in 0 until minOf(pending.size, sample)) items.put(pending[i])
-        val bankList = JSONArray()
-        banks.entries.sortedByDescending { it.value[0] }.forEach { entry ->
-            val counts = entry.value
-            bankList.put(JSONObject().put("name", entry.key).put("total", counts[0]).put("covered", counts[1])
-                .put("percent", if (counts[0] == 0) 0 else Math.round(counts[1] * 100f / counts[0])))
-        }
-        return JSONObject().put("total", total).put("covered", covered)
-            .put("percent", if (total == 0) 0 else Math.round(covered * 100f / total))
-            .put("pending", pending.size).put("untouched", untouched)
-            .put("banks", bankList).put("items", items)
-    }
-
-    /** 连续学习天数：截至今天（今天尚未学习时延续昨天）连续每天至少有 1 条作答或闪卡背诵记录。 */
-    private fun computeStreakDays(child: String): Int {
-        val todayStart = startOfToday(child)
-        val cutoff = todayStart - 366L * 86_400_000L
-        val activeDays = HashSet<Int>()
-        val cal = calendarFor(child)
-        readableDatabase.rawQuery(
-            "SELECT ts FROM events WHERE child=? AND ts>=? AND type IN ('answer','flashcard')",
-            arrayOf(child, cutoff.toString())
-        ).use { c ->
-            while (c.moveToNext()) {
-                cal.timeInMillis = c.getLong(0)
-                val key = cal.get(Calendar.YEAR) * 10000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH)
-                activeDays.add(key)
-            }
-        }
-        if (activeDays.isEmpty()) return 0
-        val cursor = calendarFor(child).apply { timeInMillis = todayStart }
-        fun dayKey(c: Calendar) = c.get(Calendar.YEAR) * 10000 + (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH)
-        if (dayKey(cursor) !in activeDays) {
-            cursor.add(Calendar.DAY_OF_YEAR, -1)
-            if (dayKey(cursor) !in activeDays) return 0
-        }
-        var streak = 0
-        while (dayKey(cursor) in activeDays) {
-            streak++
-            cursor.add(Calendar.DAY_OF_YEAR, -1)
-        }
-        return streak
-    }
-
-    /** 学习主页摘要卡片（Anki / 多邻国风格：连胜天数、今日题量、待复习、错题数、已掌握题数）。 */
-    fun studySummary(child: String = activeChild()): JSONObject {
-        val nowMs = clockReading().millis
-        val wrongOnly = config(child).optString("spacedScope") == "wrong_only"
-        var totalQuestions = 0
-        var dueCount = 0
-        var wrongCount = 0
-        var masteredCount = 0
-        readableDatabase.rawQuery(
-            "SELECT COALESCE(stats.last_correct,-1),COALESCE(stats.answered,0),COALESCE(stats.correct,0)," +
-                "progress.qid IS NOT NULL,COALESCE(progress.interval_days,0),COALESCE(progress.due_at,0) " +
-                "FROM questions " +
-                "LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=? " +
-                "LEFT JOIN question_progress progress ON questions.id=progress.qid AND progress.child=? " +
-                "WHERE questions.enabled=1",
-            arrayOf(child, child)
-        ).use { c ->
-            while (c.moveToNext()) {
-                totalQuestions++
-                val lastCorrect = c.getInt(0)
-                val answered = c.getInt(1)
-                val correct = c.getInt(2)
-                val hasProgress = c.getInt(3) != 0
-                val intervalDays = c.getLong(4)
-                val dueAt = c.getLong(5)
-                if (lastCorrect == 0) wrongCount++
-                if (hasProgress && intervalDays >= 21) masteredCount++
-                if (hasProgress && dueAt <= nowMs && inSpacedScope(wrongOnly, lastCorrect, answered, correct)) dueCount++
-            }
-        }
-        var todayAnswered = 0
-        var todayCorrect = 0
-        readableDatabase.rawQuery(
-            "SELECT payload FROM events WHERE child=? AND ts>=? AND type IN ('answer','flashcard')",
-            arrayOf(child, startOfToday(child).toString())
-        ).use { c ->
-            while (c.moveToNext()) {
-                todayAnswered++
-                val p = try { JSONObject(c.getString(0)) } catch (_: Exception) { JSONObject() }
-                if (p.optBoolean("correct")) todayCorrect++
-            }
-        }
-        return JSONObject()
-            .put("streakDays", computeStreakDays(child))
-            .put("todayAnswered", todayAnswered)
-            .put("todayCorrect", todayCorrect)
-            .put("dueCount", dueCount)
-            .put("wrongCount", wrongCount)
-            .put("masteredCount", masteredCount)
-            .put("totalQuestions", totalQuestions)
-    }
-
-    /** 家长端完整学情分析：记忆成熟度分布、学科/题库掌握率、近 N 日趋势、高频错题与未来 7 天复习预测。 */
-    fun learningAnalytics(days: Int = 14, child: String = activeChild()): JSONObject {
-        val windowDays = days.coerceIn(7, 60)
-        val nowMs = clockReading().millis
-        val wrongOnly = config(child).optString("spacedScope") == "wrong_only"
-        val childZone = timeZoneFor(child)
-        val todayStart = startOfDayMillis(nowMs, childZone)
-
-        class SubjectStat(val subject: String) {
-            var total = 0; var answered = 0; var correct = 0; var wrong = 0; var mastered = 0
-            val accuracy: Int get() = if (answered > 0) Math.round(correct * 100f / answered) else 0
-        }
-        class BankStat(val bank: String) {
-            var total = 0; var covered = 0; var answered = 0; var correct = 0; var wrong = 0
-            val accuracy: Int get() = if (answered > 0) Math.round(correct * 100f / answered) else 0
-        }
-
-        val subjects = LinkedHashMap<String, SubjectStat>()
-        val banks = LinkedHashMap<String, BankStat>()
-        val hardCandidates = ArrayList<Pair<Long, JSONObject>>()
-
-        // 未来 7 天每天的起止时刻（按该孩子配置的时区切分日界线）
-        val forecastBounds = Array(7) { offset ->
-            val dayStart = Calendar.getInstance(childZone).apply {
-                timeInMillis = todayStart
-                add(Calendar.DAY_OF_YEAR, offset)
-            }
-            val start = dayStart.timeInMillis
-            val label = when (offset) {
-                0 -> "今天"
-                1 -> "明天"
-                else -> "${dayStart.get(Calendar.MONTH) + 1}/${dayStart.get(Calendar.DAY_OF_MONTH)}"
-            }
-            dayStart.add(Calendar.DAY_OF_YEAR, 1)
-            Triple(start, dayStart.timeInMillis, label)
-        }
-        val forecastCounts = IntArray(7)
-
-        var totalQuestions = 0
-        var unseen = 0
-        var learning = 0
-        var young = 0
-        var mature = 0
-        var studiedQuestions = 0
-        var wrongCount = 0
-        var dueNow = 0
-        var totalAnswered = 0
-        var totalCorrect = 0
-
-        readableDatabase.rawQuery(
-            "SELECT questions.id,questions.stem,questions.subject,questions.level,questions.bank,questions.type,questions.tip," +
-                "COALESCE(stats.presented,0),COALESCE(stats.answered,0),COALESCE(stats.correct,0)," +
-                "COALESCE(stats.last_at,0),COALESCE(stats.last_correct,-1)," +
-                "progress.qid IS NOT NULL,COALESCE(progress.interval_days,0),COALESCE(progress.due_at,0) " +
-                "FROM questions " +
-                "LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=? " +
-                "LEFT JOIN question_progress progress ON questions.id=progress.qid AND progress.child=? " +
-                "WHERE questions.enabled=1",
-            arrayOf(child, child)
-        ).use { c ->
-            while (c.moveToNext()) {
-                totalQuestions++
-                val qid = c.getString(0) ?: ""
-                val stem = c.getString(1) ?: ""
-                val rawSubject = (c.getString(2) ?: "").trim()
-                val subjectKey = rawSubject.ifEmpty { "未分类" }
-                val level = c.getString(3) ?: ""
-                val bankKey = (c.getString(4) ?: "").trim().ifEmpty { "默认题库" }
-                val type = (c.getString(5) ?: "").ifBlank { "single" }
-                val tip = c.getString(6) ?: ""
-                val presented = c.getInt(7)
-                val answered = c.getInt(8)
-                val correct = c.getInt(9)
-                val lastAt = c.getLong(10)
-                val lastCorrect = c.getInt(11)
-                val hasProgress = c.getInt(12) != 0
-                val intervalDays = c.getLong(13)
-                val dueAt = c.getLong(14)
-
-                totalAnswered += answered
-                totalCorrect += correct
-                if (lastCorrect == 0) wrongCount++
-
-                val isMastered = hasProgress && intervalDays >= 21
-                if (!hasProgress) {
-                    unseen++
-                } else {
-                    when {
-                        intervalDays <= 1L -> learning++
-                        intervalDays <= 20L -> young++
-                        else -> mature++
-                    }
-                    if (inSpacedScope(wrongOnly, lastCorrect, answered, correct)) {
-                        if (dueAt <= nowMs) dueNow++
-                        for (d in 0 until 7) {
-                            val (fStart, fEnd, _) = forecastBounds[d]
-                            val hit = if (d == 0) dueAt < fEnd else dueAt in fStart until fEnd
-                            if (hit) { forecastCounts[d]++; break }
-                        }
-                    }
-                }
-                if (hasProgress || answered > 0) studiedQuestions++
-
-                subjects.getOrPut(subjectKey) { SubjectStat(subjectKey) }.apply {
-                    total++
-                    this.answered += answered
-                    this.correct += correct
-                    if (lastCorrect == 0) wrong++
-                    if (isMastered) mastered++
-                }
-                banks.getOrPut(bankKey) { BankStat(bankKey) }.apply {
-                    total++
-                    this.answered += answered
-                    this.correct += correct
-                    if (correct > 0) covered++
-                    if (lastCorrect == 0) wrong++
-                }
-
-                val wrongTimes = answered - correct
-                if (wrongTimes > 0) {
-                    val sortScore = wrongTimes.toLong() * 1_000_000_000_000L + (lastAt.coerceAtLeast(0L) / 1000L)
-                    hardCandidates.add(
-                        sortScore to JSONObject()
-                            .put("id", qid).put("q", stem).put("subject", rawSubject).put("level", level)
-                            .put("bank", bankKey).put("type", type).put("presented", presented)
-                            .put("answered", answered).put("correct", correct).put("wrongTimes", wrongTimes)
-                            .put("lastCorrect", if (lastCorrect < 0) JSONObject.NULL else (lastCorrect == 1))
-                            .put("tip", tip)
-                    )
-                }
-            }
-        }
-
-        // 近 max(windowDays, 14) 天的每日答题、闪卡与观看时长统计
-        val querySpan = maxOf(windowDays, 14)
-        class DayBucket(val date: String, val label: String, val daysAgo: Int) {
-            var answered = 0; var correct = 0; var flashcards = 0; var usedMs = 0L
-        }
-        val dayMap = LinkedHashMap<String, DayBucket>()
-        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-            timeZone = childZone
-        }
-        var earliestStart = todayStart
-        for (ago in (querySpan - 1) downTo 0) {
-            val dCal = Calendar.getInstance(childZone).apply {
-                timeInMillis = todayStart
-                add(Calendar.DAY_OF_YEAR, -ago)
-            }
-            if (ago == querySpan - 1) earliestStart = dCal.timeInMillis
-            val dateStr = dayFmt.format(Date(dCal.timeInMillis))
-            val label = when (ago) {
-                0 -> "今天"
-                1 -> "昨天"
-                else -> "${dCal.get(Calendar.MONTH) + 1}/${dCal.get(Calendar.DAY_OF_MONTH)}"
-            }
-            dayMap[dateStr] = DayBucket(dateStr, label, ago)
-        }
-
-        readableDatabase.rawQuery(
-            "SELECT type,payload,ts FROM events WHERE child=? AND ts>=? AND type IN ('answer','flashcard','usage')",
-            arrayOf(child, earliestStart.toString())
-        ).use { c ->
-            while (c.moveToNext()) {
-                val evType = c.getString(0) ?: continue
-                val payload = try { JSONObject(c.getString(1) ?: "{}") } catch (_: Exception) { JSONObject() }
-                val dateStr = dayFmt.format(Date(c.getLong(2)))
-                val bucket = dayMap[dateStr] ?: continue
-                when (evType) {
-                    "usage" -> bucket.usedMs += payload.optLong("milliseconds")
-                    "answer" -> {
-                        bucket.answered++
-                        if (payload.optBoolean("correct")) bucket.correct++
-                    }
-                    "flashcard" -> {
-                        bucket.flashcards++
-                        bucket.answered++
-                        if (payload.optBoolean("correct")) bucket.correct++
-                    }
-                }
-            }
-        }
-
-        var recent7Ans = 0; var recent7Cor = 0
-        var prev7Ans = 0; var prev7Cor = 0
-        var todayAnswered = 0; var todayCorrect = 0
-        val dailyArr = JSONArray()
-        for (bucket in dayMap.values) {
-            if (bucket.daysAgo == 0) {
-                todayAnswered = bucket.answered
-                todayCorrect = bucket.correct
-            }
-            if (bucket.daysAgo in 0..6) {
-                recent7Ans += bucket.answered
-                recent7Cor += bucket.correct
-            } else if (bucket.daysAgo in 7..13) {
-                prev7Ans += bucket.answered
-                prev7Cor += bucket.correct
-            }
-            if (bucket.daysAgo < windowDays) {
-                dailyArr.put(
-                    JSONObject()
-                        .put("date", bucket.date)
-                        .put("label", bucket.label)
-                        .put("answered", bucket.answered)
-                        .put("correct", bucket.correct)
-                        .put("accuracy", if (bucket.answered > 0) Math.round(bucket.correct * 100f / bucket.answered) else 0)
-                        .put("watchMinutes", Math.round(bucket.usedMs / 6000.0) / 10.0)
-                        .put("flashcards", bucket.flashcards)
-                )
-            }
-        }
-
-        val bySubjectArr = JSONArray()
-        subjects.values.sortedWith(
-            compareByDescending<SubjectStat> { it.wrong }
-                .thenBy { if (it.answered > 0) it.accuracy else 101 }
-                .thenByDescending { it.total }
-        ).forEach { s ->
-            bySubjectArr.put(
-                JSONObject()
-                    .put("subject", s.subject).put("total", s.total)
-                    .put("answered", s.answered).put("correct", s.correct)
-                    .put("wrong", s.wrong).put("accuracy", s.accuracy).put("mastered", s.mastered)
-            )
-        }
-
-        val byBankArr = JSONArray()
-        banks.values.sortedByDescending { it.total }.forEach { b ->
-            byBankArr.put(
-                JSONObject()
-                    .put("bank", b.bank).put("total", b.total)
-                    .put("covered", b.covered).put("wrong", b.wrong).put("accuracy", b.accuracy)
-            )
-        }
-
-        hardCandidates.sortByDescending { it.first }
-        val hardArr = JSONArray()
-        for (i in 0 until minOf(20, hardCandidates.size)) hardArr.put(hardCandidates[i].second)
-
-        val forecastArr = JSONArray()
-        for (d in 0 until 7) {
-            forecastArr.put(
-                JSONObject()
-                    .put("dayOffset", d)
-                    .put("label", forecastBounds[d].third)
-                    .put("dueCount", forecastCounts[d])
-            )
-        }
-
-        val overview = JSONObject()
-            .put("totalQuestions", totalQuestions)
-            .put("studiedQuestions", studiedQuestions)
-            .put("masteredQuestions", mature)
-            .put("learningQuestions", (studiedQuestions - mature).coerceAtLeast(0))
-            .put("wrongCount", wrongCount)
-            .put("dueNow", dueNow)
-            .put("streakDays", computeStreakDays(child))
-            .put("totalAnswered", totalAnswered)
-            .put("totalCorrect", totalCorrect)
-            .put("accuracyPercent", if (totalAnswered > 0) Math.round(totalCorrect * 100f / totalAnswered) else 0)
-            .put("recent7dAccuracy", if (recent7Ans > 0) Math.round(recent7Cor * 100f / recent7Ans) else 0)
-            .put("prev7dAccuracy", if (prev7Ans > 0) Math.round(prev7Cor * 100f / prev7Ans) else 0)
-            .put("todayAnswered", todayAnswered)
-            .put("todayCorrect", todayCorrect)
-
-        val maturity = JSONObject()
-            .put("unseen", unseen)
-            .put("learning", learning)
-            .put("young", young)
-            .put("mature", mature)
-
-        return JSONObject()
-            .put("overview", overview)
-            .put("maturity", maturity)
-            .put("daily", dailyArr)
-            .put("bySubject", bySubjectArr)
-            .put("byBank", byBankArr)
-            .put("hardQuestions", hardArr)
-            .put("forecast", forecastArr)
-    }
-
-    fun upsertQuestion(item: JSONObject): String {
-        val stem = item.optString("q").trim()
-        require(stem.isNotEmpty() && stem.length <= 10000) { "请填写题干" }
-        val type = item.optString("type", "single")
-        require(type in listOf("single", "multiple", "boolean", "text", "subjective")) { "不支持此题型" }
-        val options = if (type == "boolean") JSONArray(listOf("正确", "错误")) else item.optJSONArray("a") ?: JSONArray()
-        val rawOptionImages = item.optJSONArray("optionImages")
-        val normalizedOptionImages: JSONArray? = if (rawOptionImages != null) {
-            require(rawOptionImages.length() <= 8) { "选项配图不能超过 8 张" }
-            JSONArray().also { arr ->
-                for (i in 0 until rawOptionImages.length()) {
-                    val img = rawOptionImages.optString(i).trim()
-                    arr.put(if (img.isEmpty()) "" else MediaStore.normalizeImageRef(mediaDir, img, label = "选项 ${'A' + i} 配图"))
-                }
-            }
-        } else null
-        if (type != "text" && type != "subjective") {
-            require(options.length() in 2..8) { "需要 2–8 个选项" }
-            for (i in 0 until options.length()) {
-                val optImg = normalizedOptionImages?.optString(i).orEmpty()
-                require(options.getString(i).isNotBlank() || optImg.isNotEmpty()) { "选项不能为空" }
-            }
-        }
-        val indices = if (type == "multiple") item.optJSONArray("correctIndices") ?: JSONArray()
-            else JSONArray().put(item.optInt("k", -1))
-        if (type != "text" && type != "subjective") {
-            require(indices.length() > 0) { "请选择正确答案" }
-            for (i in 0 until indices.length()) require(indices.getInt(i) in 0 until options.length()) { "答案序号超出选项范围" }
-        } else if (type == "text") {
-            val answers = item.optJSONArray("answers") ?: JSONArray()
-            require(answers.length() > 0) { "填空题需要至少一个可接受的答案" }
-            for (i in 0 until answers.length()) require(answers.getString(i).isNotBlank()) { "答案不能为空" }
-        }
-        val difficulty = item.optInt("difficulty", 2)
-        require(difficulty in 1..5) { "难度需要为 1–5 星" }
-        val id = item.optString("id").ifEmpty { "q_" + UUID.randomUUID().toString() }
-        val details = JSONObject(item.toString()).put("type", type)
-        details.remove("stats")
-        if (normalizedOptionImages != null) details.put("optionImages", normalizedOptionImages) else details.remove("optionImages")
-        val bank = item.optString("bank", "默认题库").trim()
-        require(bank.isNotEmpty() && bank.length <= 64) { "题库名称需要 1–64 个字" }
-        details.put("bank", bank)
-        val rawImage = item.optString("image").trim()
-        details.put("image", if (rawImage.isEmpty()) "" else MediaStore.normalizeImageRef(mediaDir, rawImage, label = "图片"))
-        val rawAudio = item.optString("audio").trim()
-        require(rawAudio.isEmpty() || ((rawAudio.startsWith("https://") || rawAudio.startsWith("http://")) && rawAudio.length <= 2048)) { "图片或音频地址无效" }
-        details.put("audio", rawAudio)
-        // 听力题：listen 只交给朗读，屏幕上不显示，等于「声音和文字解耦」；与音频地址二选一
-        val listen = item.optString("listen").trim()
-        require(listen.isEmpty() || listen.length <= 1000) { "听力文本不能超过 1000 字" }
-        require(listen.isEmpty() || rawAudio.isEmpty()) { "听力文本和音频地址只能二选一" }
-        details.put("listen", listen)
-        if (listen.isEmpty()) {
-            details.remove("listenTimes"); details.remove("listenRequired"); details.remove("listenRate")
-        } else {
-            details.put("listenTimes", item.optInt("listenTimes", 5).coerceIn(1, 5))
-            details.put("listenRequired", item.optBoolean("listenRequired", false))
-            val listenRate = item.optDouble("listenRate", -1.0)
-            if (listenRate.isFinite() && listenRate in 0.7..1.5) details.put("listenRate", listenRate) else details.remove("listenRate")
-        }
-        if (item.has("images")) {
-            val rawImages = item.optJSONArray("images") ?: JSONArray()
-            require(rawImages.length() <= 4) { "每道题最多支持 4 张配图" }
-            val validImages = JSONArray()
-            for (i in 0 until rawImages.length()) {
-                val value = rawImages.optString(i).trim()
-                if (value.isEmpty()) continue
-                validImages.put(MediaStore.normalizeImageRef(mediaDir, value, label = "第 ${i + 1} 张配图"))
-            }
-            details.put("images", validImages)
-            if (details.optString("image").isEmpty() && validImages.length() > 0) {
-                details.put("image", validImages.getString(0))
-            }
-        }
-        val language = item.optString("language", "zh-CN")
-        require(language in SpeechReader.LANGUAGES) { "朗读/识别语言需要为中文、粤语或英文，留空表示跟随系统" }
-        details.put("language", language)
-        val enabled = if (!item.has("enabled") || item.optBoolean("enabled", true)) 1 else 0
-        val createdAt = item.optLong("createdAt", System.currentTimeMillis())
-        writableDatabase.insertWithOnConflict("questions", null, ContentValues().apply {
-            put("id", id); put("subject", item.optString("subject", "常识"))
-            put("level", item.optString("level", "")); put("difficulty", difficulty)
-            put("stem", stem); put("options", options.toString()); put("answer", if (type == "text" || type == "subjective") 0 else indices.getInt(0))
-            put("tip", item.optString("tip")); put("enabled", enabled); put("created_at", createdAt)
-            put("details", details.toString())
-            put("bank", bank); put("type", type)
-        }, SQLiteDatabase.CONFLICT_REPLACE)
-        return id
-    }
-
-    /** 扫描所有仍在被引用的本地媒体文件并删除孤儿图片。只应在数据库最外层事务提交后调用。 */
-    fun pruneMedia(): Int {
-        if (!mediaDir.exists()) return 0
-        val referenced = HashSet<String>()
-        val db = readableDatabase
-        db.rawQuery("SELECT details FROM questions WHERE details LIKE '%media%'", null).use { c ->
-            while (c.moveToNext()) c.getString(0)?.let { MediaStore.collectMediaNamesFromJson(it, referenced) }
-        }
-        db.rawQuery("SELECT payload FROM reviews WHERE payload LIKE '%media%'", null).use { c ->
-            while (c.moveToNext()) c.getString(0)?.let { MediaStore.collectMediaNamesFromJson(it, referenced) }
-        }
-        db.rawQuery("SELECT v FROM kv WHERE v LIKE '%media%'", null).use { c ->
-            while (c.moveToNext()) c.getString(0)?.let { MediaStore.collectMediaNamesFromJson(it, referenced) }
-        }
-        return MediaStore.pruneUnreferenced(mediaDir, referenced)
-    }
-
-    /** 题干去重用的归一化：忽略空白、常见标点和大小写，避免同一道题反复导入 */
-    private fun stemKey(stem: String): String =
-        stem.lowercase().replace(Regex("[\\s，。？?！!、；;：:（）()\"'“”‘’《》<>]"), "")
-
-    /**
-     * 批量导入。`skipDuplicates` 打开时按题干去重（题库市场一键添加会重复点），
-     * 返回真正新增的条数和跳过的条数；带 id 且已存在的题仍然按覆盖处理。
-     */
-    fun importQuestions(items: JSONArray, skipDuplicates: Boolean = false): JSONObject {
-        require(items.length() in 1..50000) { "每次导入 1–50000 道题" }
-        val db = writableDatabase
-        val ids = HashSet<String>()
-        val stems = HashSet<String>()
-        if (skipDuplicates) {
-            db.rawQuery("SELECT id, stem FROM questions", null).use { cursor ->
-                while (cursor.moveToNext()) {
-                    ids.add(cursor.getString(0))
-                    stems.add(stemKey(cursor.getString(1) ?: ""))
-                }
-            }
-        }
-        var added = 0
-        db.beginTransaction()
-        try {
-            for (i in 0 until items.length()) {
-                val item = items.optJSONObject(i) ?: throw IllegalArgumentException("第 ${i + 1} 题：不是一条题目对象")
-                if (skipDuplicates) {
-                    val id = item.optString("id")
-                    val key = stemKey(item.optString("q"))
-                    val replaces = id.isNotEmpty() && id in ids
-                    if (!replaces && key.isNotEmpty() && !stems.add(key)) continue
-                    if (id.isNotEmpty()) ids.add(id)
-                }
-                try { upsertQuestion(item) } catch (e: IllegalArgumentException) {
-                    throw IllegalArgumentException("第 ${i + 1} 题：${e.message}")
-                }
-                added++
-            }
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
-        return JSONObject().put("added", added).put("skipped", items.length() - added)
-    }
-
-    fun clearQuestions(): Int {
-        val db = writableDatabase
-        val deleted: Int
-        db.beginTransaction()
-        try {
-            deleted = db.delete("questions", null, null)
-            db.delete("question_progress", null, null)
-            db.delete("question_stats", null, null)
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
-        if (!db.inTransaction()) pruneMedia()
-        return deleted
-    }
-
-    fun deleteQuestions(ids: List<String>): Int {
-        if (ids.isEmpty()) return 0
-        val db = writableDatabase
-        var count = 0
-        db.beginTransaction()
-        try {
-            ids.forEach {
-                count += db.delete("questions", "id=?", arrayOf(it))
-                db.delete("question_progress", "qid=?", arrayOf(it))
-                db.delete("question_stats", "qid=?", arrayOf(it))
-            }
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
-        if (!db.inTransaction()) pruneMedia()
-        return count
-    }
-
+    fun upsertQuestion(item: JSONObject): String = upsertQuestionImpl(item)
+    fun pruneMedia(): Int = pruneMediaImpl()
+    fun importQuestions(items: JSONArray, skipDuplicates: Boolean = false): JSONObject = importQuestionsImpl(items, skipDuplicates)
+    fun clearQuestions(): Int = clearQuestionsImpl()
+    fun deleteQuestions(ids: List<String>): Int = deleteQuestionsImpl(ids)
     fun deleteQuestion(id: String): Boolean = deleteQuestions(listOf(id)) > 0
+    fun setEnabled(ids: List<String>, enabled: Boolean): Int = setEnabledImpl(ids, enabled)
 
-    fun setEnabled(ids: List<String>, enabled: Boolean): Int {
-        val db = writableDatabase; var count = 0
-        db.beginTransaction()
-        try {
-            ids.forEach { id ->
-                count += db.update("questions", ContentValues().apply { put("enabled", if (enabled) 1 else 0) }, "id=?", arrayOf(id))
-            }
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
-        return count
-    }
+    fun exportBackup(includeQuestions: Boolean = true): JSONObject = exportBackupImpl(includeQuestions)
+    fun exportScopedSync(scopes: Set<String>): JSONObject = exportScopedSyncImpl(scopes)
+    fun applyScopedSync(payload: JSONObject, scopes: Set<String>, mode: String = "merge"): JSONObject =
+        applyScopedSyncImpl(payload, scopes, mode)
+    fun restoreBackup(backup: JSONObject, mode: String = "replace", scopes: Set<String>? = null): JSONObject =
+        restoreBackupImpl(backup, mode, scopes)
 
-    // ---- 整机备份与恢复（换电视 / 跨设备迁移，含多孩子、规则、题库内联媒体与学习记录，自动脱敏密钥） ----
-
-    fun exportBackup(includeQuestions: Boolean = true): JSONObject {
-        ensureDefaultChild()
-        val kvObj = JSONObject()
-        readableDatabase.rawQuery("SELECT k,v FROM kv", null).use { c ->
-            while (c.moveToNext()) {
-                val k = c.getString(0) ?: continue
-                if (k in SECRET_KV_KEYS || isEphemeralKvKey(k)) continue
-                kvObj.put(k, c.getString(1) ?: "")
-            }
-        }
-        val exportedQuestions = JSONArray()
-        if (includeQuestions) {
-            val all = readQuestions(
-                "SELECT questions.*,0 AS presented,0 AS answered_count,0 AS correct_count,-1 AS last_correct FROM questions ORDER BY rowid ASC",
-                emptyArray()
-            )
-            for (i in 0 until all.length()) {
-                val q = MediaStore.inlineQuestionMedia(mediaDir, all.getJSONObject(i))
-                q.remove("stats")
-                exportedQuestions.put(q)
-            }
-        }
-        val statsArr = JSONArray()
-        readableDatabase.rawQuery("SELECT qid,child,presented,answered,correct,last_at,last_correct FROM question_stats", null).use { c ->
-            while (c.moveToNext()) {
-                statsArr.put(
-                    JSONObject()
-                        .put("qid", c.getString(0)).put("child", c.getString(1) ?: "")
-                        .put("presented", c.getInt(2)).put("answered", c.getInt(3))
-                        .put("correct", c.getInt(4)).put("lastAt", c.getLong(5))
-                        .put("lastCorrect", c.getInt(6))
-                )
-            }
-        }
-        val progressArr = JSONArray()
-        readableDatabase.rawQuery("SELECT qid,child,repetitions,interval_days,ease,due_at,updated_at FROM question_progress", null).use { c ->
-            while (c.moveToNext()) {
-                progressArr.put(
-                    JSONObject()
-                        .put("qid", c.getString(0)).put("child", c.getString(1) ?: "")
-                        .put("repetitions", c.getInt(2)).put("intervalDays", c.getLong(3))
-                        .put("ease", c.getDouble(4)).put("dueAt", c.getLong(5))
-                        .put("updatedAt", c.getLong(6))
-                )
-            }
-        }
-        val eventsArr = JSONArray()
-        readableDatabase.rawQuery("SELECT type,payload,ts,child FROM events ORDER BY id DESC LIMIT 5000", null).use { c ->
-            while (c.moveToNext()) {
-                val rawPayload = c.getString(1) ?: "{}"
-                val parsedPayload: Any = try { JSONObject(rawPayload) } catch (_: Exception) { rawPayload }
-                eventsArr.put(
-                    JSONObject()
-                        .put("type", c.getString(0) ?: "")
-                        .put("payload", parsedPayload)
-                        .put("ts", c.getLong(2))
-                        .put("child", c.getString(3) ?: "")
-                )
-            }
-        }
-        val reviewsArr = JSONArray()
-        readableDatabase.rawQuery("SELECT payload FROM reviews ORDER BY ts DESC LIMIT 200", null).use { c ->
-            while (c.moveToNext()) {
-                val r = try { JSONObject(c.getString(0) ?: "{}") } catch (_: Exception) { continue }
-                r.optJSONObject("input")?.let { input ->
-                    val d = input.optString("drawing")
-                    if (d.isNotEmpty()) {
-                        val inlined = MediaStore.toDataUrl(mediaDir, d)
-                        if (inlined.isEmpty()) input.remove("drawing") else input.put("drawing", inlined)
-                    }
-                }
-                r.optJSONObject("question")?.let { q ->
-                    r.put("question", MediaStore.inlineQuestionMedia(mediaDir, q))
-                }
-                reviewsArr.put(r)
-            }
-        }
-        val bankAuto = BankAutomation.settings(this).apply { remove("running") }
-        return JSONObject()
-            .put("format", "studyontv-backup")
-            .put("version", 1)
-            .put("exportedAt", System.currentTimeMillis())
-            .put("appVersion", BuildConfig.VERSION_NAME)
-            .put("deviceName", Prefs.deviceName(appContext))
-            .put("includeQuestions", includeQuestions)
-            .put("activeChild", activeChild())
-            .put("children", children())
-            .put("kv", kvObj)
-            .put("questions", exportedQuestions)
-            .put("questionStats", statsArr)
-            .put("questionProgress", progressArr)
-            .put("events", eventsArr)
-            .put("reviews", reviewsArr)
-            .put("speech", SpeechReader.settings(this))
-            .put("grading", GradingService.settings(this, includeKey = false))
-            .put("bankAutomation", bankAuto)
-    }
-
-    fun exportScopedSync(scopes: Set<String>): JSONObject {
-        val validScopes = normalizeSyncScopes(scopes)
-        require(validScopes.isNotEmpty()) { "请至少选择一项需要同步的内容" }
-        ensureDefaultChild()
-        val source = JSONObject()
-            .put("format", "studyontv-backup")
-            .put("version", 1)
-            .put("exportedAt", System.currentTimeMillis())
-            .put("appVersion", BuildConfig.VERSION_NAME)
-        if ("config" in validScopes) {
-            source.put("children", children())
-            val kvObj = JSONObject()
-            readableDatabase.rawQuery("SELECT k,v FROM kv", null).use { c ->
-                while (c.moveToNext()) {
-                    val k = c.getString(0) ?: continue
-                    if (!isConfigSyncKvKey(k)) continue
-                    kvObj.put(k, c.getString(1) ?: "")
-                }
-            }
-            source.put("kv", kvObj)
-        }
-        if ("questions" in validScopes) {
-            val exportedQuestions = JSONArray()
-            val all = readQuestions(
-                "SELECT questions.*,0 AS presented,0 AS answered_count,0 AS correct_count,-1 AS last_correct FROM questions ORDER BY rowid ASC",
-                emptyArray()
-            )
-            for (i in 0 until all.length()) {
-                val q = MediaStore.inlineQuestionMedia(mediaDir, all.getJSONObject(i))
-                q.remove("stats")
-                exportedQuestions.put(q)
-            }
-            source.put("questions", exportedQuestions)
-        }
-        if ("speech" in validScopes) {
-            source.put("speech", SpeechReader.settings(this))
-        }
-        if ("grading" in validScopes) {
-            source.put("grading", GradingService.settings(this, includeKey = false))
-        }
-        return buildScopedSyncPayload(source, validScopes)
-    }
-
-    fun applyScopedSync(payload: JSONObject, scopes: Set<String>, mode: String = "merge"): JSONObject {
-        require(payload.optString("format") == "studyontv-backup") { "不是有效的题了个题同步数据包" }
-        require(mode in listOf("replace", "merge")) { "同步模式仅支持 replace 或 merge" }
-        val validScopes = normalizeSyncScopes(scopes)
-        require(validScopes.isNotEmpty()) { "请至少选择一项需要同步的内容" }
-
-        val replaceQuestions = mode == "replace"
-        val db = writableDatabase
-        val existingGrading = try { JSONObject(rawGet("grading_settings", "{}")) } catch (_: Exception) { JSONObject() }
-        val existingSpeech = try { JSONObject(rawGet("speech_settings", "{}")) } catch (_: Exception) { JSONObject() }
-        var syncedQuestions = 0
-
-        synchronized(childLock) {
-            db.beginTransaction()
-            try {
-                if ("config" in validScopes) {
-                    payload.optJSONArray("children")?.let { arr ->
-                        for (i in 0 until minOf(arr.length(), MAX_CHILDREN)) {
-                            val c = arr.optJSONObject(i) ?: continue
-                            val id = c.optString("id")
-                            if (!isValidChildId(id)) continue
-                            val name = c.optString("name").trim().ifEmpty { "孩子${i + 1}" }.take(12)
-                            db.insertWithOnConflict("children", null, ContentValues().apply {
-                                put("id", id)
-                                put("name", name)
-                                put("created_at", c.optLong("createdAt", System.currentTimeMillis()))
-                            }, SQLiteDatabase.CONFLICT_IGNORE)
-                        }
-                    }
-                    ensureDefaultChild()
-
-                    payload.optJSONObject("kv")?.let { kv ->
-                        val keys = kv.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            // 严格白名单：只允许学习规则 config / child:<id>:config，绝不写入任何单机运行态或密码键
-                            if (!isConfigSyncKvKey(k)) continue
-                            val sanitized = sanitizeKvValueForLocalOnly(k, kv.optString(k, ""))
-                            db.insertWithOnConflict("kv", null, ContentValues().apply {
-                                put("k", k); put("v", sanitized)
-                            }, SQLiteDatabase.CONFLICT_REPLACE)
-                        }
-                    }
-                }
-
-                if ("questions" in validScopes) {
-                    payload.optJSONArray("questions")?.let { arr ->
-                        if (replaceQuestions) {
-                            db.delete("questions", null, null)
-                        }
-                        for (i in 0 until minOf(arr.length(), 50000)) {
-                            val q = arr.optJSONObject(i) ?: continue
-                            val qid = q.optString("id")
-                            if (!replaceQuestions && qid.isNotEmpty() && questionExists(qid)) continue
-                            upsertQuestion(q)
-                            syncedQuestions++
-                        }
-                    }
-                }
-
-                if ("speech" in validScopes) {
-                    payload.optJSONObject("speech")?.let { s ->
-                        val next = JSONObject(s.toString())
-                        for (uiKey in listOf("deepseekInherited", "deepseekReady")) next.remove(uiKey)
-                        for (secret in listOf("azureKey", "aliyunSecret", "deepseekKey")) {
-                            next.remove(secret + "Set")
-                            if (next.optString(secret).isBlank() && existingSpeech.optString(secret).isNotBlank()) {
-                                next.put(secret, existingSpeech.getString(secret))
-                            }
-                        }
-                        rawSet("speech_settings", next.toString())
-                    }
-                }
-
-                if ("grading" in validScopes) {
-                    payload.optJSONObject("grading")?.let { g ->
-                        val next = JSONObject(g.toString())
-                        for (uiKey in listOf("hasKey", "chatUrl", "providers", "clearKey")) next.remove(uiKey)
-                        if (next.optString("apiKey").isBlank() && existingGrading.optString("apiKey").isNotBlank()) {
-                            next.put("apiKey", existingGrading.getString("apiKey"))
-                        }
-                        rawSet("grading_settings", next.toString())
-                    }
-                }
-
-                configCache.clear()
-                cachedChild = null
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
-            }
-        }
-        if ("questions" in validScopes && !db.inTransaction()) pruneMedia()
-        val totalQ = readableDatabase.rawQuery("SELECT COUNT(*) FROM questions", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-        return JSONObject()
-            .put("ok", true)
-            .put("scopes", JSONArray(validScopes.sorted()))
-            .put("mode", mode)
-            .put("children", children().length())
-            .put("questions", totalQ)
-            .put("syncedQuestions", syncedQuestions)
-    }
-
-    fun restoreBackup(backup: JSONObject, mode: String = "replace", scopes: Set<String>? = null): JSONObject {
-        if (scopes != null) return applyScopedSync(backup, scopes, mode)
-        require(backup.optString("format") == "studyontv-backup") { "不是有效的题了个题备份文件" }
-        require(mode in listOf("replace", "merge")) { "恢复模式仅支持 replace 或 merge" }
-        val replace = mode == "replace"
-        val db = writableDatabase
-
-        // 先保存本机已有的 API Key，防止脱敏备份把本机配好的密钥冲成空
-        val existingGrading = try { JSONObject(rawGet("grading_settings", "{}")) } catch (_: Exception) { JSONObject() }
-        val existingSpeech = try { JSONObject(rawGet("speech_settings", "{}")) } catch (_: Exception) { JSONObject() }
-
-        // 统一锁顺序：永远先 childLock、再 SQLite 写事务，避免与 switchChild()/activeChild() 产生 AB-BA 死锁
-        synchronized(childLock) {
-            db.beginTransaction()
-            try {
-            if (replace) {
-                db.delete("children", null, null)
-                db.delete("events", null, null)
-                db.delete("reviews", null, null)
-                db.delete("question_progress", null, null)
-                db.delete("question_stats", null, null)
-                db.delete("kv", "k NOT IN ('admin_token','grading_settings','speech_settings','onboarded')", null)
-                if (backup.optBoolean("includeQuestions", true) && backup.has("questions")) {
-                    db.delete("questions", null, null)
-                }
-            }
-
-            backup.optJSONArray("children")?.let { arr ->
-                for (i in 0 until minOf(arr.length(), MAX_CHILDREN)) {
-                    val c = arr.optJSONObject(i) ?: continue
-                    val id = c.optString("id")
-                    if (!isValidChildId(id)) continue
-                    val name = c.optString("name").trim().ifEmpty { "孩子${i + 1}" }.take(12)
-                    db.insertWithOnConflict("children", null, ContentValues().apply {
-                        put("id", id)
-                        put("name", name)
-                        put("created_at", c.optLong("createdAt", System.currentTimeMillis()))
-                    }, if (replace) SQLiteDatabase.CONFLICT_REPLACE else SQLiteDatabase.CONFLICT_IGNORE)
-                }
-            }
-            ensureDefaultChild()
-
-            backup.optJSONObject("kv")?.let { kv ->
-                val keys = kv.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    if (k in SECRET_KV_KEYS || isEphemeralKvKey(k)) continue
-                    val sanitized = sanitizeKvValueForLocalOnly(k, kv.optString(k, ""))
-                    db.insertWithOnConflict("kv", null, ContentValues().apply {
-                        put("k", k); put("v", sanitized)
-                    }, if (replace) SQLiteDatabase.CONFLICT_REPLACE else SQLiteDatabase.CONFLICT_IGNORE)
-                }
-            }
-
-            val wantedActive = backup.optString("activeChild", DEFAULT_CHILD)
-            if (replace && childExists(wantedActive)) {
-                rawSet("active_child", wantedActive)
-            }
-
-            backup.optJSONArray("questions")?.let { arr ->
-                val conflictMode = !replace
-                for (i in 0 until minOf(arr.length(), 50000)) {
-                    val q = arr.optJSONObject(i) ?: continue
-                    val qid = q.optString("id")
-                    if (conflictMode && qid.isNotEmpty() && questionExists(qid)) continue
-                    upsertQuestion(q)
-                }
-            }
-
-            val conflictPolicy = if (replace) SQLiteDatabase.CONFLICT_REPLACE else SQLiteDatabase.CONFLICT_IGNORE
-            backup.optJSONArray("questionStats")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val s = arr.optJSONObject(i) ?: continue
-                    val qid = s.optString("qid").takeIf { it.isNotEmpty() } ?: continue
-                    db.insertWithOnConflict("question_stats", null, ContentValues().apply {
-                        put("qid", qid)
-                        put("child", s.optString("child", DEFAULT_CHILD))
-                        put("presented", s.optInt("presented", 0).coerceAtLeast(0))
-                        put("answered", s.optInt("answered", 0).coerceAtLeast(0))
-                        put("correct", s.optInt("correct", 0).coerceAtLeast(0))
-                        put("last_at", s.optLong("lastAt", 0L))
-                        put("last_correct", s.optInt("lastCorrect", -1).coerceIn(-1, 1))
-                    }, conflictPolicy)
-                }
-            }
-
-            backup.optJSONArray("questionProgress")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val p = arr.optJSONObject(i) ?: continue
-                    val qid = p.optString("qid").takeIf { it.isNotEmpty() } ?: continue
-                    db.insertWithOnConflict("question_progress", null, ContentValues().apply {
-                        put("qid", qid)
-                        put("child", p.optString("child", DEFAULT_CHILD))
-                        put("repetitions", p.optInt("repetitions", 0).coerceAtLeast(0))
-                        put("interval_days", p.optLong("intervalDays", 0L).coerceAtLeast(0L))
-                        put("ease", p.optDouble("ease", 2.5).takeIf { it.isFinite() }?.coerceAtLeast(1.3) ?: 2.5)
-                        put("due_at", p.optLong("dueAt", 0L))
-                        put("updated_at", p.optLong("updatedAt", 0L))
-                    }, conflictPolicy)
-                }
-            }
-
-            backup.optJSONArray("events")?.let { arr ->
-                // 导出是 DESC 顺序，倒序插回保持自增 id 与时间顺序一致
-                for (i in minOf(arr.length(), 5000) - 1 downTo 0) {
-                    val ev = arr.optJSONObject(i) ?: continue
-                    val type = ev.optString("type").takeIf { it.isNotEmpty() } ?: continue
-                    val payloadObj = ev.optJSONObject("payload")
-                    val payloadStr = payloadObj?.toString() ?: ev.optString("payload", "{}")
-                    val ts = ev.optLong("ts", System.currentTimeMillis())
-                    val child = ev.optString("child", DEFAULT_CHILD)
-                    if (!replace) {
-                        val dup = db.rawQuery(
-                            "SELECT 1 FROM events WHERE type=? AND ts=? AND child=? LIMIT 1",
-                            arrayOf(type, ts.toString(), child)
-                        ).use { it.moveToFirst() }
-                        if (dup) continue
-                    }
-                    db.execSQL("INSERT INTO events(type,payload,ts,child) VALUES(?,?,?,?)", arrayOf<Any>(type, payloadStr, ts, child))
-                }
-            }
-
-            backup.optJSONArray("reviews")?.let { arr ->
-                for (i in 0 until minOf(arr.length(), 200)) {
-                    val r = JSONObject((arr.optJSONObject(i) ?: continue).toString())
-                    val id = r.optString("id").takeIf { it.isNotEmpty() } ?: continue
-                    val nonce = r.optJSONObject("input")?.optString("nonce")?.takeIf { it.isNotEmpty() } ?: continue
-                    if (!replace && review(id) != null) continue
-                    r.optJSONObject("input")?.let { input ->
-                        val d = input.optString("drawing").trim()
-                        if (d.startsWith("data:image/", ignoreCase = true)) {
-                            val saved = migrateDataUrlField(d)
-                            if (saved.isEmpty()) input.remove("drawing") else input.put("drawing", saved)
-                        }
-                    }
-                    r.optJSONObject("question")?.let { q -> migrateQuestionObjectMedia(q) }
-                    db.insertWithOnConflict("reviews", null, ContentValues().apply {
-                        put("id", id)
-                        put("nonce", nonce)
-                        put("state", r.optString("state", "pending"))
-                        put("payload", r.toString())
-                        put("ts", r.optLong("ts", System.currentTimeMillis()))
-                    }, conflictPolicy)
-                }
-            }
-
-            backup.optJSONObject("grading")?.let { g ->
-                if (replace || rawGet("grading_settings").isEmpty()) {
-                    val next = JSONObject(g.toString())
-                    for (uiKey in listOf("hasKey", "chatUrl", "providers", "clearKey")) next.remove(uiKey)
-                    if (next.optString("apiKey").isBlank() && existingGrading.optString("apiKey").isNotBlank()) {
-                        next.put("apiKey", existingGrading.getString("apiKey"))
-                    }
-                    rawSet("grading_settings", next.toString())
-                }
-            }
-
-            backup.optJSONObject("speech")?.let { s ->
-                if (replace || rawGet("speech_settings").isEmpty()) {
-                    val next = JSONObject(s.toString())
-                    for (secret in listOf("azureKey", "aliyunSecret", "deepseekKey")) {
-                        next.remove(secret + "Set")
-                        if (next.optString(secret).isBlank() && existingSpeech.optString(secret).isNotBlank()) {
-                            next.put(secret, existingSpeech.getString(secret))
-                        }
-                    }
-                    rawSet("speech_settings", next.toString())
-                }
-            }
-
-            backup.optJSONObject("bankAutomation")?.let { ba ->
-                if (replace || rawGet("bank_automation").isEmpty()) {
-                    val next = sanitizeBankAutomationForLocalOnly(ba)
-                    rawSet("bank_automation", next.toString())
-                }
-            }
-
-            if (replace) {
-                val devName = backup.optString("deviceName").trim()
-                if (devName.length in 1..32) Prefs.setDeviceName(appContext, devName)
-            }
-
-            configCache.clear()
-            cachedChild = null
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-        }
-        if (!db.inTransaction()) pruneMedia()
-        val totalQ = readableDatabase.rawQuery("SELECT COUNT(*) FROM questions", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-        val totalEv = readableDatabase.rawQuery("SELECT COUNT(*) FROM events", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-        val totalRev = readableDatabase.rawQuery("SELECT COUNT(*) FROM reviews", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-        return JSONObject()
-            .put("ok", true)
-            .put("children", children().length())
-            .put("questions", totalQ)
-            .put("events", totalEv)
-            .put("reviews", totalRev)
-    }
-
-    fun logEvent(type: String, payload: JSONObject) {
-        writableDatabase.execSQL("INSERT INTO events(type,payload,ts,child) VALUES(?,?,?,?)",
-            arrayOf<Any>(type, payload.toString(), clockReading().millis, activeChild()))
-    }
-
-    fun recentEvents(limit: Int = 50): JSONArray {
-        val out = JSONArray()
-        readableDatabase.rawQuery("SELECT type,payload,ts FROM events WHERE type!='usage' AND child=? ORDER BY id DESC LIMIT ${limit.coerceIn(1, 500)}",
-            arrayOf(activeChild())).use { c ->
-            while (c.moveToNext()) out.put(JSONObject().put("type", c.getString(0)).put("payload", JSONObject(c.getString(1))).put("ts", c.getLong(2)))
-        }
-        return out
-    }
-
-    fun stats(start: Long, end: Long): JSONObject {
-        var usedMs = 0L
-        var answered = 0
-        var correct = 0
-        var rounds = 0
-        readableDatabase.rawQuery("SELECT type,payload FROM events WHERE ts>=? AND ts<? AND child=?",
-            arrayOf(start.toString(), end.toString(), activeChild())).use { c ->
-            while (c.moveToNext()) {
-                val p = try { JSONObject(c.getString(1)) } catch (_: Exception) { JSONObject() }
-                when (c.getString(0)) {
-                    "usage" -> usedMs += p.optLong("milliseconds")
-                    "answer", "flashcard" -> { answered++; if (p.optBoolean("correct")) correct++ }
-                    "quiz" -> if (!p.optBoolean("native")) { answered += p.optInt("total"); correct += p.optInt("correct") }
-                    "quiz_pass" -> rounds++
-                }
-            }
-        }
-        return JSONObject().put("usedMinutes", usedMs / 60000.0).put("watch", usedMs / 60000.0)
-            .put("answered", answered).put("correct", correct).put("rounds", rounds)
-            .put("accuracy", if (answered > 0) correct * 100 / answered else 0)
-    }
-
-    fun todayStats(): JSONObject = stats(startOfToday(), Long.MAX_VALUE)
-    // status() 每秒都会调用，这里直接计数，不再解析今天的全部事件
-    fun roundsDoneToday(dayStart: Long = startOfToday()): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM events WHERE type='quiz_pass' AND ts>=? AND child=?",
-        arrayOf(dayStart.toString(), activeChild())).use {
-        if (it.moveToFirst()) it.getInt(0) else 0
-    }
-
-    fun historyDays(days: Int = 7): JSONArray {
-        val out = JSONArray()
-        val today = todayStart()
-        for (d in 0 until days.coerceIn(1, 90)) {
-            val cal = today.clone() as Calendar
-            cal.add(Calendar.DAY_OF_YEAR, -d)
-            val start = cal.timeInMillis
-            val label = if (d == 0) "今天" else if (d == 1) "昨天" else "${cal.get(Calendar.MONTH) + 1}/${cal.get(Calendar.DAY_OF_MONTH)}"
-            cal.add(Calendar.DAY_OF_YEAR, 1)
-            out.put(stats(start, cal.timeInMillis).put("label", label))
-        }
-        return out
-    }
-
-    fun timeZoneFor(child: String = activeChild()): TimeZone =
-        resolveTimeZone(try { config(child).optString("timezone") } catch (_: Exception) { "" })
-
-    fun calendarFor(child: String = activeChild()): Calendar = Calendar.getInstance(timeZoneFor(child)).apply {
-        timeInMillis = clockReading().millis
-    }
-
-    private fun todayStart(child: String = activeChild()): Calendar = calendarFor(child).apply {
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }
-
-    @JvmOverloads
-    fun startOfToday(child: String = activeChild()): Long = startOfDayMillis(clockReading().millis, timeZoneFor(child))
+    fun logEvent(type: String, payload: JSONObject) = logEventImpl(type, payload)
+    fun recentEvents(limit: Int = 50): JSONArray = recentEventsImpl(limit)
+    fun stats(start: Long, end: Long): JSONObject = statsFor(start, end, activeChild())
+    fun todayStats(): JSONObject = todayStatsImpl()
+    fun roundsDoneToday(): Int = roundsDoneTodayFor(activeChild())
+    internal fun roundsInDay(dayStart: Long, child: String = activeChild()): Int = roundsInDayImpl(dayStart, child)
+    fun historyDays(days: Int = 7): JSONArray = historyDaysImpl(days)
+    fun timeZoneFor(child: String = activeChild()): TimeZone = timeZoneForImpl(child)
+    fun calendarFor(child: String = activeChild()): Calendar = calendarForImpl(child)
+    @JvmOverloads fun startOfToday(child: String = activeChild()): Long = startOfTodayAt(clockReading().millis, child)
+    internal fun startOfTodayAt(millis: Long, child: String = activeChild()): Long = startOfDayMillis(millis, timeZoneFor(child))
 }

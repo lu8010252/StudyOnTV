@@ -21,6 +21,10 @@ class BootReceiver : BroadcastReceiver() {
             UninstallGuard.restoreOwnerPolicy(context)
             Prefs.setUpdateInProgress(context, false)
             if (action != Intent.ACTION_MY_PACKAGE_REPLACED) Watchdog.bootBroadcast(context)
+            // 部分电视 STR 唤醒仅发 QUICKBOOT_POWERON 而 boot_count 不变：推进待机代次，确保 TV「到本次关机」可靠恢复
+            if (action in setOf("android.intent.action.QUICKBOOT_POWERON", "com.htc.intent.action.QUICKBOOT_POWERON")) {
+                try { DeviceRuntime.ensure(context); DeviceRuntime.learning.recordStandby() } catch (_: Exception) { }
+            }
             // 同步框架自愈：注册复活账户；持有 WRITE_SECURE_SETTINGS 时补回无障碍并拉起服务
             GuardSync.ensure(context)
             GuardSync.heal(context)
@@ -33,6 +37,10 @@ class BootReceiver : BroadcastReceiver() {
                 "android.net.conn.CONNECTIVITY_CHANGE", Watchdog.REVIVE_ACTION)) {
             if (GateService.running) return          // 已在运行，无需操作
             if (!Prefs.onboarded(context)) return      // 未完成引导，不拉起
+            if (action == Intent.ACTION_SCREEN_ON) {
+                // 进程在息屏期被杀错过 ACTION_SCREEN_OFF 时，点亮屏幕即说明刚经历过一次息屏待机
+                try { DeviceRuntime.ensure(context); DeviceRuntime.learning.recordStandby() } catch (_: Exception) { }
+            }
             GuardSync.heal(context)
             GateService.ensureRunning(context, "revive")
         }
