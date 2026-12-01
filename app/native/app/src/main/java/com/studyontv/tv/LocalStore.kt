@@ -610,12 +610,6 @@ class LocalStore(
         return out
     }
 
-    /** 当前孩子：默认孩子用空串，沿用旧版本的存储键，升级时不用搬运数据 */
-    @Volatile internal var cachedChild: String? = null
-    internal val childLock = Any()
-    /** 批改其他孩子的主观题时在当前线程临时绑定到该孩子，避免改动全局 active_child 影响电视上前台正在学习的孩子。 */
-    internal val childOverride = ThreadLocal<String?>()
-
     fun childExists(id: String): Boolean =
         id == DEFAULT_CHILD || readableDatabase.rawQuery("SELECT 1 FROM children WHERE id=? LIMIT 1", arrayOf(id)).use { it.moveToFirst() }
 
@@ -668,7 +662,6 @@ class LocalStore(
     fun get(key: String, default: String = ""): String = rawGet(scoped(key), default)
     fun set(key: String, value: String) = rawSet(scoped(key), value)
 
-    fun <T> withChild(childId: String, block: () -> T): T = withChildImpl(childId, block)
     fun children(): JSONArray = childrenImpl()
     fun createChild(raw: String, pin: String? = null): JSONObject = createChildImpl(raw, pin)
     fun updateChild(id: String, raw: String, pin: String? = null): JSONObject = updateChildImpl(id, raw, pin)
