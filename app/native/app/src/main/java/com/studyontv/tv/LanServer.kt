@@ -522,7 +522,7 @@ class LanServer(
 
     internal fun err(code: String) = JSONObject().put("error", code)
 
-    private fun reply(
+    internal fun reply(
         out: OutputStream,
         code: Int,
         contentType: String?,

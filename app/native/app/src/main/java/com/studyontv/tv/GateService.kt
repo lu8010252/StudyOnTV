@@ -875,7 +875,7 @@ class GateService : Service() {
         fun hasGate(): Boolean = WatchAccessibilityService.hasGate() || instance?.overlay?.isShowing == true
         fun presentedOverlay(): Boolean = instance?.overlay?.presenting() == true
         fun showNavigationBlocked(): Boolean = instance?.overlay?.showNavigationBlocked() == true
-<<<<<<< HEAD
+
         /** 家长面板里的能力自检；不依赖服务是否在运行 */
         fun diagnostics(context: Context): org.json.JSONObject {
             val service = instance
@@ -885,7 +885,7 @@ class GateService : Service() {
             val overlayPresenting = overlay?.presenting(now) == true
             val learningActivity = Foreground.learningActivity() != null
             val gateExpected = service?.gateExpectedNow == true
-            val free = freeState() && service?.settingsBlockedNow != true
+            val free = gateFreeState() && service?.settingsBlockedNow != true
             val mute = MediaPause.active
             val gateVisible = GatePresentation.gateVisible(accessibilityGate, overlayPresenting, learningActivity, gateExpected)
             val mismatch = GatePresentation.inconsistentMute(mute, gateVisible, InputSupport.active, free)

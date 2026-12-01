@@ -90,7 +90,7 @@ internal fun GateService.exempt(pkg: String, includeLauncher: Boolean = true): B
 }
 
 /** 学习状态可能未初始化（仅看设备能力时），诊断不能因此报错 */
-private fun gateFreeState(): Boolean = try { DeviceRuntime.learning.status().optBoolean("free") } catch (_: Throwable) { false }
+internal fun gateFreeState(): Boolean = try { DeviceRuntime.learning.status().optBoolean("free") } catch (_: Throwable) { false }
 
 /** 家长面板里的能力自检；不依赖服务是否在运行 */
 internal fun buildGateDiagnostics(context: Context, service: GateService?): JSONObject {

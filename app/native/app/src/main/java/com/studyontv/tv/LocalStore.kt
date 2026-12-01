@@ -1256,6 +1256,8 @@ class LocalStore(
     fun stats(start: Long, end: Long): JSONObject = statsFor(start, end, activeChild())
     fun todayStats(): JSONObject = todayStatsImpl()
     fun roundsDoneToday(): Int = roundsDoneTodayFor(activeChild())
+    /** 事务内按已结算的 usage_day 统计组数（避免重复读库时读到中途状态） */
+    fun roundsDoneToday(usageDayStart: Long): Int = roundsInDay(usageDayStart, activeChild())
     internal fun roundsInDay(dayStart: Long, child: String = activeChild()): Int = roundsInDayImpl(dayStart, child)
     fun historyDays(days: Int = 7): JSONArray = historyDaysImpl(days)
     fun timeZoneFor(child: String = activeChild()): TimeZone = timeZoneForImpl(child)
