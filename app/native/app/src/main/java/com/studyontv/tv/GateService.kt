@@ -26,7 +26,9 @@ class GateService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastTick = SystemClock.elapsedRealtime()
     @Volatile private var wasUsing = false
+    private var lastStateText = ""
     private var lastGate = 0L
+    private var lastLaunch = 0L
     private var lastFallbackNotify = 0L
     private var lastFallbackActivityAt = 0L
     /** 上一次主动改用全屏学习页的时间（#122），避免 1.8 秒防抖内重复 startActivity */
@@ -84,12 +86,23 @@ class GateService : Service() {
             }
         }
     }
-    private var anchor: View? = null
+    private val systemSettingsPackage by lazy {
+        packageManager.resolveActivity(Intent(android.provider.Settings.ACTION_SETTINGS), 0)?.activityInfo?.packageName
+    }
     private lateinit var overlay: GateOverlay
+    private var ticks = 0
+    private var cpuLock: PowerManager.WakeLock? = null
     private val countdown by lazy { CountdownOverlay(this) }
     private val tick = object : Runnable {
         override fun run() {
             try { checkForeground() } catch (e: Exception) { android.util.Log.e("StudyOnTV", "Screen time check failed", e) }
+            // 每 5 秒落一次计时心跳：电视内存小，进程随时会被系统杀掉，重启后靠它算漏掉的时长
+            if (++ticks >= 5) {
+                ticks = 0
+                Prefs.setHeartbeat(this@GateService, System.currentTimeMillis(), wasUsing)
+                // 顺带自检无障碍：断了就写回去（内部有 20 秒节流，没授权时直接跳过）
+                try { AccessibilityHeal.ensure(this@GateService) } catch (_: Exception) { }
+            }
             handler.postDelayed(this, 1000)
         }
     }
@@ -106,7 +119,6 @@ class GateService : Service() {
             gateExpectedNow = false
             settingsBlockedNow = false
             beatWatch(false)
-            updateAnchor(false)
             hideAll()
             countdown.hide()
             if (MediaPause.active) MediaPause.releaseAll(this)
@@ -117,7 +129,6 @@ class GateService : Service() {
         }
         if (wasUsing) DeviceRuntime.learning.consume(elapsed)
         val canOverlay = OverlayAccess.canDraw(this)
-        updateAnchor(canOverlay && config.optBoolean("backgroundAnchorEnabled", true))
         if (!canOverlay) overlay.hide()
         val status = DeviceRuntime.learning.status()
         val free = status.optBoolean("free")
@@ -135,6 +146,12 @@ class GateService : Service() {
         val awake = power.isInteractive && !locked && screenOn && displayOn() && !shuttingDown
         if (lastAwake != awake) { DeviceRuntime.learning.awake(awake); lastAwake = awake }
         val monitoring = canOverlay || WatchAccessibilityService.connected || Foreground.hasUsageAccess(this)
+        monitorMode = when {
+            WatchAccessibilityService.connected -> "无障碍"
+            Foreground.hasUsageAccess(this) -> "使用情况"
+            canOverlay -> "仅悬浮窗"
+            else -> "未监控"
+        }
         // #17 次要项：新装机一个监控权限都没有时，不能一声不响（连续 5 分钟才提示一次）
         trackCapability(monitoring, now)
         // 自家 Activity（学习页 / 家长设置 / 引导页）在前台时不计时也不拦截。
@@ -192,6 +209,21 @@ class GateService : Service() {
         val feedbackVisible = !free && hasGate() && pendingFeedback
         AudioController.syncLearningActivity(effectiveFree, gateExpectedNow)
         wasUsing = active && !free && reason.isEmpty() && !feedbackVisible
+        // (二改) 状态诊断:显示在电视页右上角,并记进家长后台“计时诊断”
+        val why = when {
+            !awake -> "息屏或锁屏"
+            !monitoring -> "无监控权限"
+            ownForeground -> "在本应用内"
+            pkg == null -> if (canOverlay) "" else "无前台信息"
+            free -> "家长遥控解锁中"
+            exempt(pkg) -> if (exempt(pkg, false)) "系统应用" else "在桌面"
+            reason.isNotEmpty() -> "需要先答题"
+            feedbackVisible -> "答题反馈页"
+            else -> ""
+        }
+        diag = (pkg ?: "未知") + if (wasUsing) " · 计时中" else " · 暂停（" + why + "）"
+        val stateText = monitorMode + " · " + diag
+        if (stateText != lastStateText) { lastStateText = stateText; note(stateText) }
         beatWatch(wasUsing)
         if (!awake || !monitoring || mobileHome || (!settingsBlocked && (ownForeground || (reason.isEmpty() && !feedbackVisible) || exemptNonSettings))) hideAll()
         // 冷启动校时后新一天的免费额度到账，收起先前为旧额度弹出的全屏页。
@@ -350,6 +382,20 @@ class GateService : Service() {
         }
         if (shown) {
             // addView 成功不代表窗口真正可见；等 overlay.presenting(now) / verifiedVisible 通过后再清零 gateFailures
+            // (二改) 极米等投影看视频时画面常走硬件图层,悬浮窗会被盖在下面看不见,
+            // 所以悬浮窗挂上后 1.5 秒,再把拦截页作为 Activity 拉到前台(有可见窗口时系统才允许从后台启动 Activity)
+            if (Foreground.learningActivity() == null && now - lastLaunch > 5000) {
+                lastLaunch = now
+                handler.postDelayed({
+                    try {
+                        if (DeviceRuntime.learning.status().optString("reason").isNotEmpty() || gateReason == "settings") {
+                            startActivity(Intent(this@GateService, GateActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                .putExtra("reason", gateReason))
+                        }
+                    } catch (_: Exception) { }
+                }, 1500)
+            }
             return
         }
         gateFailures++
@@ -498,23 +544,6 @@ class GateService : Service() {
             countdown.hide()
             countdownActiveAt = -1L
             countdownPackage = null
-        }
-    }
-
-    private fun updateAnchor(allowed: Boolean) {
-        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
-        if (!allowed) {
-            anchor?.let { try { manager.removeViewImmediate(it) } catch (_: Exception) { } }
-            anchor = null
-        } else if (anchor == null) {
-            val view = View(this).apply { setBackgroundColor(Color.argb(1, 0, 0, 0)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-            val params = WindowManager.LayoutParams(1, 1, GateOverlay.applicationWindowType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
-            params.gravity = Gravity.TOP or Gravity.START
-            params.title = "StudyOnTV anchor"
-            params.alpha = 0.01f
-            try { manager.addView(view, params); anchor = view } catch (_: Exception) { }
         }
     }
 
@@ -680,8 +709,11 @@ class GateService : Service() {
     private fun exempt(pkg: String, includeLauncher: Boolean = true): Boolean {
         if (pkg == packageName || pkg == "com.android.systemui" || pkg == "android" || pkg.contains("packageinstaller")) return true
         if (pkg.contains("permissioncontroller") || pkg.contains("inputmethod") || pkg.contains("keyboard")) return true
-        if (SystemSettingsGuard.isSettings(this, pkg) || pkg in setOf("com.google.android.dialer", "com.android.dialer", "com.android.phone", "com.android.server.telecom", "com.android.emergency")) return true
-        // 家长指定不计时的应用（屏保 / 网课）：不扣时长、不弹题，也不静音
+        if (pkg in setOf("com.google.android.dialer", "com.android.dialer", "com.android.phone", "com.android.server.telecom", "com.android.emergency")) return true
+        // 系统设置：计时时不算使用（includeLauncher=true）；但锁屏判断时（includeLauncher=false）不能当作安全区，
+        // 否则孩子按遥控器“设置”键进系统设置，就能关掉无障碍或强行停止本应用。家长要进设置，走家长设置页里的入口（会放行 2 分钟）。
+        if (includeLauncher && (pkg == systemSettingsPackage || SystemSettingsGuard.isSettings(this, pkg) || pkg in setOf("com.android.settings", "com.android.tv.settings", "com.google.android.tv.settings"))) return true
+        // 家长指定不计时的应用（屏保 / 网课）：不扣时长、不弹题，也不静音（上游）
         if (pkg in whitelistNow) return true
         if (!includeLauncher) return false
         val launcher = launcherPackage()
@@ -709,6 +741,13 @@ class GateService : Service() {
         super.onCreate()
         // #166：2GB 内存电视被强杀后重启时 IO 慢，先抢在任何数据库/磁盘操作前调用 startForeground，避免 5 秒超时崩掉
         enterForeground()
+        // 第一件事就把自唤醒闹钟续上：后面任何一步出错也不能断链
+        Revive.rearm(this)
+        // 保持 CPU 不睡死：投影待机/息屏后系统会让 CPU 休眠，局域网网页和计时都会停；设备是插电的，代价可以忽略
+        try {
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            cpuLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "StudyOnTV:gate").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Exception) { }
         DeviceRuntime.ensure(this)
         PeerDiscovery.start(this, DeviceRuntime.store)
         UninstallGuard.restoreOwnerPolicy(this)
@@ -733,15 +772,23 @@ class GateService : Service() {
             }
             screenReceiverRegistered = true
         } catch (e: Exception) { Diag.warn("Gate", "cannot register screen receiver: ${e.message}") }
+        // 被杀期间秒表停了，先按 UsageStats 事件补记漏掉的时长（后台线程，别卡住启动）
+        Thread {
+            try { UsageBackfill.run(this) } catch (e: Exception) { android.util.Log.e("StudyOnTV", "UsageBackfill failed", e) }
+        }.apply { isDaemon = true; name = "usage-backfill" }.start()
         MediaPause.recover(this)
         checkOverlayPermission()
         checkAccessibilityLost()   // 进程被杀后重启，检查无障碍是否被系统清除
         Diag.info("Service", "GateService started via=$startVia")
+        // 留证据：距离上次心跳多久。几十秒以内就重新起来 = 进程刚被系统杀过（被内存清理 / 开大应用挤掉）
+        Prefs.heartbeat(this).takeIf { it > 0 }?.let {
+            val gap = (System.currentTimeMillis() - it) / 1000
+            if (gap in 8..3600) Diag.info("Service", "距上次心跳 ${gap} 秒，推测进程被系统杀过后重新拉起 via=$startVia")
+        }
         Watchdog.serviceStarted(this, startVia)
         Watchdog.schedule(this)
         Watchdog.scheduleAlarm(this)
-        // 上一次进程是被固件直接杀掉的：先把死掉期间的观看时长补回来，再开始正常 tick
-        recoverWatchGap()
+        // 被杀期间漏掉的时长由上面的 UsageBackfill（自有心跳补记）负责；上游的 WatchGap 补算不再调用，免得重复扣时长
         handler.post(tick)
         handler.postDelayed(mediaTick, 1000)
     }
@@ -752,13 +799,15 @@ class GateService : Service() {
     }
     override fun onBind(intent: Intent?): IBinder? = null
 
-    /** 手机上从“最近任务”划掉应用时，部分系统会连带停止服务；2 秒后自动拉起 */
+    /** 被“从最近任务里划掉”时：把自唤醒闹钟续上，手机上 2 秒后再拉起服务 */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        Revive.rearm(this)
         scheduleRestart(this, 2000)
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        try { cpuLock?.release() } catch (_: Exception) { }
         try { DeviceRuntime.learning.flushUsage() } catch (_: Exception) { }
         try { PeerDiscovery.stop() } catch (_: Exception) { }
         if (Prefs.onboarded(this)) scheduleRestart(this, 5000)
@@ -768,7 +817,7 @@ class GateService : Service() {
             screenReceiverRegistered = false
         }
         if (::overlay.isInitialized) overlay.destroy()
-        WatchAccessibilityService.hideGate(); countdown.destroy(); updateAnchor(false)
+        WatchAccessibilityService.hideGate(); countdown.destroy()
         if (GatePresentation.shouldReleaseAllMuteOnDestroy(Foreground.learningActivity() != null)) {
             MediaPause.releaseAll(this)
         } else {
@@ -776,9 +825,10 @@ class GateService : Service() {
         }
         instance = null
         Prefs.setServiceRunning(this, false)
-        // 正常退出：清掉心跳，下次启动不会把停机期间当成观看时间补扣
-        Prefs.clearWatchBeat(this)
-        Diag.warn("Service", "GateService destroyed at uptime=${SystemClock.uptimeMillis() / 1000}s")
+        // 正常停止前把心跳落准，下次启动补记不会多算
+        Prefs.setHeartbeat(this, System.currentTimeMillis(), wasUsing)
+        Revive.rearm(this)
+        Diag.info("Service", "GateService destroyed")
         super.onDestroy()
     }
 
@@ -786,6 +836,21 @@ class GateService : Service() {
         /** 一个监控能力都没有时，持续这么久才提示家长（避免刚开机 / 刚装完就弹） */
         private const val CAPABILITY_GRACE_MS = 300_000L
         @Volatile private var instance: GateService? = null
+        /** 当前识别前台应用的方式：无障碍 / 使用情况 / 仅悬浮窗（只能按亮屏时间粗略计时）/ 未监控 */
+        @Volatile var monitorMode: String = ""
+        /** 诊断：当前前台应用和是否在计时，显示在电视页右上角，方便排查计时不动的原因 */
+        @Volatile var diag: String = ""
+        private val history = java.util.ArrayDeque<Pair<Long, String>>()
+        /** 记一条状态变化（前台应用、计时/暂停、无障碍连接/断开），给家长后台“计时诊断”看，最多留 60 条 */
+        @Synchronized fun note(text: String) {
+            history.addFirst(System.currentTimeMillis() to text)
+            while (history.size > 60) history.removeLast()
+        }
+        @Synchronized fun historyJson(): org.json.JSONArray {
+            val a = org.json.JSONArray()
+            for ((t, x) in history) a.put(org.json.JSONObject().put("ts", t).put("text", x))
+            return a
+        }
         @Volatile private var startVia = "app"
 
         /**
@@ -801,6 +866,7 @@ class GateService : Service() {
             val intent = Intent(context, GateService::class.java)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
         }
+        fun isRunning(): Boolean = instance != null
 
         /** 不抛异常的启动：后台启动前台服务在 Android 12+ 可能被拒绝（有悬浮窗 / 无障碍权限时通常允许） */
         fun ensureRunning(context: Context, via: String = "") {
@@ -850,10 +916,10 @@ class GateService : Service() {
                 .put("overlay", OverlayAccess.canDraw(context))
                 .put("usage", Foreground.hasUsageAccess(context))
                 .put("accessibility", WatchAccessibilityService.connected)
-                .put("accessibilityEnabled", WatchAccessibilityService.enabled(context))
-                .put("accessibilityLost", !WatchAccessibilityService.enabled(context) && context.getSharedPreferences("sotv", Context.MODE_PRIVATE).getBoolean("accessibility_lost", false))
                 .put("notificationListener", RevivalListener.enabled(context))
                 .put("notificationListenerConnected", RevivalListener.connected)
+                .put("accessibilityEnabled", WatchAccessibilityService.enabled(context))
+                .put("accessibilityLost", !WatchAccessibilityService.enabled(context) && context.getSharedPreferences("sotv", Context.MODE_PRIVATE).getBoolean("accessibility_lost", false))
                 // === #120 红米电视：无障碍被系统清理连带关掉、进程被反复杀，给出可数的证据 ===
                 .put("accessibilityLostCount", Prefs.accessibilityLostCount(context))
                 .put("uncleanRestarts", ProcessHealth.uncleanRestarts(context))

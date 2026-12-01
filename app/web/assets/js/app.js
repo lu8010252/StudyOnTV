@@ -210,6 +210,7 @@
       return;
     }
     var left = Math.max(0, (c.roundsPerDay || 3) - (st.roundsDoneToday || 0));
+    if ($('ver') && st.version) $('ver').textContent = 'v' + st.version + (st.monitor ? ' · 计时：' + st.monitor : '') + (st.diag ? ' · ' + st.diag : '');
     if (st.override && st.override.mode === 'unlock') { $('topPill').textContent = who + '家长已解锁 · ' + left2(st.override.remainingSeconds); return; }
     if (st.override && st.override.mode === 'indefinite') { $('topPill').textContent = who + '管控已关闭'; return; }
     var point = st.activePoint;
@@ -221,7 +222,8 @@
     }
     var remSec = (st.remainingSeconds || 0) + (st.freeQuotaSeconds || 0);
     var remStr = remSec > 0 ? (remSec < 3600 ? '剩 ' + Math.ceil(remSec / 60) + ' 分钟' : '剩 ' + Math.floor(remSec / 3600) + ' 小时 ' + Math.ceil((remSec % 3600) / 60) + ' 分') + ' · ' : '';
-    $('topPill').textContent = who + (pointName ? '网课时间 · ' + pointName + ' 至 ' + (point.until || '') + ' · ' : '') + remStr + '还剩 ' + left + ' 组' + (st.extraPool > 0 ? ' · 加练池 ' + st.extraPool + ' 题' : '');
+    $('topPill').textContent = who + (pointName ? '网课时间 · ' + pointName + ' 至 ' + (point.until || '') + ' · ' : '') + remStr + '还剩 ' + left + ' 组' + (st.extraPool > 0 ? ' · 加练池 ' + st.extraPool + ' 题' : '') +
+      (st.points && st.points.enabled && st.points.balance >= 0 ? ' · ⭐ ' + st.points.balance : '');
   }
   function left2(seconds) {
     var m = Math.ceil(seconds / 60);
@@ -951,6 +953,7 @@
         else if (state.selected.indexOf(i) >= 0) el.className += ' wrong';
       });
       state.feedback = result;
+      if (result.pointsEarned > 0) toast('+' + result.pointsEarned + ' ⭐');   // 星星屋积分
       showFeedback(result, item, written);
       var auto = +state.config.autoNextSeconds || 0;
       if (auto > 0) nextTimer = window.setTimeout(proceed, Math.max(auto, (result.status && result.status.feedbackSeconds) || 0) * 1000 + 200);
@@ -1056,7 +1059,8 @@
         var reward = Math.round((result.rewardMinutes || 0) * 10) / 10;
         state.lockReason = '';
         show('lock'); $('lockTitle').textContent = '任务完成'; icon($('lockIcon'), 'check');
-        $('lockDesc').textContent = reward > 0 ? '已解锁 ' + reward + ' 分钟' : '今天的时间额度已经领满，先使用已有的时间吧'; $('lockNote').textContent = '';
+        $('lockDesc').textContent = reward > 0 ? '已解锁 ' + reward + ' 分钟' : '今天的时间额度已经领满，先使用已有的时间吧'; var pb = result.status.points;
+        $('lockNote').textContent = pb && pb.enabled && pb.balance >= 0 ? '星星屋积分 ' + pb.balance + '（今天已得 ' + pb.today + '）' : '';
         $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="resume">开始使用</button>';
         focusDefault();
         // 解锁后回到解题前正在看的应用，不要跳回桌面（#68 / #74）
@@ -1184,6 +1188,7 @@
     $('lockNote').textContent = '选自己的名字开始；家长可以在「设置 → 孩子」里添加或改名';
     focusDefault();
   }
+  // 家长暂停了管控（比如大人要看电视）：拦截页换成提示，可以直接回桌面
   function pair() {
     var raw = nativeCall('lanInfo'), info;
     try { info = JSON.parse(raw); } catch (e) {}
@@ -1724,6 +1729,8 @@
       var version = state.config.version, quizGeneration = state.learning.quizGeneration || 0, wasFree = !!state.learning.free, wasPure = isPureStudyMode(), prevOvKey = overrideKey(state.learning);
       loadState(function (error) {
         if (error) return;
+        if (state.screen === 'lock' && !state.lockReason && !state.learning.reason && state.learning.remainingSeconds > 0)
+          $('lockDesc').textContent = '还可以使用 ' + Math.ceil(state.learning.remainingSeconds / 60) + ' 分钟（停在本页不计时，离开去看电视后才开始计时）';
         if (quizGeneration !== (state.learning.quizGeneration || 0)) {
           window.clearTimeout(nextTimer); state.busy = false; state.awaiting = false; state.reviewed = false;
           state.round = null; hideFeedback();

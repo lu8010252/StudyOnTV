@@ -75,8 +75,31 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- 电视桌面（HomeActivity / HomeAlias）只在带桌面的包里有，见 src/desktop/AndroidManifest.xml。
-             不带桌面的包声明了 HOME 会被部分电视的应用商店拒装。 -->
+        <!-- 可选的电视桌面：alias 默认禁用，家长在面板里打开后 DesktopMode 才启用它。
+             关掉只是把 alias 禁回去，不会卸载、也不会重启进程；HomeActivity 起不来自动退回系统桌面。 -->
+        <activity
+            android:name=".HomeActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="unspecified"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
+        <activity-alias
+            android:name=".HomeAlias"
+            android:banner="@drawable/ic_banner"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="@string/app_name"
+            android:targetActivity=".HomeActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- singleInstance 的任务里只能放一个 Activity：填空题输入页（TvTextInputActivity）
              因此只能另起一个任务，输入页 finish 后任务归零，前台掉回桌面，小米固件随即强停本应用（#160）。
@@ -88,7 +111,7 @@
             android:launchMode="singleTask"
             android:screenOrientation="unspecified"
             android:taskAffinity="com.studyontv.tv.gate"
-            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+            android:theme="@style/GateTheme" />
 
         <activity android:name=".EducationalVideoActivity" android:exported="false" android:configChanges="orientation|screenSize" />
 
@@ -213,5 +236,12 @@
                 <action android:name="com.hisense.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- 自唤醒：AlarmManager 每分钟检查一次，服务被系统杀掉（电视内存太小）就重新拉起 -->
+        <!-- exported：机顶盒上的外部看门要用 adb 直接给它发广播（GateService 不对外开放，shell 启动不了）；
+             它只会确保服务在运行，没有别的副作用 -->
+        <receiver
+            android:name=".ReviveReceiver"
+            android:exported="true" />
     </application>
 </manifest>

@@ -756,6 +756,8 @@ class LearningEngine(
             .put("bootFreeSeconds", min(number("boot_quota_ms"), freeQuota) / 1000)
             .put("freeQuotaSeconds", freeQuota / 1000)
             .put("roundsDoneToday", rounds).put("reason", reason).put("override", o ?: JSONObject.NULL).put("awaitingReview", active()?.has("pendingReview") == true)
+            .put("points", PointsSync.brief(store)).put("version", BuildConfig.VERSION_NAME).put("monitor", GateService.monitorMode).put("diag", GateService.diag)
+            // 学生端用 activePoint 显示「网课时间 · 数学」/「大人豁免 · 看电影」
             .put("activePoint", point?.let { JSONObject().put("name", it.name).put("mode", it.mode).put("until", it.until) } ?: JSONObject.NULL)
             .put("canExit", canExit)
             .put("scheduleText", scheduleText(c))
@@ -964,6 +966,11 @@ class LearningEngine(
     private fun nextQuestion(round: JSONObject) {
         val config = store.config()
         val subjects = effectiveSubjects(config, round)
+        // (二改) 抽题偏好：最低星级 + 本轮最近 30 题不重复；挑不出来时依次放宽星级、已出过的题
+        val minStar = Tune.minStar(store)
+        val recent = round.optJSONArray("recent") ?: JSONArray().also { round.put("recent", it) }
+        val skip = HashSet<String>()
+        for (i in 0 until recent.length()) skip.add(recent.optString(i))
         val hasExplicitSubject = round.optString("subjectFilter").trim().isNotEmpty()
         val levels = scopeValues(config, "quizLevels")
         val selectedLevel = round.optString("level")
@@ -1014,13 +1021,16 @@ class LearningEngine(
             }
         }
 
-        fun query(exclude: String?, onlyWrong: Boolean = false, missedOnly: Boolean = false): JSONObject? =
-            store.pickQuestion(
+        fun query(exclude: String?, onlyWrong: Boolean = false, missedOnly: Boolean = false): JSONObject? {
+            fun pick(star: Int, ids: Collection<String>) = store.pickQuestion(
                 subjects = subjects, levels = levels, selectedLevel = selectedLevel, banks = banks,
                 spaced = spaced, wrongFirst = wrongFirst, coverageFirst = coverageFirst, newFirst = newFirst,
                 excludeId = exclude, onlyWrong = onlyWrong, missedOnly = missedOnly,
+                minStar = star, excludeIds = ids,
                 gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject
             )
+            return pick(minStar, skip) ?: (if (minStar > 1) pick(1, skip) else null) ?: pick(1, emptyList())
+        }
 
         val question = queuedQuestion ?: when {
             focus == "wrong" -> query(last, onlyWrong = true) ?: query(null, onlyWrong = true)
@@ -1037,6 +1047,12 @@ class LearningEngine(
             else "题库为空，请由家长添加题目"
         )
 
+        recent.put(question.optString("id"))
+        if (recent.length() > 30) {
+            val kept = JSONArray()
+            for (i in recent.length() - 30 until recent.length()) kept.put(recent.optString(i))
+            round.put("recent", kept)
+        }
         val presented = if (config.optBoolean("shuffleOptions")) QuestionOptions.shuffled(question) else question
         store.presented(presented.getString("id"))
         round.put("question", presented).put("nonce", UUID.randomUUID().toString())
@@ -1081,7 +1097,7 @@ class LearningEngine(
             copy.put("studyCards", buildStudyCards(deck, ratedSet))
         }
         copy.remove("studyDeck")
-        copy.remove("rules")
+        copy.remove("rules"); copy.remove("recent")
         return copy.put("extraPool", number("extra_pool")).put("status", status()).put("study", store.studySummary())
     }
 
@@ -1509,8 +1525,9 @@ class LearningEngine(
             val rules = round.getJSONObject("rules")
             val wasExtra = round.optBoolean("extra")
             val mode = round.getString("mode")
+            var pointsEarned = 0
             val extraEnabled = isExtraEnabled(round, supervisionEnabled)
-            if (!correct && extraEnabled) {
+            if (!correct && !voluntary && mode != "count" && extraEnabled) {
                 var wrong = number("wrong_progress") + 1
                 if (wrong >= rules.getInt("wrongThreshold")) {
                     val extra = rules.getLong("extraQuestions")
@@ -1525,7 +1542,10 @@ class LearningEngine(
             if (mode == "streak" && !correct && !wasExtra) round.put("earnedMs", 0)
             if (!wasExtra || mode == "practice") {
                 round.put("answered", round.getInt("answered") + 1)
-                if (correct) round.put("correct", round.getInt("correct") + 1)
+                if (correct) {
+                    round.put("correct", round.getInt("correct") + 1)
+                    pointsEarned += PointsSync.earnForAnswer(store, question.optInt("difficulty", 2))
+                }
                 round.put("streak", if (correct) round.getInt("streak") + 1 else 0)
                 if (correct && rules.optBoolean("difficultyRewardEnabled")) {
                     val minutes = rules.getJSONObject("difficultyRewards").getDouble(question.optInt("difficulty", 2).toString())
@@ -1558,6 +1578,7 @@ class LearningEngine(
                     val budget = time.dailyLimit(limitConfig(store.config())) - number("used_ms") - number("credit_ms") - freeBalance()
                     grant = min(requested, budget.coerceAtLeast(0))
                     put("credit_ms", number("credit_ms") + grant)
+                    pointsEarned += PointsSync.earnForPass(store)
                     store.logEvent("quiz_pass", JSONObject().put("roundId", round.getString("id")).put("minutes", grant / 60000.0))
                 }
                 store.logEvent("quiz", JSONObject().put("native", true).put("voluntary", voluntary)
@@ -1592,6 +1613,8 @@ class LearningEngine(
                 store.set("feedback_result", JSONObject().put("result", JSONObject(result.toString()))
                     .put("question", sanitizedQuestion).toString())
             }
+            result.put("pointsEarned", pointsEarned)
+            if (pointsEarned > 0) PointsSync.kick(store)
             result.put("status", status()).put("study", store.studySummary())
             store.set("last_answer", JSONObject().put("nonce", input.getString("nonce")).put("result", result).toString())
             db.setTransactionSuccessful()

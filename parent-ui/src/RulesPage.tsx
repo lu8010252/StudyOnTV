@@ -1233,15 +1233,6 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
                     </Field>
                     <Field orientation="responsive" className="py-3.5">
                       <FieldContent>
-                        <FieldTitle>保留后台空窗口</FieldTitle>
-                        <FieldDescription className="text-xs leading-5">
-                          部分小米电视会清理后台窗口，导致计时中断。计时不稳定时可以关掉它试试
-                        </FieldDescription>
-                      </FieldContent>
-                      {toggle('backgroundAnchorEnabled')}
-                    </Field>
-                    <Field orientation="responsive" className="py-3.5">
-                      <FieldContent>
                         <FieldTitle>强制使用全屏学习页</FieldTitle>
                         <FieldDescription className="text-xs leading-5">
                           适合悬浮窗被视频遮挡的电视（如海信 VIDAA）

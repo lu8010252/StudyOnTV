@@ -29,7 +29,8 @@ open class MainActivity : Activity() {
         DeviceRuntime.ensure(this)
         checkCrashReport()   // 检测上次崩溃标记，有则弹窗
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (DeviceBridge.isTv(this)) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        // 透明主题的拦截页在安卓 8.0 上不允许设置方向（会直接崩溃），电视本来就是横屏，跳过
+        if (DeviceBridge.isTv(this) && this !is GateActivity) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         val reason = intent.getStringExtra("reason")
         page = if (this is GateActivity && reason != null) gateLearningPage(reason) else "quiz"
         createWeb()
@@ -45,6 +46,7 @@ open class MainActivity : Activity() {
     private var crashDialog: AlertDialog? = null
 
     private fun checkCrashReport() {
+        if (!BuglyInit.configured) { CrashDetector.clear(this); return }   // 没配置自己的 Bugly，不弹窗、不上传
         if (!CrashDetector.hasPending(this)) return
 
         // EU 仅本地隐私版：不弹外部上传征求框，直接清理遗留崩溃标记
@@ -131,6 +133,10 @@ open class MainActivity : Activity() {
             web.destroy()
             webReleased = true
         }
+        // (二改) 电视上手动打开程序再去看视频时，已停止的界面窗口还占着约 64MB 图形内存（WebView 销毁了也不还），
+        // 极米只有 1.7G，打开 bilibili 时先被内存清理杀掉的就是它。直接把主界面关掉，后台只剩 15MB 左右的服务。
+        // 拦截页（GateActivity）不关：它要保持在视频软件上面；等原生输入页回传答案时也不关。
+        if (DeviceBridge.isTv(this) && this !is GateActivity && !awaitingInput && !isChangingConfigurations) finish()
     }
 
     override fun onNewIntent(intent: Intent?) {

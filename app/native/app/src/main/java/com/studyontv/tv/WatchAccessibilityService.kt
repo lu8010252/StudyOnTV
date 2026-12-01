@@ -50,7 +50,9 @@ class WatchAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
-            if (pkg != null && Foreground.isInputMethod(this, pkg)) return
+            if (pkg != null && (pkg.contains("inputmethod") || pkg.contains("keyboard") || Foreground.isInputMethod(this, pkg))) return
+            // 系统栏、音量条、投影自带的悬浮菜单都会弹出临时窗口，真正的前台应用并没有变，不能当成切换
+            if (pkg == "com.android.systemui") return
             if (pkg != null && pkg.contains("packageinstaller", ignoreCase = true)) {
                 val cls = event.className?.toString().orEmpty()
                 val eventTexts = event.text?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }.orEmpty()
@@ -65,7 +67,7 @@ class WatchAccessibilityService : AccessibilityService() {
             }
             val rawCls = event.className?.toString()
             if (shouldIgnoreOverlayWindow(pkg, rawCls, SystemSettingsGuard.isVendorSecurityCenter(pkg))) return
-            // anchor / countdown / gate 悬浮窗不代表应用 Activity 在前台（#96）。
+            // countdown / gate 悬浮窗不代表应用 Activity 在前台（#96）。
             val ownOverlay = pkg == packageName && !Foreground.hasResumedActivity()
             if (!ownOverlay && (!GateService.hasGate() || pkg != packageName)) {
                 val cls = rawCls?.takeIf { it.contains("Activity") }
@@ -91,6 +93,7 @@ class WatchAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         connected = true
+        GateService.note("无障碍服务已连接")
         Diag.info("A11y", "service connected")
         val overlayType = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP_MR1)
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -109,6 +112,7 @@ class WatchAccessibilityService : AccessibilityService() {
         gate?.destroy(); gate = null
         instance = null
         connected = false
+        GateService.note("无障碍服务已断开")
         Foreground.clearExternal()
         super.onDestroy()
     }

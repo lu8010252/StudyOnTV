@@ -76,9 +76,8 @@ class LocalStore(
     context: Context,
     databaseName: String = "studyontv.db",
     private val readClock: () -> DeviceClock.Reading = DeviceClock::read
-) : SQLiteOpenHelper(context, databaseName, null, 11) {
+) : SQLiteOpenHelper(context, databaseName, null, 13) {
     internal fun clockReading(): DeviceClock.Reading = readClock()
-
     companion object {
         val DEFAULT_PRAISE = listOf("太棒了！", "答对啦！", "完全正确！", "真厉害！", "好样的，继续保持！", "漂亮！你越来越熟练了")
         val DEFAULT_ENCOURAGE = listOf("没关系，记住正确答案就好", "差一点点，下一题加油！", "错误也是学习的一部分", "别灰心，再接再厉！")
@@ -477,6 +476,7 @@ class LocalStore(
         db.execSQL("CREATE INDEX idx_events_ts ON events(ts)")
         createReviews(db)
         createProgress(db)
+        createPoints(db)
         createQuestionStats(db)
         createChildren(db)
     }
@@ -485,17 +485,21 @@ class LocalStore(
         if (oldVersion < 2) db.execSQL("ALTER TABLE questions ADD COLUMN details TEXT")
         if (oldVersion < 3) createReviews(db)
         if (oldVersion < 4) createProgress(db)
-        if (oldVersion < 5) compactUsage(db)
-        if (oldVersion < 6) createQuestionStats(db)
-        if (oldVersion < 7) {
+        if (oldVersion < 5) createPoints(db)
+        if (oldVersion < 6) compactUsage(db)
+        if (oldVersion < 7) createQuestionStats(db)
+        // 自动淘汰改用上游的“掌握后暂停”，之前被我们淘汰（enabled=2）的题放回题库
+        if (oldVersion < 8) db.execSQL("UPDATE questions SET enabled=1 WHERE enabled=2")
+        if (oldVersion < 9) {
             // 多孩子（#132）：历史 / 使用时长 / 艾宾浩斯进度都按孩子隔离，旧的记录归第一个孩子
             createChildren(db)
             addColumn(db, "events", "child", "TEXT NOT NULL DEFAULT ''")
             migrateProgressForChildren(db)
         }
-        // 错题库（#136）：记录每题最近一次作答的结果，-1 表示还没作答过
-        if (oldVersion < 8) addColumn(db, "question_stats", "last_correct", "INTEGER NOT NULL DEFAULT -1")
-        if (oldVersion < 9) {
+        // 错题库（#136，上游在 v8 加的列；我们这边 v8/v9 已被占用，改在 v10 补，addColumn 已存在则跳过）
+        if (oldVersion < 10) addColumn(db, "question_stats", "last_correct", "INTEGER NOT NULL DEFAULT -1")
+        // 上游 v9：题库 / 题型提成独立列（我们这边顺延到 v11）
+        if (oldVersion < 11) {
             // 题库 / 题型提成独立列并回填。回填用 Kotlin 解析 details，不依赖 JSON_EXTRACT
             // （Android 5–11 自带的 SQLite 没有这个函数）。
             addColumn(db, "questions", "bank", "TEXT NOT NULL DEFAULT '默认题库'")
@@ -503,14 +507,14 @@ class LocalStore(
             backfillQuestionColumns(db)
             createQuestionIndexes(db)
         }
-        if (oldVersion < 10) {
-            // 第 10 版：question_stats 改为按孩子隔离的 (qid, child) 复合主键；
+        if (oldVersion < 12) {
+            // 上游第 10 版（我们顺延到 12）：question_stats 改为按孩子隔离的 (qid, child) 复合主键；
             // 同时把历史题目配图与手写批改里的内联 Base64 迁出到本地媒体文件，避免撑爆 CursorWindow。
             migrateQuestionStatsForChildren(db)
             migrateInlineMedia(db)
         }
-        if (oldVersion < 11) {
-            // 第 11 版（ST-610）：多孩子独立切换密码（加盐 SHA-256 哈希，默认空串表示未设密码）
+        if (oldVersion < 13) {
+            // 上游第 11 版（我们顺延到 13）：多孩子独立切换密码（加盐 SHA-256 哈希，默认空串表示未设密码）
             addColumn(db, "children", "pin_hash", "TEXT NOT NULL DEFAULT ''")
             addColumn(db, "children", "pin_salt", "TEXT NOT NULL DEFAULT ''")
         }
@@ -827,6 +831,53 @@ class LocalStore(
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_question_due ON question_progress(due_at)")
     }
 
+    // ---- 积分账本：id 同时作为星星屋的幂等键 extId，synced=0 表示还没同步到星星屋 ----
+    private fun createPoints(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE points_ledger(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE INDEX idx_points_ts ON points_ledger(ts)")
+    }
+
+    fun addPoints(delta: Int, reason: String): String {
+        val id = UUID.randomUUID().toString()
+        writableDatabase.insert("points_ledger", null, ContentValues().apply {
+            put("id", id); put("ts", System.currentTimeMillis()); put("delta", delta); put("reason", reason.take(40)); put("synced", 0)
+        })
+        return id
+    }
+
+    fun pointsEarnedToday(): Int = readableDatabase.rawQuery(
+        "SELECT COALESCE(SUM(delta),0) FROM points_ledger WHERE ts>=?", arrayOf(startOfToday().toString())
+    ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    fun pendingPoints(limit: Int = 50): List<Triple<String, Int, String>> {
+        val out = ArrayList<Triple<String, Int, String>>()
+        readableDatabase.rawQuery("SELECT id,delta,reason FROM points_ledger WHERE synced=0 ORDER BY ts LIMIT ?", arrayOf(limit.toString())).use {
+            while (it.moveToNext()) out.add(Triple(it.getString(0), it.getInt(1), it.getString(2)))
+        }
+        return out
+    }
+
+    fun pendingPointsCount(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM points_ledger WHERE synced=0", null).use {
+        if (it.moveToFirst()) it.getInt(0) else 0
+    }
+
+    fun pendingPointsSum(): Int = readableDatabase.rawQuery("SELECT COALESCE(SUM(delta),0) FROM points_ledger WHERE synced=0", null).use {
+        if (it.moveToFirst()) it.getInt(0) else 0
+    }
+
+    fun markPointsSynced(id: String) {
+        writableDatabase.execSQL("UPDATE points_ledger SET synced=1 WHERE id=?", arrayOf(id))
+    }
+
+    fun recentPoints(limit: Int = 20): JSONArray {
+        val out = JSONArray()
+        readableDatabase.rawQuery("SELECT ts,delta,reason,synced FROM points_ledger ORDER BY ts DESC LIMIT ?", arrayOf(limit.toString())).use {
+            while (it.moveToNext()) out.put(JSONObject().put("ts", it.getLong(0)).put("delta", it.getInt(1))
+                .put("reason", it.getString(2)).put("synced", it.getInt(3) == 1))
+        }
+        return out
+    }
+
     fun progressState(id: String, child: String = activeChild()): SpacedRepetition.State =
         readableDatabase.rawQuery(
             "SELECT repetitions,interval_days,ease FROM question_progress WHERE qid=? AND child=?",
@@ -1128,7 +1179,9 @@ class LocalStore(
             .put("dailyLimitEnabled", true).put("roundsLimitEnabled", true)
             .put("restEnabled", false).put("restWatchMinutes", 40).put("restMinutes", 10)
             .put("wrongReviewSeconds", 0).put("fontScale", 100).put("childSelectLevel", false)
-            .put("trafficAssistEnabled", false).put("backgroundAnchorEnabled", true)
+            .put("trafficAssistEnabled", false)
+            // #122：部分固件（海信 VIDAA）会把普通应用的全屏悬浮窗压在硬件视频层下面，
+            // 家长可强制改走全屏学习页；默认仍由 GateService 按可见性自动判断。
             .put("forceFullscreenGate", false)
             .put("watchWhitelist", JSONArray()).put("allowQuizUnlock", false)
             .put("learningContent", "quiz").put("educationalVideos", JSONArray()).put("videoMinutes", 1)
@@ -1307,7 +1360,7 @@ class LocalStore(
             "supervisionEnabled", "memorizeFirst", "extraEnabled", "coverageFirst", "newFirst",
             "difficultyRewardEnabled", "allDay", "spacedRepetitionEnabled", "blockSettingsDuringControl",
             "shuffleOptions", "showCountdown", "dailyLimitEnabled", "roundsLimitEnabled", "restEnabled",
-            "childSelectLevel", "trafficAssistEnabled", "backgroundAnchorEnabled", "forceFullscreenGate",
+            "childSelectLevel", "trafficAssistEnabled", "forceFullscreenGate",
             "wrongFirst", "allowQuizUnlock"
         ).forEach {
             if (input.has(it)) next.put(it, input.getBoolean(it))
@@ -1432,6 +1485,8 @@ class LocalStore(
         excludeId: String? = null,
         onlyWrong: Boolean = false,
         missedOnly: Boolean = false,
+        minStar: Int = 1,
+        excludeIds: Collection<String> = emptyList(),
         child: String = activeChild(),
         gradeSubjects: Map<String, List<String>> = emptyMap(),
         explicitSubjectFilter: Boolean = false
@@ -1440,7 +1495,8 @@ class LocalStore(
             count = 1, subjects = subjects, levels = levels, selectedLevel = selectedLevel,
             banks = banks, spaced = spaced, wrongFirst = wrongFirst, coverageFirst = coverageFirst,
             newFirst = newFirst, excludeId = excludeId, onlyWrong = onlyWrong, missedOnly = missedOnly,
-            child = child, gradeSubjects = gradeSubjects, explicitSubjectFilter = explicitSubjectFilter
+            minStar = minStar, excludeIds = excludeIds, child = child,
+            gradeSubjects = gradeSubjects, explicitSubjectFilter = explicitSubjectFilter
         )
         return if (items.length() > 0) items.getJSONObject(0) else null
     }
@@ -1461,6 +1517,8 @@ class LocalStore(
         excludeId: String? = null,
         onlyWrong: Boolean = false,
         missedOnly: Boolean = false,
+        minStar: Int = 1,
+        excludeIds: Collection<String> = emptyList(),
         child: String = activeChild(),
         gradeSubjects: Map<String, List<String>> = emptyMap(),
         explicitSubjectFilter: Boolean = false
@@ -1468,6 +1526,12 @@ class LocalStore(
         val where = StringBuilder("questions.enabled=1")
         val args = mutableListOf<String>()
         appendScopeFilters(where, args, subjects, levels, selectedLevel, banks, gradeSubjects, explicitSubjectFilter)
+        // (二改) 最低星级 / 本轮已出过的题不再重复（调用方在挑不出题时会放宽）
+        if (minStar > 1) { where.append(" AND questions.difficulty>=?"); args.add(minStar.toString()) }
+        if (excludeIds.isNotEmpty()) {
+            where.append(" AND questions.id NOT IN (${placeholders(excludeIds.size)})")
+            args.addAll(excludeIds)
+        }
         if (!excludeId.isNullOrEmpty()) {
             where.append(" AND questions.id!=?")
             args.add(excludeId)
@@ -1798,6 +1862,26 @@ class LocalStore(
             }
         }
         return out
+    }
+
+    private fun rowToItem(c: android.database.Cursor): JSONObject {
+        val details = c.getString(c.getColumnIndexOrThrow("details"))
+        val item = if (details.isNullOrEmpty()) JSONObject() else JSONObject(details)
+        item.put("id", c.getString(c.getColumnIndexOrThrow("id")))
+            .put("q", c.getString(c.getColumnIndexOrThrow("stem")))
+            .put("a", JSONArray(c.getString(c.getColumnIndexOrThrow("options"))))
+            .put("k", c.getInt(c.getColumnIndexOrThrow("answer")))
+            .put("difficulty", c.getInt(c.getColumnIndexOrThrow("difficulty")))
+            .put("tip", c.getString(c.getColumnIndexOrThrow("tip")) ?: "")
+            .put("subject", c.getString(c.getColumnIndexOrThrow("subject")) ?: "")
+            .put("level", c.getString(c.getColumnIndexOrThrow("level")) ?: "")
+        if (!item.has("type")) item.put("type", "single")
+        return item
+    }
+
+    /** 包含已淘汰的题；用来判断是否需要导入内置题库（淘汰完不能再重新导入一遍）。 */
+    fun countAllQuestions(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM questions", null).use {
+        if (it.moveToFirst()) it.getInt(0) else 0
     }
 
     /** LIKE 里的通配符要转义，否则家长搜索「100%」会当成通配符扫全库。 */

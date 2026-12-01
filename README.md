@@ -8,7 +8,6 @@
 
 [![Stars](https://img.shields.io/github/stars/chadyi/StudyOnTV?style=for-the-badge&logo=github&label=Stars)](https://github.com/chadyi/StudyOnTV/stargazers)
 [![Release](https://img.shields.io/github/v/release/chadyi/StudyOnTV?style=for-the-badge&label=Release)](https://github.com/chadyi/StudyOnTV/releases/latest)
-[![Website](https://img.shields.io/badge/官网-在线体验-d8f45c?style=for-the-badge)](https://chadyi.github.io/StudyOnTV/)
 [![Platform](https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=for-the-badge&logo=android)](https://github.com/chadyi/StudyOnTV)
 [![License](https://img.shields.io/badge/license-Personal%20Use%20Only-orange?style=for-the-badge)](./LICENSE)
 
@@ -52,12 +51,11 @@ Android 平板、手机和电视使用同一套规则，分别安装对应版本
 - **电视遥控器与音频**：方向键即可完成作答、填空和更新。学习页出现时先暂停播放器、请求音频焦点；仍继续播放时静音兜底，退出管控后恢复原静音状态，原先未静音时恢复媒体音量。
 - **深色 / 浅色**：电视默认深色，手机和平板跟随系统，家长可在面板切换。
 - **AI 批改更省心**：内置 DeepSeek、通义千问、智谱、Kimi、硅基流动、本地 Ollama 等预设，一键测试连接、获取模型列表。
-- **管控保护**：规则可开启「锁定时禁止改系统设置」，家长验证后可临时进入，自由时段不拦截。支持设备管理员的系统可另行授权防卸载；这些权限均可选。
-- **隐藏桌面图标**：家长面板「设置 → 设备」可关掉桌面和电视应用列表里的入口，孩子不容易误点、随手卸载；应用与管控服务照常运行，点通知栏常驻通知或在面板里关闭即可恢复。详见[新增需求使用说明](./docs/feature-requests.md)。
+- **管控保护**：规则可开启「管控期间拦截系统设置」，家长验证后可临时进入，自由时段不拦截。支持设备管理员的系统可另行授权防卸载；这些权限均可选。
 - **开机恢复**：接收 Android 开机、部分系统快速开机和覆盖升级广播，尝试恢复管理服务；厂商自启动及遥控器待机清后台场景见安装指南。
 - **密码管理**：首次设置管理密码，扫码面板和 API 都要验证。学习页标题连点 5 次，或焦点在最上方时遥控器「上」短按 5 次，可重新打开家长验证入口；面板里也可以修改密码。
 
-[玩法说明](./docs/gameplay.md) · [新增需求使用说明](./docs/feature-requests.md) · [后台恢复与 tv-vigil 分析](./docs/background-recovery.md) · [iPad / 旧 Android / MAXHUB 支持范围](./docs/platform-support.md) · [题库与批改 API](./docs/ai-api.md) · [家庭自动化联动](./docs/integration.md) · [与 Home Assistant 联动](./docs/home-assistant.md) · [远程管理电视](./docs/remote-access.md) · [示例题库](./data/banks/open-play.json) · [题库格式参考](./docs/question-format.md)
+[玩法说明](./docs/gameplay.md) · [抽题偏好](./docs/pause-and-tune.md) · [星星屋积分同步](./docs/points-sync.md) · [新增需求使用说明](./docs/feature-requests.md) · [后台恢复与 tv-vigil 分析](./docs/background-recovery.md) · [iPad / 旧 Android / MAXHUB 支持范围](./docs/platform-support.md) · [题库与批改 API](./docs/ai-api.md) · [家庭自动化联动](./docs/integration.md) · [与 Home Assistant 联动](./docs/home-assistant.md) · [远程管理电视](./docs/remote-access.md) · [示例题库](./data/banks/open-play.json) · [题库格式参考](./docs/question-format.md)
 
 管理页面由被控设备在局域网内提供。离线题目直接在设备上完成；AI 批改需要网络和家长配置的服务。
 
@@ -66,37 +64,37 @@ Android 平板、手机和电视使用同一套规则，分别安装对应版本
 ## 截图
 
 <div align="center">
-<img src="./docs/screenshots/tablet-quiz.png" width="780" alt="平板公式与主观题作答"><br><sub>平板学习 · 公式、文字与手写作答</sub><br><br>
-<img src="./docs/screenshots/tablet-handwriting.png" width="780" alt="平板手写作答"><br><sub>手写过程可提交家长、Agent 或图像模型批改</sub><br><br>
+<img src="./docs/screenshots/v0.3.0/tablet-quiz.png" width="780" alt="平板公式与主观题作答"><br><sub>平板学习 · 公式、文字与手写作答</sub><br><br>
+<img src="./docs/screenshots/v0.3.0/tablet-handwriting.png" width="780" alt="平板手写作答"><br><sub>手写过程可提交家长、Agent 或图像模型批改</sub><br><br>
 <table><tr>
-<td align="center"><img src="./docs/screenshots/phone-quiz.png" width="280" alt="手机公式与主观题作答"><br><sub>手机学习 · 与平板共用题库和规则</sub></td>
-<td align="center"><img src="./docs/screenshots/parent-review.png" width="280" alt="家长批改与 AI 设置"><br><sub>家长批改与 AI 设置</sub></td>
+<td align="center"><img src="./docs/screenshots/v0.3.0/phone-quiz.png" width="280" alt="手机公式与主观题作答"><br><sub>手机学习 · 与平板共用题库和规则</sub></td>
+<td align="center"><img src="./docs/screenshots/v0.3.0/parent-review.png" width="280" alt="家长批改与 AI 设置"><br><sub>家长批改与 AI 设置</sub></td>
 </tr></table>
 
 <br>
 
-<img src="./docs/screenshots/tv-quiz.png" width="780" alt="电视端答题">
+<img src="./docs/screenshots/v0.3.0/tv-quiz.png" width="780" alt="电视端答题">
 <br><sub>遥控器选题，答完在下方显示对错、正确答案与解析</sub>
 
 <br><br>
 
-<img src="./docs/screenshots/tv-pair.png" width="780" alt="家长扫码连接">
+<img src="./docs/screenshots/v0.3.0/tv-pair.png" width="780" alt="家长扫码连接">
 <br><sub>家长用手机扫码，同一个 WiFi 即可管理</sub>
 
 <br><br>
 
-<img src="./docs/screenshots/tv-lock-schedule.png" width="780" alt="未到可用时段">
+<img src="./docs/screenshots/v0.3.0/tv-lock-schedule.png" width="780" alt="未到可用时段">
 <br><sub>未到可用时段时停留提示页，显示下次可用日期和时间</sub>
 
 <br><br>
 
 <table><tr>
-<td align="center"><img src="./docs/screenshots/parent-rules.png" width="220" alt="按周设置可用时间"><br><sub>按周设置可用时间，节假日可同步</sub></td>
-<td align="center"><img src="./docs/screenshots/parent-bank.png" width="220" alt="题库表格与 AI 出题"><br><sub>题库表格 · AI 出题</sub></td>
-<td align="center"><img src="./docs/screenshots/parent-log.png" width="220" alt="使用记录"><br><sub>7天使用记录</sub></td>
+<td align="center"><img src="./docs/screenshots/v0.3.0/parent-rules.png" width="220" alt="按周设置可用时间"><br><sub>按周设置可用时间，节假日可同步</sub></td>
+<td align="center"><img src="./docs/screenshots/v0.3.0/parent-bank.png" width="220" alt="题库表格与 AI 出题"><br><sub>题库表格 · AI 出题</sub></td>
+<td align="center"><img src="./docs/screenshots/v0.3.0/parent-log.png" width="220" alt="使用记录"><br><sub>7天使用记录</sub></td>
 </tr></table>
 
-<img src="./docs/screenshots/parent-desktop.png" width="780" alt="电脑上的家长管理面板"><br><sub>电脑管理 · 规则、题库、批改与学习记录</sub>
+<img src="./docs/screenshots/v0.3.0/parent-desktop.png" width="780" alt="电脑上的家长管理面板"><br><sub>电脑管理 · 规则、题库、批改与学习记录</sub>
 
 </div>
 
@@ -114,7 +112,6 @@ Android 平板、手机和电视使用同一套规则，分别安装对应版本
 | 时间规则 | 时段内答题解锁，时段外锁定或自由看；按周设置，半小时一格，可选节假日按周日时间；时区可单独指定 |
 | 系统设置保护 | 管控期间拦截，家长验证后临时放行；需无障碍或悬浮窗配合使用情况访问 |
 | 间隔重复 | 开启后优先抽取到期复习题，再补新题 |
-| 错题优先 | 答错的题优先再出，加练题从错题里选；答对一次后回到正常顺序 |
 | 玩法 | 按组闯关、连续答对、自由练习 |
 | 星级奖励 | 分别设置 1–5 星每题奖励 |
 | 答错加练 | 累计错误阈值与每次加练题量 |
@@ -179,24 +176,6 @@ A：题库可以在手机管理页导出 JSON，换电视后重新导入。
 
 ---
 
-## 交流群
-
-<div align="center">
-
-<table>
-  <tr>
-    <td align="center"><img src="./docs/wechat-group.jpg" width="200" alt="家长交流微信群二维码"></td>
-    <td align="center"><img src="./docs/wechat-group-2.jpg" width="200" alt="家长交流微信群二维码"></td>
-  </tr>
-</table>
-
-**家长交流群** · 使用问题、设备兼容和功能建议都可以在群里聊<br>
-<sub>微信群二维码 7 天内有效，过期请在 <a href="https://github.com/chadyi/StudyOnTV/issues">Issues</a> 留言索取；也欢迎直接在 Issues 里反馈</sub>
-
-</div>
-
----
-
 ## 社区建议与致谢
 
 - [LINUX DO](https://linux.do) **xiuweng**：支持手机管控、通过隐藏手势重新打开管理入口，以及答错后累计加练、重启保留加练池。
@@ -205,8 +184,6 @@ A：题库可以在手机管理页导出 JSON，换电视后重新导入。
 - **[Issue #3](https://github.com/chadyi/StudyOnTV/issues/3)**：答题结果放在题目下方，显示正确答案、解析与鼓励语，由孩子手动继续；加强后台音频处理。
 - **[Issue #4](https://github.com/chadyi/StudyOnTV/issues/4)**：区分可用时段与答题管控时段，增加自由时段、可选防卸载和音频静音兜底。
 - **[Issue #5](https://github.com/chadyi/StudyOnTV/issues/5)**：补充开机启动说明。
-- **[@yuandygo](https://github.com/yuandygo)**（[Issue #134](https://github.com/chadyi/StudyOnTV/issues/134)）：逐条整理规则页的文案优化，把偏技术的说法改成家长更容易看懂的文字——「时间规则」「锁定时禁止改系统设置」「全天管控」「节假日按周日时间」，并补上可用时间的绿 / 灰图例。
-- **[@WillRao](https://github.com/WillRao)**（[Issue #136](https://github.com/chadyi/StudyOnTV/issues/136)）：提出错题库与「错题优先」，加练题从错题里选，答对后回到正常顺序。
 
 这些建议也延伸到其他端，欢迎反馈使用体验。
 

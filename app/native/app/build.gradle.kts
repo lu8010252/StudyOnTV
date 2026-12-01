@@ -19,8 +19,8 @@ android {
         minSdk = 21          // Android 5.0
         targetSdk = 34
         testInstrumentationRunner = "com.studyontv.tv.RegressionInstrumentation"
-        versionCode = 54
-        versionName = "0.5.7"
+        versionCode = 52
+        versionName = "0.9.5"
         // 带电视桌面的包在 desktop 这个 buildType 里改成 true
         buildConfigField("boolean", "DESKTOP", "false")
         // 仅本地隐私版（EU Local-Only，Issue #175）：通过 -PlocalOnly=true 构建，彻底关闭一切公网连接与上报
@@ -48,6 +48,16 @@ android {
     }
 
     signingConfigs {
+        // 固定调试签名：每次构建签名一致，新版才能直接覆盖安装（不用先卸载）
+        getByName("debug") {
+            val ks = file("debug.keystore")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         create("release") {
             val ks = localProps.getProperty("KEYSTORE_PATH", "")
             if (ks.isNotEmpty()) {
@@ -62,7 +72,6 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
         }
         release {
             isMinifyEnabled = false
@@ -106,6 +115,8 @@ android {
 }
 
 dependencies {
+    // 一键授权用：通过本机 ADB（5555）给自己开无障碍/使用情况等权限
+    implementation("dev.mobile:dadb:1.2.10")
     // Bugly 崩溃上报（用户同意后才初始化，见 BuglyInit.kt）
     implementation(files("libs/bugly-crashreport.aar"))
     testImplementation("junit:junit:4.13.2")

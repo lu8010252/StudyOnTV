@@ -71,6 +71,12 @@ object Prefs {
     fun serviceRunning(c: Context): Boolean = sp(c).getBoolean("service_running", false)
     fun setServiceRunning(c: Context, v: Boolean) = sp(c).edit().putBoolean("service_running", v).apply()
 
+    // 计时心跳：电视内存很小，进程随时可能被系统杀掉。每走几秒表就记一次“记到哪儿了”，
+    // 服务重启后据此把被杀期间漏掉的时间补回来（counting=当时是否正在计时）
+    fun heartbeat(c: Context): Long = sp(c).getLong("heartbeat_at", 0L)
+    fun heartbeatCounting(c: Context): Boolean = sp(c).getBoolean("heartbeat_counting", false)
+    fun setHeartbeat(c: Context, at: Long, counting: Boolean) =
+        sp(c).edit().putLong("heartbeat_at", at).putBoolean("heartbeat_counting", counting).apply()
     /** 无障碍被系统或用户关掉的累计次数，以及最后一次的时间（#120：红米电视会被系统清理连带关掉） */
     fun accessibilityLostCount(c: Context): Int = sp(c).getInt("accessibility_lost_count", 0)
     fun setAccessibilityLostCount(c: Context, v: Int) = sp(c).edit().putInt("accessibility_lost_count", v).apply()

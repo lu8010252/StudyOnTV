@@ -112,9 +112,9 @@ class UpdateActivity : Activity() {
         }
         secondary.addView(TvUi.button(this, "手动下载") {
             try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Pgyer.pageUrl)))
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + Updater.OWNER_REPO + "/releases/latest")))
             } catch (e: Exception) {
-                status.text = "这台设备没有可用浏览器，请用手机或电脑访问 " + Pgyer.pageUrl
+                status.text = "这台设备没有可用浏览器，请用手机或电脑访问 https://github.com/" + Updater.OWNER_REPO + "/releases/latest"
                 Diag.error("Update", "cannot open manual download page", e)
             }
         }, LinearLayout.LayoutParams(0, dp(if (tv) 52 else 48), 1f).apply {
@@ -284,7 +284,7 @@ class UpdateActivity : Activity() {
                         button.isEnabled = true
                         button.text = if (file == null) "下载失败，重试" else "安装失败，重试"
                         status.text = (ApkInstaller.lastError.ifEmpty { if (file == null) "下载失败，请检查网络" else "系统没有接受这次安装" }) +
-                            "。也可以点「手动下载」到蒲公英安装。"
+                            "。也可以点「手动下载」到 GitHub Release 页面安装。"
                         progress?.visibility = View.GONE
                     }
                     button.requestFocus()
