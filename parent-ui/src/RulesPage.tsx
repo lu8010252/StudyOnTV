@@ -1,16 +1,14 @@
+import { t } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, GraduationCap } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
 import { FieldError } from '@/components/ui/field';
-import { SaveStatus, type SaveState } from '@/components/ui/save-status';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from './api';
+import { useViewPref } from './lib/view-prefs';
 import MemoryRulesTab from './components/rules/MemoryRulesTab';
 import {
   Choice,
@@ -32,7 +30,12 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
   const form = useForm<Rules>({ resolver: zodResolver(ruleSchema), defaultValues: initial });
   const c = form.watch();
   const client = useQueryClient();
-  const [tab, setTab] = useState<'task' | 'time' | 'scope' | 'more'>('task');
+  const [tab, setTab] = useViewPref<'task' | 'time' | 'scope' | 'more'>(
+    'rules.tab',
+    'task',
+    (v): v is 'task' | 'time' | 'scope' | 'more' =>
+      v === 'task' || v === 'time' || v === 'scope' || v === 'more',
+  );
   const [gradeSubjectMode, setGradeSubjectMode] = useState(
     () => Object.keys(initial.gradeSubjects || {}).length > 0,
   );
@@ -75,6 +78,7 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
         form.reset(normalizeRules(r.config));
       }
       client.invalidateQueries({ queryKey: ['state', sessionId] });
+      toast.success(t('common.t011'));
     },
     onError: (e: any, body) => {
       failedSignature.current = JSON.stringify(body);
@@ -97,7 +101,7 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
           collectErrorMessages(form.formState.errors)[0]?.text;
         if (text && validationToast.current !== text) {
           validationToast.current = text;
-          toast.error('无法自动保存：' + text);
+          toast.error(t('rules.t131') + text);
         }
       }
     }, 800);
@@ -124,6 +128,7 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
     return (
       <NumberStepper
         key={key}
+        fieldKey={key}
         value={Number.isFinite(current) ? current : min}
         min={min}
         max={max}
@@ -136,97 +141,60 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
   const errorMessages = collectErrorMessages(form.formState.errors).map(item => (
     <FieldError key={item.key}>{item.text}</FieldError>
   ));
-  const saveState: SaveState = save.isPending
-    ? 'saving'
-    : save.isError
-      ? 'error'
-      : form.formState.isDirty
-        ? 'pending'
-        : 'saved';
-  const statusNode = <SaveStatus state={saveState} />;
   const supervisionEnabled = c.supervisionEnabled !== false;
 
   return (
     <form
       onSubmit={form.handleSubmit(
         v => save.mutate(v),
-        () => toast.error('请检查设置中的输入'),
+        () => toast.error(t('rules.t132')),
       )}
-      className="rules-form space-y-5"
+      className="rules-form space-y-4"
     >
-      <Card className="gap-0 border-primary/20 bg-gradient-to-br from-primary/[0.03] via-card to-card py-4 shadow-xs">
-        <CardContent className="space-y-3 px-4 sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <GraduationCap className="size-4 text-primary" />
-              运行模式
-            </div>
-            {statusNode}
-          </div>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => change('supervisionEnabled', false)}
-              className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${
-                !supervisionEnabled
-                  ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                  : 'border-border/70 bg-background/60 hover:bg-muted/40'
-              }`}
-            >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="text-sm font-semibold">📚 只学习，不锁屏</span>
-                {!supervisionEnabled && (
-                  <Badge variant="default" className="h-5 px-1.5 text-[11px]">
-                    <Check className="me-0.5 size-3" />
-                    启用中
-                  </Badge>
-                )}
-              </div>
-              <span className="text-xs leading-5 text-muted-foreground">
-                不限制看电视，孩子随时打开刷题、背诵和复习错题
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => change('supervisionEnabled', true)}
-              className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${
-                supervisionEnabled
-                  ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                  : 'border-border/70 bg-background/60 hover:bg-muted/40'
-              }`}
-            >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="text-sm font-semibold">⏳ 先答题，再看电视</span>
-                {supervisionEnabled && (
-                  <Badge variant="default" className="h-5 px-1.5 text-[11px]">
-                    <Check className="me-0.5 size-3" />
-                    启用中
-                  </Badge>
-                )}
-              </div>
-              <span className="text-xs leading-5 text-muted-foreground">
-                答对题赚取观看时间，到点自动弹题并限制每日时长
-              </span>
-            </button>
-          </div>
-        </CardContent>
-      </Card>
+      <div
+        className="grid grid-cols-2 rounded-xl bg-secondary p-1"
+        role="tablist"
+        aria-label={t('remote.t140')}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!supervisionEnabled}
+          onClick={() => change('supervisionEnabled', false)}
+          className={`rounded-lg px-3 py-2 text-[13px] transition-colors ${
+            !supervisionEnabled
+              ? 'bg-card font-semibold text-foreground shadow-xs'
+              : 'font-normal text-muted-foreground hover:text-foreground'
+          }`}
+        >{t('remote.t141')}</button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={supervisionEnabled}
+          onClick={() => change('supervisionEnabled', true)}
+          className={`rounded-lg px-3 py-2 text-[13px] transition-colors ${
+            supervisionEnabled
+              ? 'bg-card font-semibold text-foreground shadow-xs'
+              : 'font-normal text-muted-foreground hover:text-foreground'
+          }`}
+        >{t('remote.t142')}</button>
+      </div>
 
-      <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)} className="gap-5">
-        <TabsList className="flex w-full max-w-full flex-nowrap justify-start gap-1 overflow-x-auto sm:justify-center">
+      <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)} className="gap-4">
+        <TabsList className="grid w-full grid-cols-4 rounded-xl bg-secondary p-1">
           {(
             [
-              ['task', '答题与奖励'],
-              ['scope', '出题范围与顺序'],
-              ['more', '复习与加练'],
-              ['time', supervisionEnabled ? '时间与防护' : '时间管控（未启用）'],
+              ['task', t('rules.t133')],
+              ['scope', t('rules.t134')],
+              ['more', t('rules.t135')],
+              ['time', supervisionEnabled ? t('rules.t136') : t('rules.t137')],
             ] as const
           ).map(([id, label]) => (
             <TabsTrigger
               key={id}
               type="button"
               value={id}
-              className="shrink-0 whitespace-nowrap max-[420px]:px-2 max-[420px]:text-xs"
+              className="rounded-lg px-1.5 text-xs data-[state=active]:bg-card data-[state=active]:shadow-xs sm:text-[13px]"
             >
               {label}
             </TabsTrigger>
@@ -238,7 +206,6 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
             form={form}
             c={c}
             supervisionEnabled={supervisionEnabled}
-            statusNode={tab === 'task' ? statusNode : undefined}
             change={change}
             toggle={toggle}
             number={number}
@@ -253,7 +220,6 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
             scopeBanks={scopeBanks}
             gradeSubjectMode={gradeSubjectMode}
             setGradeSubjectMode={setGradeSubjectMode}
-            statusNode={tab === 'scope' ? statusNode : undefined}
             change={change}
             toggle={toggle}
           />
@@ -265,7 +231,6 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
             c={c}
             supervisionEnabled={supervisionEnabled}
             deviceData={device.data}
-            statusNode={tab === 'time' ? statusNode : undefined}
             change={change}
             toggle={toggle}
             number={number}
@@ -279,7 +244,6 @@ export default function RulesPage({ state, sessionId }: { state: any; sessionId:
             c={c}
             state={state}
             sessionId={sessionId}
-            statusNode={tab === 'more' ? statusNode : undefined}
             toggle={toggle}
             number={number}
           />

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import {cloneElement,isValidElement,useEffect,useId,useRef} from 'react';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
@@ -39,14 +40,14 @@ export function questionImages(q:any):string[]{
 /** 题目详情、题库列表共用的答案文本（支持纯图片选项显示「选项 X」） */
 export function answerOf(q:any){
  if(!q)return '';
- if(q.type==='subjective')return q.modelAnswer||'由家长批改';
+ if(q.type==='subjective')return q.modelAnswer||t('bank.t369');
  if(q.type==='text')return(q.answers||[]).join(' / ');
- const a=q.type==='boolean'?['正确','错误']:(q.a||[]);
+ const a=q.type==='boolean'?[t('bank.t156'),t('bank.t157')]:(q.a||[]);
  const fmtOpt=(i:number)=>{
   const text=String(a[i]??'').trim();
   if(text)return text;
-  if(Array.isArray(q.optionImages)&&q.optionImages[i])return `选项 ${String.fromCharCode(65+i)}（配图）`;
-  return `选项 ${String.fromCharCode(65+i)}`;
+  if(Array.isArray(q.optionImages)&&q.optionImages[i])return t('bank.t370', { p1: String.fromCharCode(65+i) });
+  return t('bank.t325', { p1: String.fromCharCode(65+i) });
  };
  if(q.type==='multiple')return(q.correctIndices||[]).map((i:number)=>fmtOpt(i)).join('、');
  return typeof q.k==='number'&&q.k>=0&&q.k<a.length?fmtOpt(q.k):(a[q.k]||'');
@@ -58,7 +59,7 @@ export function download(data:any,name:string){
  setTimeout(()=>URL.revokeObjectURL(url),3000);
 }
 
-export const labels:{[key:string]:string}={single:'单选',multiple:'多选',boolean:'判断',text:'填空',subjective:'主观题'};
+export const labels:{[key:string]:string}={get single() { return t('automation.t001'); },get multiple() { return t('automation.t002'); },get boolean() { return t('automation.t003'); },get text() { return t('automation.t004'); },get subjective() { return t('automation.t005'); }};
 export const dot:{[key:string]:string}={single:'bg-teal-600 dark:bg-teal-400',multiple:'bg-blue-600 dark:bg-blue-400',boolean:'bg-amber-600 dark:bg-amber-400',text:'bg-violet-600 dark:bg-violet-400',subjective:'bg-rose-600 dark:bg-rose-400'};
 
 /** 新增题目的空表单（编辑时用题目字段覆盖） */
@@ -66,7 +67,7 @@ export const blank={id:'',type:'single',q:'',opts:['','','',''],optionImages:[''
 
 export function Stars({n}:{n:number}){
  const level=Math.min(5,Math.max(0,Math.round(Number(n)||0)));
- return <span className="whitespace-nowrap text-xs tracking-wide" title={level+' 星'}><span className="text-amber-600 dark:text-amber-400">{'★'.repeat(level)}</span><span className="text-muted-foreground/40">{'☆'.repeat(5-level)}</span></span>;
+ return <span className="whitespace-nowrap text-xs tracking-wide" title={level+t('bank.t371')}><span className="text-amber-600 dark:text-amber-400">{'★'.repeat(level)}</span><span className="text-muted-foreground/40">{'☆'.repeat(5-level)}</span></span>;
 }
 
 export function Count({value,suffix,className=''}:{value:number|string,suffix:string,className?:string}){
@@ -74,11 +75,11 @@ export function Count({value,suffix,className=''}:{value:number|string,suffix:st
 }
 
 export function FilterSelect({label,value,onChange,options}:{label:string,value:string,onChange:(value:string)=>void,options:[string,string][]}){
- return <Select value={value} onValueChange={onChange}><SelectTrigger size="sm" aria-label={label} className="w-full min-w-0 px-1.5"><SelectValue>{options.find(([optionValue])=>optionValue===value)?.[1]||'请选择'}</SelectValue></SelectTrigger><SelectContent>{options.map(([optionValue,optionLabel])=><SelectItem key={optionValue} value={optionValue}>{optionLabel}</SelectItem>)}</SelectContent></Select>;
+ return <Select value={value} onValueChange={onChange}><SelectTrigger size="sm" aria-label={label} className="w-full min-w-0 px-1.5"><SelectValue>{options.find(([optionValue])=>optionValue===value)?.[1]||t('common.t018')}</SelectValue></SelectTrigger><SelectContent>{options.map(([optionValue,optionLabel])=><SelectItem key={optionValue} value={optionValue}>{optionLabel}</SelectItem>)}</SelectContent></Select>;
 }
 
 export function ChoiceSelect({value,onChange,options,label,id}:{value:string,onChange:(value:string)=>void,options:[string,string][],label:string,id?:string}){
- return <Select value={value} onValueChange={onChange}><SelectTrigger id={id} aria-label={label} className="w-full"><SelectValue>{options.find(([optionValue])=>optionValue===value)?.[1]||'请选择'}</SelectValue></SelectTrigger><SelectContent>{options.map(([optionValue,optionLabel])=><SelectItem key={optionValue} value={optionValue}>{optionLabel}</SelectItem>)}</SelectContent></Select>;
+ return <Select value={value} onValueChange={onChange}><SelectTrigger id={id} aria-label={label} className="w-full"><SelectValue>{options.find(([optionValue])=>optionValue===value)?.[1]||t('common.t018')}</SelectValue></SelectTrigger><SelectContent>{options.map(([optionValue,optionLabel])=><SelectItem key={optionValue} value={optionValue}>{optionLabel}</SelectItem>)}</SelectContent></Select>;
 }
 
 /** 表单里「标签 + 输入框」：自动给第一个输入控件接上 id / htmlFor */

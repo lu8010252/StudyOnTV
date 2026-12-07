@@ -1,30 +1,27 @@
 import type { ReactNode } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
-import { SectionHeading } from '@/components/ui/section-heading';
 
 export function SettingsCard({
   title,
   description,
-  icon: Icon,
   children,
   footer,
 }: {
-  title: string;
+  title?: string;
   description?: string;
-  icon: any;
+  icon?: any;
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const headerText = description || title;
   return (
     <section className="space-y-2">
-      <SectionHeading icon={Icon} title={title} description={description} />
-      <Card className="gap-0 overflow-hidden py-0 shadow-xs">
-        <CardContent className="px-4 sm:px-5">
-          <ItemGroup className="divide-y divide-border/60">{children}</ItemGroup>
-          {footer && <div className="flex justify-end gap-2 border-t py-3">{footer}</div>}
-        </CardContent>
-      </Card>
+      {headerText && (
+        <p className="px-1 text-xs font-medium text-muted-foreground">{headerText}</p>
+      )}
+      <div className="overflow-hidden rounded-2xl bg-card dark:border dark:border-border">
+        <div className="divide-y divide-border/60 px-4 py-1 sm:px-5">{children}</div>
+        {footer && <div className="flex justify-end gap-2 border-t border-border/60 px-4 py-3 sm:px-5">{footer}</div>}
+      </div>
     </section>
   );
 }
@@ -41,21 +38,24 @@ export function SettingItem({
   wideControl?: boolean;
 }) {
   return (
-    <Item
-      size="sm"
-      className={`items-start gap-3 rounded-none px-0 py-4 ${wideControl ? 'flex-col sm:flex-row' : ''}`}
+    <div
+      className={`flex gap-3 py-3.5 ${
+        wideControl ? 'flex-col items-stretch sm:flex-row sm:items-center' : 'items-center justify-between'
+      }`}
     >
-      <ItemContent className={wideControl ? 'w-full min-w-0 gap-1 sm:w-auto sm:flex-1' : 'min-w-0 gap-1'}>
-        <ItemTitle>{title}</ItemTitle>
+      <div className={wideControl ? 'min-w-0 flex-1 space-y-0.5' : 'min-w-0 flex-1 space-y-0.5'}>
+        <div className="text-[14.5px] font-normal text-foreground">{title}</div>
         {description && (
-          <ItemDescription className="line-clamp-none text-xs leading-5">{description}</ItemDescription>
+          <div className="text-xs leading-5 text-muted-foreground">{description}</div>
         )}
-      </ItemContent>
-      <ItemActions
-        className={`min-w-0 flex-wrap justify-end ${wideControl ? 'ms-0 w-full sm:ms-auto sm:w-auto' : 'ms-auto'}`}
+      </div>
+      <div
+        className={`flex shrink-0 items-center gap-2 ${
+          wideControl ? 'w-full justify-end sm:w-auto' : 'ms-auto justify-end'
+        }`}
       >
         {children}
-      </ItemActions>
-    </Item>
+      </div>
+    </div>
   );
 }

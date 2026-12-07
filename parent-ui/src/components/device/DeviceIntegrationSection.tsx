@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, RadioTower } from 'lucide-react';
@@ -46,7 +47,7 @@ export default function DeviceIntegrationSection({
     onSuccess: (result: any) => {
       setIssued(result.token);
       client.setQueryData(['integration', sessionId], result.integration);
-      toast.success('集成令牌已生成');
+      toast.success(t('device.t074'));
     },
     onError: (error: any) => toast.error(error.message),
   });
@@ -54,7 +55,7 @@ export default function DeviceIntegrationSection({
     mutationFn: (body: any) => api('/api/integration', 'PUT', body),
     onSuccess: (result: any) => {
       client.setQueryData(['integration', sessionId], result);
-      toast.success('已保存');
+      toast.success(t('common.t011'));
     },
     onError: (error: any) => {
       if (integration.data) {
@@ -68,43 +69,42 @@ export default function DeviceIntegrationSection({
     onSuccess: (result: any) => {
       client.setQueryData(['integration', sessionId], result);
       setIssued('');
-      toast.success('集成令牌已吊销');
+      toast.success(t('device.t075'));
     },
     onError: (error: any) => toast.error(error.message),
   });
 
   const copy = async (value: string) => {
     const result = await copyText(value);
-    if (result === 'ok') toast.success('已复制');
-    else toast.error('复制失败，请手动选中文字复制');
+    if (result === 'ok') toast.success(t('bank.t030'));
+    else toast.error(t('common.t013'));
   };
 
-  const integrationBase = `http://${deviceData?.ip || '设备IP'}:${deviceData?.port || 8099}`;
-  const displayToken = issued || '<集成令牌>';
+  const integrationBase = `http://${deviceData?.ip || t('device.t076')}:${deviceData?.port || 8099}`;
+  const displayToken = issued || t('device.t077');
   const stateCurl = `curl "${integrationBase}/api/state" -H "Authorization: Bearer ${displayToken}"`;
   const unlockCurl = `curl -X POST "${integrationBase}/api/remote" -H "Authorization: Bearer ${displayToken}" -H "Content-Type: application/json" -d '{"action":"unlock","minutes":30}'`;
-  const haYaml = `sensor:\n  - platform: rest\n    name: 题了个题\n    resource: ${integrationBase}/api/state\n    headers:\n      Authorization: Bearer <集成令牌>\n    value_template: "{{ value_json.learning.remainingSeconds }}"\n    json_attributes:\n      - learning\n      - today\n    scan_interval: 60`;
+  const haYaml = t('device.t078', { p1: integrationBase });
 
   return (
     <>
       <SettingsCard
-        title="家庭自动化"
+        title={t('device.t079')}
         icon={RadioTower}
-        description="供 Home Assistant 等使用，可吊销。"
       >
-        <SettingItem title="启用接口" description="只接受局域网请求。">
+        <SettingItem title={t('device.t081')}>
           <Switch
-            aria-label="启用家庭自动化接口"
+            aria-label={t('device.t083')}
             checked={!!integration.data?.enabled}
             onCheckedChange={enabled => patch.mutate({ enabled })}
           />
         </SettingItem>
         <SettingItem
-          title="集成令牌"
+          title={t('device.t084')}
           description={
             integration.data?.hasToken
-              ? `${integration.data.hint} · 创建于 ${new Date(integration.data.createdAt).toLocaleString('zh-CN', { hour12: false })}`
-              : '尚未生成。令牌只在创建时显示一次。'
+              ? t('device.t085', { p1: integration.data.hint, p2: new Date(integration.data.createdAt).toLocaleString('zh-CN', { hour12: false }) })
+              : undefined
           }
         >
           <Button
@@ -112,76 +112,66 @@ export default function DeviceIntegrationSection({
             onClick={() => issue.mutate()}
             disabled={issue.isPending || (!scope.read && !scope.control)}
           >
-            {integration.data?.hasToken ? '重新生成' : '生成令牌'}
+            {integration.data?.hasToken ? t('bank.t068') : t('device.t087')}
           </Button>
           {integration.data?.hasToken && (
             <Button
               variant="ghost"
               onClick={() => {
-                if (window.confirm('吊销后使用该令牌的系统会立即断开，确定吗？')) revoke.mutate();
+                if (window.confirm(t('device.t088'))) revoke.mutate();
               }}
               disabled={revoke.isPending}
-            >
-              吊销
-            </Button>
+            >{t('device.t089')}</Button>
           )}
         </SettingItem>
-        <SettingItem title="权限" description="只读：查询状态；控制：解锁或暂停。">
+        <SettingItem title={t('device.t090')}>
           <div className="grid w-full gap-3 sm:w-auto sm:grid-cols-2">
             <Field orientation="horizontal" className="w-auto">
               <Checkbox
                 id="integration-read"
                 checked={scope.read}
                 onCheckedChange={read => {
-                  if (!read && !scope.control) return toast.error('至少保留一种权限');
+                  if (!read && !scope.control) return toast.error(t('device.t092'));
                   setScope({ ...scope, read: !!read });
                   patch.mutate({ read: !!read });
                 }}
               />
-              <FieldLabel htmlFor="integration-read" className="font-normal">
-                只读
-              </FieldLabel>
+              <FieldLabel htmlFor="integration-read" className="font-normal">{t('device.t093')}</FieldLabel>
             </Field>
             <Field orientation="horizontal" className="w-auto">
               <Checkbox
                 id="integration-control"
                 checked={scope.control}
                 onCheckedChange={control => {
-                  if (!control && !scope.read) return toast.error('至少保留一种权限');
+                  if (!control && !scope.read) return toast.error(t('device.t092'));
                   setScope({ ...scope, control: !!control });
                   patch.mutate({ control: !!control });
                 }}
               />
-              <FieldLabel htmlFor="integration-control" className="font-normal">
-                控制
-              </FieldLabel>
+              <FieldLabel htmlFor="integration-control" className="font-normal">{t('device.t094')}</FieldLabel>
             </Field>
           </div>
         </SettingItem>
         <div className="py-3.5">
           <Accordion type="single" collapsible>
             <AccordionItem value="examples">
-              <AccordionTrigger>接口示例与 Home Assistant 配置</AccordionTrigger>
+              <AccordionTrigger>{t('device.t095')}</AccordionTrigger>
               <AccordionContent className="space-y-4">
                 {[
-                  ['读取状态', stateCurl],
-                  ['临时解锁 30 分钟', unlockCurl],
+                  [t('device.t096'), stateCurl],
+                  [t('device.t097'), unlockCurl],
                   ['Home Assistant REST sensor', haYaml],
                 ].map(([label, value]) => (
                   <div key={label} className="space-y-2">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-xs font-medium">{label}</span>
                       <Button size="sm" variant="ghost" onClick={() => copy(value)}>
-                        <Copy />
-                        复制
-                      </Button>
+                        <Copy />{t('bank.t177')}</Button>
                     </div>
                     <pre className="overflow-x-auto rounded-lg bg-muted/45 p-3 text-xs">{value}</pre>
                   </div>
                 ))}
-                <p className="text-xs leading-5 text-muted-foreground">
-                  只开放给同一局域网，不要做端口转发。
-                </p>
+                <p className="text-xs leading-5 text-muted-foreground">{t('device.t098')}</p>
               </AccordionContent>
             </AccordionItem>
           </Accordion>
@@ -196,23 +186,19 @@ export default function DeviceIntegrationSection({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>复制集成令牌</DialogTitle>
-            <DialogDescription>令牌只显示这一次，请保存到密码管理器。</DialogDescription>
+            <DialogTitle>{t('device.t099')}</DialogTitle>
+            <DialogDescription>{t('device.t100')}</DialogDescription>
           </DialogHeader>
           <Textarea
-            aria-label="集成令牌"
+            aria-label={t('device.t084')}
             className="min-h-20 break-all font-mono text-xs"
             readOnly
             value={issued}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIssued('')}>
-              已保存
-            </Button>
+            <Button variant="outline" onClick={() => setIssued('')}>{t('common.t011')}</Button>
             <Button onClick={() => copy(issued)}>
-              <Copy />
-              复制令牌
-            </Button>
+              <Copy />{t('device.t101')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

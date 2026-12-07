@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">題了個題·家長端</string>
+    <string name="brand_short">題了個題</string>
+
+    <!-- Common -->
+    <string name="common_cancel">取消</string>
+    <string name="common_back">返回</string>
+    <string name="common_retry">重試</string>
+    <string name="common_refresh">重新整理</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">語言</string>
+    <string name="lang_dialog_title">應用程式語言</string>
+    <string name="lang_follow_system">跟隨系統</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">新增裝置</string>
+    <string name="home_section_devices">裝置</string>
+    <string name="home_no_wifi">未連線 Wi-Fi</string>
+    <string name="home_scanning">搜尋裝置中…</string>
+    <string name="home_online_count">線上 %1$d 台</string>
+    <string name="home_total_count">共 %1$d 台</string>
+    <string name="home_empty_title">暫未找到裝置</string>
+    <string name="home_manual_ip_btn">手動輸入 IP</string>
+    <string name="home_badge_online">線上</string>
+    <string name="home_badge_offline">離線</string>
+    <string name="home_badge_pinned">釘選</string>
+    <string name="home_type_tv">電視</string>
+    <string name="home_type_mobile">平板/手機</string>
+    <string name="home_questions_count">%1$d 題</string>
+    <string name="home_manual_dialog_title">新增裝置</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP 或網域，例如 192.168.1.88</string>
+    <string name="home_manual_connect">連線</string>
+    <string name="home_manual_err_local">僅支援區域網路 IP</string>
+    <string name="home_manual_err_any">請輸入有效的 IP 或網域</string>
+    <string name="home_connecting">正在連線 %1$s…</string>
+    <string name="home_connected">已連上「%1$s」</string>
+    <string name="home_connect_failed">連不上 %1$s，請確認裝置已開啟「題了個題」</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">複製網址</string>
+    <string name="console_offline_title">連不上「%1$s」</string>
+    <string name="console_offline_desc">請確認裝置已開啟「題了個題」且網路暢通</string>
+    <string name="console_fix_perms">修復權限</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">無線安裝</string>
+    <string name="adb_section_target">目標裝置</string>
+    <string name="adb_section_action">操作</string>
+    <string name="adb_guide_title">如何開啟裝置偵錯</string>
+    <string name="adb_ip_label">裝置 IP</string>
+    <string name="adb_ip_hint">例如 192.168.31.66</string>
+    <string name="adb_scan_btn">掃描裝置</string>
+    <string name="adb_mode_install">安裝並設定權限</string>
+    <string name="adb_mode_fix">僅修復權限</string>
+    <string name="adb_version_label">版本</string>
+    <string name="adb_src_tv">電視 / 電視盒版</string>
+    <string name="adb_src_mobile">手機 / 平板版</string>
+    <string name="adb_src_local">本機安裝包…</string>
+    <string name="adb_local_selected">已選：%1$s</string>
+    <string name="adb_btn_start_install">開始安裝</string>
+    <string name="adb_btn_start_fix">開始修復</string>
+    <string name="adb_btn_running">執行中…</string>
+    <string name="adb_progress_title">進度</string>
+    <string name="adb_approval_banner">請在裝置上點選「一律允許」</string>
+    <string name="adb_open_console">進入後台</string>
+    <string name="adb_candidate_not_installed"> · 未安裝</string>
+    <string name="adb_toast_filled">已填入 %1$s</string>
+    <string name="adb_state_running">進行中</string>
+    <string name="adb_state_ok">完成</string>
+    <string name="adb_state_warn">注意</string>
+    <string name="adb_state_fail">失敗</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">新版本 v%1$s</string>
+    <string name="updater_current_and_notes">目前 v%1$s\n\n%2$s\n\n下載後直接覆蓋安裝，已儲存的裝置不會遺失。</string>
+    <string name="updater_default_notes">體驗最佳化與問題修復</string>
+    <string name="updater_btn_download_pgyer">前往 Pgyer（蒲公英）下載</string>
+    <string name="updater_btn_download">前往下載</string>
+    <string name="updater_btn_later">稍後</string>
+    <string name="updater_btn_details">詳情</string>
+    <string name="updater_btn_dismiss">忽略</string>
+    <string name="updater_badge_available">可更新</string>
+    <string name="updater_keep_devices">覆蓋安裝不遺失已存裝置</string>
+    <string name="updater_no_browser_copied">找不到瀏覽器，已複製下載連結</string>
+</resources>

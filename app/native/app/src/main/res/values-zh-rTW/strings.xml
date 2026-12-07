@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">題了個題</string>
+    <string name="app_name_tv">題了個題 · TV</string>
+    <string name="navigation_unavailable">目前暫時無法使用</string>
+    <string name="accessibility_label">StudyOnTV 螢幕時間守護</string>
+    <string name="notification_listener_label">題了個題 · 背景恢復（不讀取通知）</string>
+    <string name="accessibility_desc">用於管理電視、手機和平板的使用時間，時間到時顯示學習任務，並在受限學習頁面過濾遙控器首頁鍵與多工鍵。僅讀取應用程式切換與按鍵事件，不會讀取螢幕內容。</string>
+
+    <!-- Common -->
+    <string name="common_back">返回</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_retry">重試</string>
+    <string name="common_no_thanks">不用了</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">上次執行時發生閃退</string>
+    <string name="crash_dialog_message">是否允許上傳閃退記錄以協助修復問題？\n\n包含：閃退堆疊追蹤、裝置型號、Android 版本、應用程式版本號\n不含：題庫內容、管理密碼、作答記錄、區域網路 IP\n\n記錄將上傳至開發者自建伺服器，可隨時在「設定 → 閃退報告」關閉。</string>
+    <string name="crash_dialog_agree">同意並上傳</string>
+    <string name="crash_toast_uploading">正在上傳閃退記錄，感謝回報！</string>
+    <string name="crash_toast_recorded">已記錄同意，請在設定頁面填寫上傳位址後生效。</string>
+    <string name="webview_missing_title">目前裝置缺少系統 WebView</string>
+    <string name="webview_missing_pair_title">無法開啟內建連線頁（缺少系統 WebView）</string>
+    <string name="webview_missing_body">目前裝置的精簡系統缺少 Android System WebView 元件，無法載入內建頁面。\n\n解決方法：\n1. 在電視應用程式商店或透過隨身碟安裝「Android System WebView」後點擊重試；\n2. 家長管理後台不受影響，可直接用手機瀏覽器存取區域網路位址。</string>
+    <string name="webview_missing_lan_hint">\n\n家長後台位址：%1$s/admin</string>
+    <string name="webview_retry_btn">重新嘗試載入</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">使用時間管理</string>
+    <string name="onboard_title">開啟幾項權限，\n時間到自動提醒學習</string>
+    <string name="onboard_subtitle">之後都可以在家長設定裡調整。只需要「懸浮視窗」就能開始使用，其餘權限能讓計時更準確。</string>
+    <string name="onboard_btn_finish_parent">完成，進入家長設定</string>
+    <string name="onboard_btn_start_study">先開始學習</string>
+    <string name="onboard_btn_study_only">僅用作刷題背誦（免權限，直接進入）</string>
+    <string name="onboard_section_perms">權限</string>
+    <string name="onboard_perm_overlay_title">懸浮視窗</string>
+    <string name="onboard_perm_overlay_desc">時間到後在其他應用程式上方顯示學習頁</string>
+    <string name="onboard_perm_a11y_title">無障礙服務</string>
+    <string name="onboard_perm_a11y_desc_tv">即時辨識應用程式切換，部分電視不支援</string>
+    <string name="onboard_perm_a11y_desc_mobile">即時辨識應用程式切換</string>
+    <string name="onboard_perm_notify_access_title">通知存取權</string>
+    <string name="onboard_perm_notify_access_desc">被系統清理後由通知服務重新喚起；不讀取通知內容</string>
+    <string name="onboard_perm_usage_title">使用情況存取</string>
+    <string name="onboard_perm_usage_desc">僅統計其他應用程式的使用時長</string>
+    <string name="onboard_perm_battery_title">背景執行</string>
+    <string name="onboard_perm_battery_desc">關閉電池最佳化，減少被系統清理</string>
+    <string name="onboard_perm_uninstall_title">防解除安裝</string>
+    <string name="onboard_perm_uninstall_desc">孩子無法直接刪除應用程式，家長可隨時關閉</string>
+    <string name="onboard_perm_uninstall_unsupported">這台裝置不支援裝置管理應用程式，無法開啟防解除安裝</string>
+    <string name="onboard_perm_notify_title">通知</string>
+    <string name="onboard_perm_notify_desc">顯示「使用時間管理中」的常駐通知</string>
+    <string name="onboard_open_sys_settings_title">開啟系統設定</string>
+    <string name="onboard_open_sys_settings_desc">找不到應用程式管理或授權入口時，可從完整設定中尋找</string>
+    <string name="onboard_battery_hint_tv">部分電視沒有「電池最佳化」，可在系統「應用程式管理」裡允許自動啟動。</string>
+    <string name="onboard_battery_hint_mobile">部分手機還需要在系統設定裡允許「自動啟動」或「背景活動」。</string>
+    <string name="onboard_toast_open_settings">請在系統設定中調整權限</string>
+    <string name="onboard_toast_no_sys_settings">這台裝置沒有可開啟的系統設定頁面，可用電腦透過 ADB 授權</string>
+    <string name="onboard_toast_no_notify_settings">這台裝置沒有「通知存取權」設定頁。可用 ADB 開啟：\n%1$s</string>
+    <string name="onboard_toast_service_not_started">背景管理暫未啟動，您仍可繼續學習</string>
+    <string name="onboard_status_on">已開啟</string>
+    <string name="onboard_status_off">未開啟</string>
+    <string name="onboard_status_enable">去開啟</string>
+    <string name="onboard_mode_study_only_title">目前為純學習模式</string>
+    <string name="onboard_mode_study_only_desc">點「完成」或「先開始學習」可恢復時間管理</string>
+    <string name="onboard_mode_ready_title">已就緒</string>
+    <string name="onboard_mode_ready_desc">時間到會自動顯示學習頁，計時準確</string>
+    <string name="onboard_mode_basic_title">基本可用</string>
+    <string name="onboard_mode_basic_desc">離開學習頁後依螢幕亮起時間計時</string>
+    <string name="onboard_mode_usage_only_title">可以記錄使用時間</string>
+    <string name="onboard_mode_usage_only_desc">開啟懸浮視窗後，才能在時間到時顯示學習頁</string>
+    <string name="onboard_mode_not_ready_title">尚未開啟</string>
+    <string name="onboard_mode_not_ready_desc">建議至少開啟懸浮視窗</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">修改管理密碼</string>
+    <string name="parent_title_set_pwd">設定管理密碼</string>
+    <string name="parent_title_verify">家長驗證</string>
+    <string name="parent_desc_set_pwd">請設定 6–64 位密碼。再次連線、開啟管理面板與 API 都需要驗證。</string>
+    <string name="parent_desc_verify">請輸入管理密碼</string>
+    <string name="parent_hint_new_pwd">新密碼</string>
+    <string name="parent_hint_pwd">管理密碼</string>
+    <string name="parent_hint_confirm_pwd">再次輸入密碼</string>
+    <string name="parent_err_pwd_mismatch">密碼需要 6–64 位，且兩次輸入須一致</string>
+    <string name="parent_btn_verifying">正在驗證…</string>
+    <string name="parent_btn_save_pwd">儲存密碼</string>
+    <string name="parent_btn_verify_open">驗證並開啟連線頁</string>
+    <string name="parent_err_wrong_pwd">密碼錯誤，連續錯誤 5 次後需等待一分鐘</string>
+    <string name="parent_btn_back_quiz">返回作答</string>
+    <string name="parent_setup_tip_tv">之後在學習頁最上方連續短按遙控器 ↑ 5 次，即可重新開啟此入口。</string>
+    <string name="parent_setup_tip_mobile">之後在學習頁連續點擊左上角標題 5 次，即可重新開啟此入口。</string>
+    <string name="parent_no_file_picker">目前裝置沒有可用的檔案選擇器，請用手機或電腦瀏覽器開啟後台匯入</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">新版本已下載完成</string>
+    <string name="update_found_title">發現新版本</string>
+    <string name="update_current_version">目前 v%1$s</string>
+    <string name="update_force_suffix"> · 需要更新後才能繼續</string>
+    <string name="update_release_notes">更新內容</string>
+    <string name="update_btn_now">立即更新</string>
+    <string name="update_btn_install_now">立即安裝</string>
+    <string name="update_btn_later">稍後再說</string>
+    <string name="update_btn_manual">手動下載</string>
+    <string name="update_btn_retry_install">重試安裝</string>
+    <string name="update_btn_allow_install">去允許安裝應用程式</string>
+    <string name="update_btn_installing">正在安裝…</string>
+    <string name="update_status_pre_ready">安裝包已下載完成，覆蓋安裝不會遺失題庫與設定</string>
+    <string name="update_status_default">下載後覆蓋安裝，題庫與設定不會遺失</string>
+    <string name="update_status_no_browser">這台裝置沒有可用瀏覽器，請用手機或電腦存取 %1$s</string>
+    <string name="update_status_install_err">%1$s。可以點「立即更新」再試一次，或使用「手動下載」安裝。</string>
+    <string name="update_status_need_perm">這套電視系統預設禁止應用程式自行安裝更新，需要先允許「題了個題」安裝應用程式</string>
+    <string name="update_status_waiting_system">等待系統完成安裝…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">載入公益影片…</string>
+    <string name="video_expired">觀看任務已更新，請重新開始</string>
+    <string name="video_remaining">公益影片學習 · 還需觀看 %1$d 秒</string>
+    <string name="video_done_ready">觀看完成，可以領取使用時間</string>
+    <string name="video_task_error">影片任務發生錯誤</string>
+    <string name="video_err_audio_only">影片有聲音但沒有畫面：這台電視可能不支援此編碼，請換一個 H.264 編碼的 MP4 直連網址，或請家長切換為答題模式</string>
+    <string name="video_err_not_started">影片一直沒有開始播放，請確認網址是可直接下載的 mp4 檔案，且電視能夠存取</string>
+    <string name="video_err_timeout">影片載入逾時，請檢查公益影片直連網址（需為 mp4 等媒體檔案，而非網頁網址）與網路連線</string>
+    <string name="video_err_no_picture">影片沒有畫面，已停止重播；請換一個 H.264 編碼的 MP4 直連網址，或請家長切換為答題模式</string>
+    <string name="video_err_playback">影片無法播放（錯誤碼 %1$d/%2$d）：請檢查公益影片直連網址能否直接播放，或請家長切換為答題模式</string>
+    <string name="video_btn_claim">完成學習，領取使用時間</string>
+    <string name="video_err_local_only">僅本地隱私版（EU Local-Only）僅允許播放本機或區域網路內的公益影片</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">使用時間管理</string>
+    <string name="notif_channel_alert">學習提醒</string>
+    <string name="notif_fg_title">題了個題 · 使用時間管理中</string>
+    <string name="notif_fg_text">點擊開啟學習任務</string>
+    <string name="notif_cap_title">使用時間管理尚未生效</string>
+    <string name="notif_cap_text">缺少懸浮視窗權限，計時與答題攔截都不會生效，請點此開啟</string>
+    <string name="notif_overlay_revoked_title">懸浮視窗權限缺失，答題攔截可能已停止</string>
+    <string name="notif_overlay_revoked_text">孩子可能已繞過時間限制，請點此重新授權懸浮視窗</string>
+    <string name="notif_a11y_lost_title">無障礙權限缺失，答題攔截可能已停止</string>
+    <string name="notif_a11y_lost_text">孩子可能已繞過時間限制，請點此重新開啟無障礙服務</string>
+    <string name="notif_fallback_title">到學習時間了</string>
+    <string name="notif_fallback_text">沒有自動彈出學習頁（%1$s），點這裡開始作答</string>
+    <string name="uninstall_disable_warning">關閉後「題了個題」可以被解除安裝，使用時間管理也會失效。請確認是家長本人操作。</string>
+    <string name="uninstall_add_explanation">開啟後，孩子無法直接解除安裝「題了個題」。家長需要先在這裡關閉，才能解除安裝。</string>
+    <string name="bridge_prompt_quiz_unlock">輸入家長密碼，驗證後可臨時解鎖 %1$d 分鐘</string>
+    <string name="bridge_prompt_settings_unlock">輸入管理密碼，驗證後可臨時進入系統設定 2 分鐘</string>
+</resources>

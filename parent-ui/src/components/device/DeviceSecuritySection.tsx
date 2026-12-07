@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { KeyRound, LoaderCircle } from 'lucide-react';
@@ -18,9 +19,9 @@ export default function DeviceSecuritySection({ onPasswordChanged }: { onPasswor
       setPassword({ current: '', next: '', confirm: '' });
       if (res?.token) {
         setSessionToken(res.token);
-        toast.success('管理密码已修改，当前设备登录状态已自动续期');
+        toast.success(t('device.t109'));
       } else {
-        toast.success('管理密码已修改，请用新密码重新登录');
+        toast.success(t('device.t110'));
         onPasswordChanged();
       }
     },
@@ -29,30 +30,25 @@ export default function DeviceSecuritySection({ onPasswordChanged }: { onPasswor
 
   function submitPassword() {
     if (password.next.length < 6 || password.next.length > 64) {
-      return toast.error('新密码需要 6–64 位');
+      return toast.error(t('device.t111'));
     }
-    if (password.next !== password.confirm) return toast.error('两次输入的新密码不一致');
+    if (password.next !== password.confirm) return toast.error(t('device.t112'));
     changePassword.mutate();
   }
 
   return (
     <SettingsCard
-      title="管理密码"
-      icon={KeyRound}
-      description="修改后其他设备需重新登录。"
       footer={
         <Button
           disabled={changePassword.isPending || !password.current || !password.next || !password.confirm}
           onClick={submitPassword}
         >
-          {changePassword.isPending ? <LoaderCircle className="animate-spin" /> : null}
-          修改密码
-        </Button>
+          {changePassword.isPending ? <LoaderCircle className="animate-spin" /> : null}{t('device.t114')}</Button>
       }
     >
       <FieldGroup className="grid gap-4 py-4 sm:grid-cols-3">
         <Field>
-          <FieldLabel htmlFor="current-password">当前密码</FieldLabel>
+          <FieldLabel htmlFor="current-password">{t('device.t115')}</FieldLabel>
           <Input
             id="current-password"
             type="password"
@@ -62,18 +58,18 @@ export default function DeviceSecuritySection({ onPasswordChanged }: { onPasswor
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="new-password">新密码</FieldLabel>
+          <FieldLabel htmlFor="new-password">{t('device.t116')}</FieldLabel>
           <Input
             id="new-password"
             type="password"
             autoComplete="new-password"
-            placeholder="6–64 位"
+            placeholder={t('device.t117')}
             value={password.next}
             onChange={event => setPassword({ ...password, next: event.target.value })}
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="confirm-password">确认新密码</FieldLabel>
+          <FieldLabel htmlFor="confirm-password">{t('device.t118')}</FieldLabel>
           <Input
             id="confirm-password"
             type="password"

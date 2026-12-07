@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV 保護者用</string>
+    <string name="brand_short">StudyOnTV</string>
+
+    <!-- Common -->
+    <string name="common_cancel">キャンセル</string>
+    <string name="common_back">戻る</string>
+    <string name="common_retry">再試行</string>
+    <string name="common_refresh">更新</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">言語</string>
+    <string name="lang_dialog_title">アプリ言語</string>
+    <string name="lang_follow_system">システムに従う</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">端末を追加</string>
+    <string name="home_section_devices">端末一覧</string>
+    <string name="home_no_wifi">Wi-Fi に未接続</string>
+    <string name="home_scanning">端末を検索中…</string>
+    <string name="home_online_count">%1$d 台オンライン</string>
+    <string name="home_total_count">全 %1$d 台</string>
+    <string name="home_empty_title">端末がまだ見つかりません</string>
+    <string name="home_manual_ip_btn">IP を手動入力</string>
+    <string name="home_badge_online">オンライン</string>
+    <string name="home_badge_offline">オフライン</string>
+    <string name="home_badge_pinned">ピン留め</string>
+    <string name="home_type_tv">テレビ</string>
+    <string name="home_type_mobile">タブレット / スマホ</string>
+    <string name="home_questions_count">%1$d 問</string>
+    <string name="home_manual_dialog_title">端末を追加</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP またはドメイン（例：192.168.1.88）</string>
+    <string name="home_manual_connect">接続</string>
+    <string name="home_manual_err_local">LAN 内の IP アドレスのみ対応しています</string>
+    <string name="home_manual_err_any">有効な IP アドレスまたはドメインを入力してください</string>
+    <string name="home_connecting">%1$s に接続中…</string>
+    <string name="home_connected">「%1$s」に接続しました</string>
+    <string name="home_connect_failed">%1$s に接続できません。端末側で StudyOnTV が起動しているか確認してください。</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">URL をコピー</string>
+    <string name="console_offline_title">「%1$s」に接続できません</string>
+    <string name="console_offline_desc">端末で StudyOnTV が起動しており、ネットワークに接続されているか確認してください</string>
+    <string name="console_fix_perms">権限を修復</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">ワイヤレスセットアップ</string>
+    <string name="adb_section_target">対象端末</string>
+    <string name="adb_section_action">操作</string>
+    <string name="adb_guide_title">端末のデバッグを有効にする手順</string>
+    <string name="adb_ip_label">端末 IP</string>
+    <string name="adb_ip_hint">例：192.168.31.66</string>
+    <string name="adb_scan_btn">端末をスキャン</string>
+    <string name="adb_mode_install">インストールして権限を付与</string>
+    <string name="adb_mode_fix">権限のみ修復</string>
+    <string name="adb_version_label">エディション</string>
+    <string name="adb_src_tv">テレビ / TV ボックス版</string>
+    <string name="adb_src_mobile">スマホ / タブレット版</string>
+    <string name="adb_src_local">ローカル APK ファイル…</string>
+    <string name="adb_local_selected">選択済み：%1$s</string>
+    <string name="adb_btn_start_install">インストール開始</string>
+    <string name="adb_btn_start_fix">修復を開始</string>
+    <string name="adb_btn_running">実行中…</string>
+    <string name="adb_progress_title">進行状況</string>
+    <string name="adb_approval_banner">対象端末の画面で「常に許可」をタップしてください</string>
+    <string name="adb_open_console">管理パネルを開く</string>
+    <string name="adb_candidate_not_installed"> · 未インストール</string>
+    <string name="adb_toast_filled">%1$s を入力しました</string>
+    <string name="adb_state_running">実行中</string>
+    <string name="adb_state_ok">完了</string>
+    <string name="adb_state_warn">注意</string>
+    <string name="adb_state_fail">失敗</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">新バージョン v%1$s</string>
+    <string name="updater_current_and_notes">現在 v%1$s\n\n%2$s\n\n更新しても保存済みの端末情報はそのまま残ります。</string>
+    <string name="updater_default_notes">使いやすさの改善と不具合の修正</string>
+    <string name="updater_btn_download_pgyer">ダウンロード (Pgyer)</string>
+    <string name="updater_btn_download">ダウンロード</string>
+    <string name="updater_btn_later">後で</string>
+    <string name="updater_btn_details">詳細</string>
+    <string name="updater_btn_dismiss">閉じる</string>
+    <string name="updater_badge_available">更新あり</string>
+    <string name="updater_keep_devices">更新しても保存済みの端末は保持されます</string>
+    <string name="updater_no_browser_copied">ブラウザが見つからないため、ダウンロードリンクをコピーしました</string>
+</resources>

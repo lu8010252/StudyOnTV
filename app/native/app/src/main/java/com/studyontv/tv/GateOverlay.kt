@@ -137,7 +137,9 @@ class GateOverlay(
             }
             created.addJavascriptInterface(Bridge(), "SOTVNative")
             created.setOnKeyListener { _, _, event ->
-                handleFallbackVolumeKey(event) || remote.handle(created, event)
+                val hostRef = container
+                (hostRef != null && DebugCaptureOverlay.handleOverlayKey(context, hostRef, { currentReason }, event)) ||
+                    handleFallbackVolumeKey(event) || remote.handle(created, event)
             }
             // 老电视（斐讯 T1 等）在 WebView 还没 attach 时就开始加载，挂到悬浮层后容易一直是黑屏。
             // 先创建空的 WebView，addView 成功后再 loadUrl；必要时用软件层兜底。
@@ -161,6 +163,7 @@ class GateOverlay(
             view.visibility = View.VISIBLE
             host.visibility = View.VISIBLE
             manager.addView(host, params)
+            DebugCaptureOverlay.attachToOverlay(context, host) { currentReason }
             attached = true
             attachAt = SystemClock.elapsedRealtime()
             verifiedVisible = false
@@ -212,6 +215,7 @@ class GateOverlay(
         val targetWeb = web ?: return
         if (!attached) return
         inlineInput.show(host, targetWeb, draft, prompt, passwordMode)
+        DebugCaptureOverlay.bringToFront(host)
     }
 
     private fun dismissInlineInput(notifyCancel: Boolean) {
@@ -341,6 +345,10 @@ class GateOverlay(
                 if (InputSupport.active) suspend()
             }
         }
+        @JavascriptInterface fun toggleInlineVoice(language: String) {
+            handler.post { web?.let { InlineVoiceInput.toggle(context, it, language) } }
+        }
+        @JavascriptInterface fun stopInlineVoice() { InlineVoiceInput.cancel() }
         @JavascriptInterface fun updateInfo(): String = ""
         @JavascriptInterface fun openParent() {
             handler.post {

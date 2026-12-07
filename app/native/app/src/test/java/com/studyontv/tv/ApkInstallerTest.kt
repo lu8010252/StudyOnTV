@@ -57,6 +57,17 @@ class ApkInstallerTest {
     }
 
     @Test
+    fun android9AndBelowUseSessionInstallWithoutStoragePermission() {
+        // Android 9 及以下没有公共下载目录，私有 provider 授权又会被系统杀进程撤销，
+        // 只能走 PackageInstaller 会话（APK 复制进系统暂存目录，不依赖本进程存活）
+        assertTrue(ApkInstaller.usesSessionInstall(21))
+        assertTrue(ApkInstaller.usesSessionInstall(28))
+        // Android 10+ 仍用公共「下载」目录的 media URI
+        assertFalse(ApkInstaller.usesSessionInstall(29))
+        assertFalse(ApkInstaller.usesSessionInstall(34))
+    }
+
+    @Test
     fun packageMismatchErrorExplainsDebugVsReleaseAndCrossFlavor() {
         assertNull(ApkInstaller.packageMismatchError("com.studyontv.mobile", "com.studyontv.mobile"))
         val debugToRelease = ApkInstaller.packageMismatchError("com.studyontv.mobile.debug", "com.studyontv.mobile")

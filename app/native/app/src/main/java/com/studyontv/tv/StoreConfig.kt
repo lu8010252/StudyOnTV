@@ -21,8 +21,9 @@ internal fun LocalStore.configImpl(child: String): JSONObject {
         .put("wrongThreshold", 3).put("extraQuestions", 2)
         .put("difficultyRewardEnabled", false)
         .put("difficultyRewards", JSONObject().put("1", 1).put("2", 2).put("3", 3).put("4", 4).put("5", 5))
-        .put("praisePhrases", JSONArray(LocalStore.DEFAULT_PRAISE)).put("encouragePhrases", JSONArray(LocalStore.DEFAULT_ENCOURAGE))
+        .put("praisePhrases", JSONArray()).put("encouragePhrases", JSONArray())
         .put("autoNextSeconds", 0).put("scheduleMode", "allow").put("blockSettingsDuringControl", true).put("theme", if (BuildConfig.FLAVOR == "tv") "dark" else "system")
+        .put("language", Prefs.language(appContext))
         .put("holidayMode", "sunday")
         .put("bootFreeMinutes", 0).put("bootFreeIntervalMinutes", 0)
         .put("dailyLimitEnabled", true).put("roundsLimitEnabled", true)
@@ -41,6 +42,14 @@ internal fun LocalStore.configImpl(child: String): JSONObject {
     val saved = try { JSONObject(rawGet(scoped("config", child), "{}")) } catch (_: Exception) { JSONObject() }
     saved.keys().forEach { defaults.put(it, saved.get(it)) }
     defaults.put("theme", when (defaults.optString("theme")) { "light", "daylight" -> "light"; "system" -> "system"; "dark", "midnight", "nord", "amber" -> "dark"; else -> if (BuildConfig.FLAVOR == "tv") "dark" else "system" })
+    defaults.put("language", AppLocale.normalizeSetting(defaults.optString("language", Prefs.language(appContext))))
+    // 历史版本把中文默认鼓励语直接写进了 config：未改动的旧默认归一化为空数组，以便随界面语言自动切换
+    for ((key, legacy) in listOf("praisePhrases" to LocalStore.DEFAULT_PRAISE, "encouragePhrases" to LocalStore.DEFAULT_ENCOURAGE)) {
+        val arr = defaults.optJSONArray(key)
+        if (arr != null && arr.length() == legacy.size && (0 until arr.length()).all { arr.optString(it) == legacy[it] }) {
+            defaults.put(key, JSONArray())
+        }
+    }
     val timePattern = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
     val validStart = timePattern.matches(defaults.optString("windowStart"))
     val validEnd = timePattern.matches(defaults.optString("windowEnd"))
@@ -226,7 +235,9 @@ internal fun LocalStore.saveConfigImpl(input: JSONObject): JSONObject {
             clean.put(it)
         }
         require(clean.length() <= 30) { "鼓励语最多 30 句" }
-        next.put(key, if (clean.length() == 0) JSONArray(if (key == "praisePhrases") LocalStore.DEFAULT_PRAISE else LocalStore.DEFAULT_ENCOURAGE) else clean)
+        val legacy = if (key == "praisePhrases") LocalStore.DEFAULT_PRAISE else LocalStore.DEFAULT_ENCOURAGE
+        val isLegacyDefault = clean.length() == legacy.size && (0 until clean.length()).all { clean.optString(it) == legacy[it] }
+        next.put(key, if (clean.length() == 0 || isLegacyDefault) JSONArray() else clean)
     }
     if (input.has("scheduleMode")) {
         require(input.getString("scheduleMode") in listOf("allow", "control")) { "未知的时段用途" }
@@ -256,6 +267,15 @@ internal fun LocalStore.saveConfigImpl(input: JSONObject): JSONObject {
     if (input.has("theme")) {
         require(input.getString("theme") in listOf("dark", "light", "system")) { "外观需要为深色、浅色或跟随系统" }
         next.put("theme", input.getString("theme"))
+    }
+    if (input.has("language")) {
+        val rawLang = input.optString("language", AppLocale.SYSTEM).trim()
+        require(rawLang.isEmpty() || rawLang.equals(AppLocale.SYSTEM, ignoreCase = true) || AppLocale.matchSupported(rawLang) != null) {
+            "不支持的界面语言"
+        }
+        val normalized = AppLocale.normalizeSetting(rawLang)
+        next.put("language", normalized)
+        Prefs.setLanguage(appContext, normalized)
     }
     if (input.has("autoNextSeconds")) {
         val value = input.getInt("autoNextSeconds")

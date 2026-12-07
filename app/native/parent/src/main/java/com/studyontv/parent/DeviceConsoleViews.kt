@@ -32,6 +32,8 @@ internal class DeviceConsoleViews(
     val rootView: View
     lateinit var webView: WebView
         private set
+    private lateinit var topBar: LinearLayout
+    private lateinit var topBarDivider: View
     private lateinit var progressBar: ProgressBar
     private lateinit var offlineOverlay: LinearLayout
     private lateinit var offlineDescView: TextView
@@ -47,11 +49,13 @@ internal class DeviceConsoleViews(
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
         }
-        root.addView(buildTopBar())
-        root.addView(View(activity).apply {
+        topBar = buildTopBar()
+        root.addView(topBar)
+        topBarDivider = View(activity).apply {
             setBackgroundColor(p.border)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
-        })
+        }
+        root.addView(topBarDivider)
         progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
@@ -63,6 +67,8 @@ internal class DeviceConsoleViews(
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         webView = WebView(activity).apply {
+            // 预设与当前浅/深主题一致的底色，避免深色模式下首次加载页面瞬间白闪
+            setBackgroundColor(p.bg)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -79,24 +85,14 @@ internal class DeviceConsoleViews(
         val topBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(p.surface)
-            val pad = dp(8)
-            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(p.bg)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        topBar.addView(TextView(activity).apply {
-            text = "←"
-            textSize = 20f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(p.textPrimary)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { callbacks.onBack() }
-        })
+        topBar.addView(ParentUi.circleBackButton(activity, p) { callbacks.onBack() })
         val titleCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setPadding(dp(4), 0, dp(6), 0)
+            setPadding(dp(10), 0, dp(6), 0)
         }
         titleCol.addView(TextView(activity).apply {
             text = deviceName
@@ -112,9 +108,9 @@ internal class DeviceConsoleViews(
             isSingleLine = true
         })
         topBar.addView(titleCol)
-        topBar.addView(ParentUi.secondaryButton(activity, p, "刷新") { callbacks.onReload() })
+        topBar.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.common_refresh)) { callbacks.onReload() })
         topBar.addView(ParentUi.spacer(activity, 1, 6))
-        topBar.addView(ParentUi.secondaryButton(activity, p, "复制网址") { callbacks.onCopyUrl() })
+        topBar.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.console_copy_url)) { callbacks.onCopyUrl() })
         return topBar
     }
 
@@ -132,27 +128,27 @@ internal class DeviceConsoleViews(
             )
         }
         overlay.addView(TextView(activity).apply {
-            text = "连不上「$deviceName」"
+            text = activity.getString(R.string.console_offline_title, deviceName)
             textSize = 18f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.textPrimary)
             gravity = Gravity.CENTER
         })
         offlineDescView = TextView(activity).apply {
-            text = "请确认设备已打开「题了个题」且网络畅通"
+            text = activity.getString(R.string.console_offline_desc)
             textSize = 13.5f
             setTextColor(p.textSecondary)
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(18))
         }
         overlay.addView(offlineDescView)
-        overlay.addView(ParentUi.primaryButton(activity, p, "重试") { callbacks.onReconnect() })
+        overlay.addView(ParentUi.primaryButton(activity, p, activity.getString(R.string.common_retry)) { callbacks.onReconnect() })
         overlay.addView(ParentUi.spacer(activity, 10))
-        overlay.addView(ParentUi.tintedButton(activity, p.accentSoft, p.accentText, "修复权限") {
+        overlay.addView(ParentUi.tintedButton(activity, p.accentSoft, p.accentText, activity.getString(R.string.console_fix_perms)) {
             callbacks.onOpenAdbFix()
         })
         overlay.addView(ParentUi.spacer(activity, 10))
-        overlay.addView(ParentUi.secondaryButton(activity, p, "返回") { callbacks.onBack() })
+        overlay.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.common_back)) { callbacks.onBack() })
         return overlay
     }
 
@@ -171,9 +167,16 @@ internal class DeviceConsoleViews(
 
     fun isOfflineVisible(): Boolean = offlineOverlay.visibility == View.VISIBLE
 
+    fun setTopBarVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        topBar.visibility = v
+        topBarDivider.visibility = v
+    }
+
     fun showOffline(reason: String) {
+        setTopBarVisible(true)
         val suffix = if (reason.isNotBlank()) "\n$reason" else ""
-        offlineDescView.text = "请确认设备已打开「题了个题」且网络畅通$suffix"
+        offlineDescView.text = activity.getString(R.string.console_offline_desc) + suffix
         offlineOverlay.visibility = View.VISIBLE
     }
 }

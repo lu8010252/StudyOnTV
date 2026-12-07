@@ -10,12 +10,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,6 +71,7 @@ class GateService : Service() {
     /** 遥控器电源键退出全屏学习页后的退让截止时间（elapsedRealtime），避免下一 tick 立刻重拉 */
     @Volatile internal var powerExitUntil = 0L
     internal var screenReceiverRegistered = false
+    internal var accessibilityObserver: ContentObserver? = null
     internal var foregroundChannelCreated = false
     internal var launcherPkgCache: String? = null
     internal var launcherClassCache: String? = null
@@ -763,6 +766,7 @@ class GateService : Service() {
         Thread {
             try { UsageBackfill.run(this) } catch (e: Exception) { android.util.Log.e("StudyOnTV", "UsageBackfill failed", e) }
         }.apply { isDaemon = true; name = "usage-backfill" }.start()
+        registerAccessibilityObserver()
         MediaPause.recover(this)
         checkOverlayPermissionImpl()
         checkAccessibilityLostImpl()   // 进程被杀后重启，检查无障碍是否被系统清除
@@ -778,6 +782,28 @@ class GateService : Service() {
         // 被杀期间漏掉的时长由上面的 UsageBackfill（自有心跳补记）负责；上游的 WatchGap 补算不再调用，免得重复扣时长
         handler.post(tick)
         handler.postDelayed(mediaTick, 1000)
+    }
+
+    /**
+     * 监听无障碍开关。小米等固件摘除服务时只写 secure settings、不发广播；
+     * 观察这两个 key 可以在系统写入后的毫秒级触发自愈，而不是等 5 秒轮询。
+     */
+    private fun registerAccessibilityObserver() {
+        if (accessibilityObserver != null) return
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                GuardSync.onAccessibilitySettingsChanged(this@GateService)
+            }
+        }
+        try {
+            contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, observer)
+            contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.ACCESSIBILITY_ENABLED), false, observer)
+            accessibilityObserver = observer
+        } catch (e: Exception) {
+            Diag.warn("Gate", "cannot register accessibility observer: ${e.javaClass.simpleName}")
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -803,6 +829,10 @@ class GateService : Service() {
         if (screenReceiverRegistered) {
             try { unregisterReceiver(screenReceiver) } catch (_: Exception) { }
             screenReceiverRegistered = false
+        }
+        accessibilityObserver?.let {
+            try { contentResolver.unregisterContentObserver(it) } catch (_: Exception) { }
+            accessibilityObserver = null
         }
         if (::overlay.isInitialized) overlay.destroy()
         WatchAccessibilityService.hideGate(); countdown.destroy(); updateAnchorImpl(false)

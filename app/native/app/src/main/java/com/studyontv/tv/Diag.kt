@@ -82,11 +82,16 @@ object Diag {
         try { dir(context).listFiles()?.forEach { it.delete() } } catch (_: Exception) { }
     }
 
-    private fun buildDeviceJson(context: Context): JSONObject =
+    private fun buildDeviceJson(
+        context: Context,
+        versionName: String = BuildConfig.VERSION_NAME,
+        versionCode: Int = BuildConfig.VERSION_CODE
+    ): JSONObject =
         JSONObject()
             .put("app", "StudyOnTV")
-            .put("version", BuildConfig.VERSION_NAME)
-            .put("versionCode", BuildConfig.VERSION_CODE)
+            .put("deviceId", Prefs.deviceId(context))
+            .put("version", versionName)
+            .put("versionCode", versionCode)
             .put("flavor", BuildConfig.FLAVOR)
             .put("package", context.packageName)
             .put("model", Build.MODEL)
@@ -129,12 +134,16 @@ object Diag {
     private fun sanitizeTokenPart(raw: String, fallback: String): String =
         raw.trim().replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-').take(24).ifEmpty { fallback }
 
-    internal fun ossObjectKey(kind: String, nowMillis: Long = System.currentTimeMillis()): String {
+    internal fun ossObjectKey(
+        kind: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        versionName: String = BuildConfig.VERSION_NAME
+    ): String {
         val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Shanghai") }
         val day = dayFmt.format(Date(nowMillis))
         val brand = sanitizeTokenPart(Build.MANUFACTURER ?: "", "unknown")
         val model = sanitizeTokenPart(Build.MODEL ?: "", "device")
-        val ver = sanitizeTokenPart(BuildConfig.VERSION_NAME, "0")
+        val ver = sanitizeTokenPart(versionName, "0")
         val rand = java.util.UUID.randomUUID().toString().replace("-", "").take(6)
         return "logs/$day/${nowMillis / 1000L}_${brand}_${model}_v${ver}_${kind}_$rand.zip"
     }
@@ -149,10 +158,17 @@ object Diag {
         return "OSS $ak:$sig"
     }
 
-    private fun uploadZip(endpoint: String, token: String, zipBytes: ByteArray, kind: String): Int {
+    private fun uploadZip(
+        endpoint: String,
+        token: String,
+        zipBytes: ByteArray,
+        kind: String,
+        versionName: String = BuildConfig.VERSION_NAME,
+        versionCode: Int = BuildConfig.VERSION_CODE
+    ): Int {
         val trimmed = endpoint.trim().trimEnd('/')
         if (isAliyunOssEndpoint(trimmed)) {
-            val key = ossObjectKey(kind)
+            val key = ossObjectKey(kind, versionName = versionName)
             val targetUrl = URL("$trimmed/$key")
             val conn = targetUrl.openConnection() as HttpURLConnection
             try {
@@ -190,8 +206,8 @@ object Diag {
             if (token.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("Content-Type", "application/zip")
             conn.setRequestProperty("X-Report-Kind", kind)
-            conn.setRequestProperty("X-App-Version", BuildConfig.VERSION_NAME)
-            conn.setRequestProperty("X-App-VersionCode", BuildConfig.VERSION_CODE.toString())
+            conn.setRequestProperty("X-App-Version", versionName)
+            conn.setRequestProperty("X-App-VersionCode", versionCode.toString())
             conn.setRequestProperty("X-Device-Model", Build.MODEL)
             conn.setRequestProperty("X-Device-Manufacturer", Build.MANUFACTURER)
             conn.setRequestProperty("X-Android-SDK", Build.VERSION.SDK_INT.toString())
@@ -239,6 +255,52 @@ object Diag {
      * 在 App 启动时调用（DeviceRuntime.ensure() 里）。
      * 若存在待上传的崩溃标记且用户已参与体验提升计划，则在后台线程上传崩溃 ZIP。
      */
+    private val crashHeaderRe = Regex("""^version=([^\s(]+)(?:\s*\((\d+)\))?""")
+    private val logStartVersionRe = Regex("""start version=([^\s]+)\s*\((\d+)\)""")
+    private val logUpgradeRe = Regex("""上次进程随版本更新结束（(\d+)→(\d+)）""")
+
+    internal fun resolveCrashVersion(
+        summary: String,
+        logLines: List<String>,
+        fallbackName: String = BuildConfig.VERSION_NAME,
+        fallbackCode: Int = BuildConfig.VERSION_CODE
+    ): Pair<String, Int> {
+        val firstLine = summary.lineSequence().firstOrNull()?.trim().orEmpty()
+        crashHeaderRe.find(firstLine)?.let { m ->
+            return m.groupValues[1] to (m.groupValues[2].toIntOrNull() ?: fallbackCode)
+        }
+        var curName: String? = null
+        var curCode = 0
+        var crashName: String? = null
+        var crashCode = 0
+        var upgradeFromCode = 0
+        for (line in logLines) {
+            logStartVersionRe.find(line)?.let { m ->
+                curName = m.groupValues[1]
+                curCode = m.groupValues[2].toIntOrNull() ?: 0
+            }
+            if (line.contains("E/Crash ") && curName != null) {
+                crashName = curName
+                crashCode = curCode
+            }
+            logUpgradeRe.find(line)?.let { m ->
+                val from = m.groupValues[1].toIntOrNull() ?: 0
+                val to = m.groupValues[2].toIntOrNull() ?: 0
+                if (from > 0 && to == fallbackCode && from != to) upgradeFromCode = from
+            }
+        }
+        if (crashName != null) return crashName to (if (crashCode > 0) crashCode else fallbackCode)
+        if (upgradeFromCode > 0) return "build-$upgradeFromCode" to upgradeFromCode
+        return fallbackName to fallbackCode
+    }
+
+    private fun readAllLogLines(context: Context): List<String> {
+        val lines = ArrayList<String>()
+        val files = (KEEP downTo 1).map { File(dir(context), "$FILE.$it") } + File(dir(context), FILE)
+        files.forEach { file -> if (file.exists()) try { lines += file.readLines() } catch (_: Exception) { } }
+        return lines
+    }
+
     fun uploadPendingCrash(context: Context, endpoint: String, token: String) {
         if (LocalOnlyGuard.enabled) return
         if (!Prefs.crashUploadConsent(context)) return
@@ -249,11 +311,18 @@ object Diag {
         val app = context.applicationContext
         val thread = Thread {
             try {
+                var crashVer = BuildConfig.VERSION_NAME
+                var crashCode = BuildConfig.VERSION_CODE
                 runPendingCrashUpload(
                     readAndClear = { CrashDetector.readAndClear(app) },
                     writePending = { CrashDetector.writePending(app, it) },
-                    buildZip = { buildCrashZip(app, it) },
-                    upload = { uploadZip(endpoint, token, it, "crash") },
+                    buildZip = { summary ->
+                        val resolved = resolveCrashVersion(summary, readAllLogLines(app))
+                        crashVer = resolved.first
+                        crashCode = resolved.second
+                        buildCrashZip(app, summary, crashVer, crashCode)
+                    },
+                    upload = { uploadZip(endpoint, token, it, "crash", crashVer, crashCode) },
                     onSuccess = { size, code -> info("Crash", "upload ok ($size bytes, HTTP $code)") },
                     onFailure = { msg -> warn("Crash", msg) }
                 )
@@ -345,7 +414,12 @@ object Diag {
     /**
      * 构建崩溃上传专用 ZIP（比完整 export 小，只含日志和设备信息）。
      */
-    private fun buildCrashZip(context: Context, summary: String): ByteArray {
+    private fun buildCrashZip(
+        context: Context,
+        summary: String,
+        versionName: String = BuildConfig.VERSION_NAME,
+        versionCode: Int = BuildConfig.VERSION_CODE
+    ): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             // 崩溃摘要（纯文本，方便在 R2/Telegram 预览）
@@ -362,7 +436,7 @@ object Diag {
 
             // 设备信息
             zip.putNextEntry(ZipEntry("device.json"))
-            zip.write(buildDeviceJson(context).toString(2).toByteArray())
+            zip.write(buildDeviceJson(context, versionName, versionCode).toString(2).toByteArray())
             zip.closeEntry()
         }
         return out.toByteArray()

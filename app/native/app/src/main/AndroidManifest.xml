@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Android 12+ 普通安装时权限：学习页在前台时隐藏抖音等第三方应用的悬浮小窗，防止边做题边看视频 -->
+    <uses-permission android:name="android.permission.HIDE_NON_SYSTEM_OVERLAY_WINDOWS" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <!-- 同步自愈：adb 一次性授权（pm grant com.studyontv.tv android.permission.WRITE_SECURE_SETTINGS），
@@ -14,6 +16,12 @@
         tools:ignore="ProtectedPermissions" />
     <!-- 复活账户：addAccountExplicitly 在旧版本需要这条（安装时权限，无需用户确认） -->
     <uses-permission android:name="android.permission.AUTHENTICATE_ACCOUNTS" />
+    <!-- Android 5.x–7.x（API <= 25）调用 AccountManager.getAccountsByType 必须声明 GET_ACCOUNTS，
+         否则 GuardSync 同步复活账户在老旧电视（如 MiTV-ANTL0 API 22）上注册失败（#219） -->
+    <uses-permission android:name="android.permission.GET_ACCOUNTS" android:maxSdkVersion="25" />
+    <!-- Android 5.1（API 22）部分魔改固件写 Settings.Secure 额外校验 WRITE_SETTINGS；
+         API 22 为安装时普通权限，限定 maxSdkVersion 不影响 Android 6+ 权限模型（#219） -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" android:maxSdkVersion="22" />
     <!-- 同步框架自愈：缺 READ/WRITE_SYNC_SETTINGS 时 setSyncAutomatically/addPeriodicSync 会抛
          SecurityException，同步适配器永远不启用（安装时权限，必须声明） -->
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />

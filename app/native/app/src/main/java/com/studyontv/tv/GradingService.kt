@@ -67,11 +67,11 @@ object GradingService {
         for (key in listOf("mode", "provider", "endpoint", "model", "vision", "passScore", "temperature")) if (input.has(key)) next.put(key, input.get(key))
         applyApiKeyMutation(next, input)
         require(next.getString("mode") in listOf("manual", "ai")) { "请选择家长批改或 AI 批改" }
-        next.put("endpoint", next.getString("endpoint").trim())
-        if (next.getString("mode") == "ai") {
-            checkEndpoint(next.getString("endpoint"))
-            require(next.optString("model").isNotBlank()) { "请填写模型名称" }
-            require(next.optString("apiKey").isNotEmpty() || GradingClient.privateHost(URL(next.getString("endpoint")).host)) { "请填写 API Key" }
+        val endpoint = next.optString("endpoint").trim()
+        next.put("endpoint", endpoint)
+        // 只要本次提交了接口地址（或非空地址校验），仍强制 HTTPS / EU 仅本地安全边界；但不因尚未填写 API Key/模型而阻塞先保存「AI 自动批改」方式
+        if (input.has("endpoint") && endpoint.isNotEmpty()) {
+            checkEndpoint(endpoint)
         }
         require(next.getDouble("passScore").isFinite() && next.getDouble("passScore") in 1.0..100.0) { "及格分需要为 1–100" }
         next.put("temperature", validateTemperature(next.optDouble("temperature", 0.0)))
@@ -129,7 +129,10 @@ object GradingService {
     /** 由已配置的 AI 生成题库候选题；支持从当前孩子错题本自动抓取薄弱点，生成同考点变式巩固题。 */
     fun generateQuestions(store: LocalStore, input: JSONObject): JSONObject {
         val config = settings(store, true)
-        require(config.optString("endpoint").isNotBlank() && config.optString("model").isNotBlank()) { "请先在设置里配置 AI 批改服务" }
+        val endpoint = config.optString("endpoint").trim()
+        require(endpoint.isNotEmpty() && config.optString("model").isNotBlank()) { "请先在设置里配置模型 API" }
+        val parsedEndpoint = checkEndpoint(endpoint)
+        require(config.optString("apiKey").isNotEmpty() || GradingClient.privateHost(parsedEndpoint.host)) { "请先在设置里填写模型 API Key" }
 
         val fromWrongBook = input.optBoolean("fromWrongBook", false)
         val subject = input.optString("subject").trim().take(32)
@@ -282,6 +285,15 @@ type 只能是：single（单选，答案用 k 表示正确选项下标）、mul
                 if (review.optString("state") != "pending") return@execute
                 val config = settings(store, true)
                 if (config.getString("mode") != "ai") return@execute
+                val endpoint = config.optString("endpoint").trim()
+                val model = config.optString("model").trim()
+                val hasCreds = endpoint.isNotEmpty() && model.isNotEmpty() &&
+                    (config.optString("apiKey").isNotEmpty() || try { GradingClient.privateHost(URL(endpoint).host) } catch (_: Exception) { false })
+                if (!hasCreds) {
+                    review.put("feedback", "尚未配置模型 API，请先在「设置 → 模型 API」填写后重试，或由家长直接批改")
+                    store.noteReview(review)
+                    return@execute
+                }
                 val input = review.getJSONObject("input")
                 val rawDrawing = input.optString("drawing")
                 // 本地存的是 /api/media/<sha256>.png，发给公网多模态大模型前必须还原成 Data URL

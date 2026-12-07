@@ -4,63 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="theme-color" content="#141414">
-<title>题了个题 · 先学再看</title>
+<title data-i18n="brand.title">题了个题 · 先学再看</title>
 <link rel="stylesheet" href="assets/css/tv.css">
 <link rel="stylesheet" href="assets/css/features.css">
 </head>
 <body>
 <div class="bg"><div class="glow glow-a"></div><div class="glow glow-b"></div><div class="grain"></div></div>
 <header class="topbar">
-  <div class="brand"><span class="logo"><i></i></span><span class="brand-text">题了个题</span></div>
-  <div class="topright"><span class="pill" id="topPill">正在连接…</span><span class="clock" id="clock"></span><span class="ver" id="ver"></span></div>
+  <div class="brand"><span class="brand-text" data-i18n="brand.name">题了个题</span></div>
+  <div class="topright"><button class="btn btn-ghost focusable top-nav-btn" id="topNavBtn" style="display:none"></button><span class="pill" id="topPill" style="display:none"></span><span class="clock" id="clock"></span><span class="ver" id="ver"></span></div>
 </header>
-<div class="update-tip" id="updateTip"><span class="update-text" id="updateText"></span><button class="update-btn focusable" id="updateGo" data-action="update-go">更新</button><button class="update-close focusable" id="updateClose" data-action="update-close" aria-label="关闭">×</button></div>
+<div class="update-tip" id="updateTip"><span class="update-text" id="updateText"></span><button class="update-btn focusable" id="updateGo" data-action="update-go" data-i18n="update.btnUpdate">更新</button><button class="update-close focusable" id="updateClose" data-action="update-close" data-i18n-aria-label="common.close" aria-label="关闭">×</button></div>
 <main id="stage">
   <section class="screen" id="screen-quiz">
     <div class="quiz-wrap">
-      <div class="quiz-head"><div class="crumb"><span class="crumb-main" id="qMode">学习任务</span></div><div class="counter"><b id="qIndex">0</b><i id="qTotal"></i></div></div>
-      <h1 class="question" id="qText">加载中…</h1>
+      <div class="quiz-head"><div class="crumb"><span class="crumb-main" id="qMode"></span></div><div class="counter"><b id="qIndex">0</b><i id="qTotal"></i></div></div>
+      <h1 class="question" id="qText"><span class="question-body" id="qBody" data-i18n="common.loading">加载中…</span><button class="btn btn-ghost focusable read-aloud-btn" id="readAloudBtn" data-action="read-aloud" style="display:none" data-i18n-aria-label="common.readQuestion" aria-label="朗读题目"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg><span data-i18n="common.readAloud">朗读</span></button></h1>
       <div id="qMedia" class="question-media"></div>
       <div class="options" id="qOptions"></div>
       <div class="pool-status" id="qPool"></div>
-      <div class="feedback" id="qFeedback" role="status" aria-live="polite"><div class="fb-icon" id="fbIcon"></div><div class="fb-body"><div class="fb-title" id="fbTitle"></div><div class="fb-answer" id="fbAnswer"></div><div class="fb-tip" id="fbTip"></div></div><div class="fb-actions"><button class="btn btn-ghost focusable fb-read-btn" id="fbReadAloud" data-action="read-aloud" style="display:none">朗读</button><button class="btn btn-primary focusable" id="fbNext" data-action="next">继续</button></div></div>
-      <div class="quiz-foot"><div class="dots-progress" id="qDots"></div><div class="quiz-foot-right"><button class="btn btn-ghost focusable" id="quizBackHubBtn" data-action="back-hub" style="display:none">返回学习中心</button><button class="btn btn-ghost focusable read-aloud-btn" id="readAloudBtn" data-action="read-aloud" style="display:none">朗读</button><div class="hint"><span class="kbd">◀ ▶ ▲ ▼</span><span class="hint-text">选择</span><span class="kbd">OK</span><span class="hint-text">确认</span><span class="kbd">返回</span><span class="hint-text">回到桌面</span></div></div></div>
+      <div class="feedback" id="qFeedback" role="status" aria-live="polite"><div class="fb-icon" id="fbIcon"></div><div class="fb-body"><div class="fb-title" id="fbTitle"></div><div class="fb-answer" id="fbAnswer"></div><div class="fb-tip" id="fbTip"></div></div><div class="fb-actions"><button class="btn btn-ghost focusable fb-read-btn" id="fbReadAloud" data-action="read-aloud" style="display:none" data-i18n="common.readAloud">朗读</button><button class="btn btn-primary focusable" id="fbNext" data-action="next" data-i18n="common.continue">继续</button></div></div>
+      <div class="quiz-foot"><div class="dots-progress" id="qDots"></div><div class="quiz-foot-right"><div class="hint"><span class="kbd">◀ ▶ ▲ ▼</span><span class="hint-text" data-i18n="hint.select">选择</span><span class="kbd">OK</span><span class="hint-text" data-i18n="hint.confirm">确认</span><span class="kbd" data-i18n="hint.back">返回</span><span class="hint-text" data-i18n="hint.home">回到桌面</span></div></div></div>
     </div>
   </section>
   <section class="screen" id="screen-hub">
     <div class="hub-wrap">
       <div class="hub-top">
         <div class="hub-stats" id="hubStats">
-          <span class="hub-stat hub-stat-streak" id="hubStreak">🔥 连续学习 0 天</span>
-          <span class="hub-stat" id="hubToday">今日已练 0 题</span>
-          <span class="hub-stat" id="hubMastered">已掌握 0 题</span>
+          <span class="hub-stat hub-stat-streak" id="hubStreak"></span>
+          <span class="hub-stat" id="hubToday"></span>
+          <span class="hub-stat" id="hubMastered"></span>
         </div>
         <div class="hub-children" id="hubChildren"></div>
       </div>
       <div class="hub-heading">
-        <h1 class="hub-title" id="hubTitle">自主学习中心</h1>
-        <p class="hub-subtitle" id="hubSubtitle">挑一个喜欢的模式开始练习，错题清零、记忆更牢</p>
+        <h1 class="hub-title" id="hubTitle" data-i18n="hub.title">自主学习中心</h1>
+        <p class="hub-subtitle" id="hubSubtitle" style="display:none"></p>
       </div>
       <div class="hub-grid" id="hubGrid">
         <button class="hub-card focusable" data-action="start-study" data-focus="due">
-          <div class="hub-card-head"><span class="hub-card-emoji">⏰</span><span class="hub-card-badge" id="hubDueBadge">0 道到期</span></div>
-          <div class="hub-card-title">今日记忆复习</div>
-          <div class="hub-card-desc">快忘记时自动提醒，趁热复习记得更牢</div>
+          <div class="hub-card-head"><span class="hub-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></span><span class="hub-card-badge" id="hubDueBadge"></span></div>
+          <div class="hub-card-title" data-i18n="hub.cardDueTitle">今日记忆复习</div>
         </button>
         <button class="hub-card focusable" data-action="start-study" data-focus="wrong" data-memorize="1">
-          <div class="hub-card-head"><span class="hub-card-emoji">📕</span><span class="hub-card-badge hub-badge-warn" id="hubWrongBadge">0 道错题</span></div>
-          <div class="hub-card-title">错题先背再测</div>
-          <div class="hub-card-desc">先看答案与解析背诵一遍，再立即闯关清零</div>
+          <div class="hub-card-head"><span class="hub-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="m14.5 7-5 5"/><path d="m9.5 7 5 5"/></svg></span><span class="hub-card-badge hub-badge-warn" id="hubWrongBadge"></span></div>
+          <div class="hub-card-title" data-i18n="hub.cardWrongTitle">错题先背再测</div>
         </button>
         <button class="hub-card focusable" data-action="start-study" data-focus="memorize">
-          <div class="hub-card-head"><span class="hub-card-emoji">🗂️</span><span class="hub-card-badge" id="hubCardBadge">闪卡速记</span></div>
-          <div class="hub-card-title">闪卡背诵模式</div>
-          <div class="hub-card-desc">先独立回想再翻面核对，四档记忆程度自评</div>
+          <div class="hub-card-head"><span class="hub-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="hub-card-badge" id="hubCardBadge" data-i18n="hub.cardFlashBadge">闪卡速记</span></div>
+          <div class="hub-card-title" data-i18n="hub.cardFlashTitle">闪卡背诵模式</div>
         </button>
         <button class="hub-card focusable" data-action="start-study" data-focus="quiz">
-          <div class="hub-card-head"><span class="hub-card-emoji">🎯</span><span class="hub-card-badge">随时挑战</span></div>
-          <div class="hub-card-title">闯关刷题练习</div>
-          <div class="hub-card-desc">自由刷题自测，挑战更高连续答对纪录</div>
+          <div class="hub-card-head"><span class="hub-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span class="hub-card-badge" data-i18n="hub.cardQuizBadge">随时挑战</span></div>
+          <div class="hub-card-title" data-i18n="hub.cardQuizTitle">闯关刷题练习</div>
         </button>
       </div>
       <div class="hub-foot">
@@ -75,14 +71,14 @@
   <section class="screen" id="screen-pair">
     <div class="pair-wrap">
       <div class="pair-copy">
-        <p class="pair-eyebrow">家长管理</p>
-        <h1 class="pair-title">用手机管理这台设备</h1>
+        <p class="pair-eyebrow" data-i18n="pair.eyebrow">家长管理</p>
+        <h1 class="pair-title" data-i18n="pair.title">用手机管理这台设备</h1>
         <ol class="pair-steps">
-          <li><b>1</b>手机连接与这台设备相同的 WiFi</li>
-          <li><b>2</b>用相机扫描二维码，或在浏览器打开<br><a class="pair-url" id="pairUrl" href="/admin/"></a></li>
-          <li><b>3</b>输入管理密码，即可设置规则、题库与批改</li>
+          <li><b>1</b><span data-i18n="pair.step1">手机连接与这台设备相同的 WiFi</span></li>
+          <li><b>2</b><span data-i18n="pair.step2">用相机扫描二维码，或在浏览器打开</span><br><a class="pair-url" id="pairUrl" href="/admin/"></a></li>
+          <li><b>3</b><span data-i18n="pair.step3">输入管理密码，即可设置规则、题库与批改</span></li>
         </ol>
-        <div class="lock-actions"><button class="btn btn-primary focusable" id="pairOpenLocal" data-action="open-local-admin">本机打开管理面板</button><button class="btn btn-ghost focusable" id="pairCopyUrl" data-action="copy-pair-url">复制地址</button><button class="btn btn-ghost focusable" data-action="quiz">返回答题</button><button class="btn btn-ghost focusable" data-action="permissions">权限设置</button><button class="btn btn-ghost focusable" data-action="password">修改密码</button></div>
+        <div class="lock-actions"><button class="btn btn-primary focusable" id="pairOpenLocal" data-action="open-local-admin" data-i18n="pair.openLocal">本机打开管理面板</button><button class="btn btn-ghost focusable" id="pairCopyUrl" data-action="copy-pair-url" data-i18n="pair.copyUrl">复制地址</button><button class="btn btn-ghost focusable" data-action="quiz" data-i18n="common.backQuiz">返回答题</button><button class="btn btn-ghost focusable" data-action="permissions" data-i18n="pair.permissions">权限设置</button><button class="btn btn-ghost focusable" data-action="password" data-i18n="pair.password">修改密码</button></div>
       </div>
       <div class="qr-box" id="pairQr"></div>
     </div>
@@ -90,9 +86,9 @@
 </main>
 <div class="pin-modal" id="pinModal" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
   <div class="pin-dialog">
-    <h2 class="pin-title" id="pinTitle">输入切换密码</h2>
-    <p class="pin-sub" id="pinSub">请输入该孩子的切换密码（也可输入家长密码）</p>
-    <input class="pin-input" id="pinInput" type="password" inputmode="none" readonly maxlength="20" autocomplete="off" placeholder="请点击下方数字输入密码">
+    <h2 class="pin-title" id="pinTitle" data-i18n="pin.title">输入切换密码</h2>
+    <p class="pin-sub" id="pinSub" data-i18n="pin.sub">请输入该孩子的切换密码（也可输入家长密码）</p>
+    <input class="pin-input" id="pinInput" type="password" inputmode="none" readonly maxlength="20" autocomplete="off" data-i18n-placeholder="pin.placeholder" placeholder="请点击下方数字输入密码">
     <div class="pin-error" id="pinError" role="alert"></div>
     <div class="pin-pad" id="pinPad">
       <button class="btn btn-ghost focusable pin-key" data-action="pin-digit" data-digit="1">1</button>
@@ -104,21 +100,23 @@
       <button class="btn btn-ghost focusable pin-key" data-action="pin-digit" data-digit="7">7</button>
       <button class="btn btn-ghost focusable pin-key" data-action="pin-digit" data-digit="8">8</button>
       <button class="btn btn-ghost focusable pin-key" data-action="pin-digit" data-digit="9">9</button>
-      <button class="btn btn-ghost focusable pin-key pin-key-fn" data-action="pin-clear">清空</button>
+      <button class="btn btn-ghost focusable pin-key pin-key-fn" data-action="pin-clear" data-i18n="pin.clear">清空</button>
       <button class="btn btn-ghost focusable pin-key" data-action="pin-digit" data-digit="0">0</button>
-      <button class="btn btn-ghost focusable pin-key pin-key-fn" data-action="pin-back">退格</button>
+      <button class="btn btn-ghost focusable pin-key pin-key-fn" data-action="pin-back" data-i18n="pin.backspace">退格</button>
     </div>
     <div class="pin-actions">
-      <button class="btn btn-ghost focusable" id="pinCancel" data-action="pin-cancel">取消</button>
-      <button class="btn btn-primary focusable" id="pinConfirm" data-action="pin-confirm">确认切换</button>
+      <button class="btn btn-ghost focusable" id="pinCancel" data-action="pin-cancel" data-i18n="common.cancel">取消</button>
+      <button class="btn btn-primary focusable" id="pinConfirm" data-action="pin-confirm" data-i18n="pin.confirm">确认切换</button>
     </div>
   </div>
 </div>
+<script src="assets/js/i18n.js"></script>
 <script src="assets/js/qrcode.min.js"></script>
 <script src="assets/js/math.js"></script>
 <script src="assets/js/app-core.js"></script>
 <script src="assets/js/app-hub.js"></script>
 <script src="assets/js/app-cards.js"></script>
+<script src="assets/js/app-inline-input.js"></script>
 <script src="assets/js/app-quiz.js"></script>
 <script src="assets/js/app-answer.js"></script>
 <script src="assets/js/app-lock.js"></script>

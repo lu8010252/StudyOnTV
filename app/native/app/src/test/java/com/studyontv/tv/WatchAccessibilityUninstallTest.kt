@@ -1,6 +1,8 @@
 package com.studyontv.tv
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -94,5 +96,57 @@ class WatchAccessibilityUninstallTest {
         assertTrue(WatchAccessibilityService.shouldRequestKeyFilter(true, "Xiaomi", "Xiaomi", "MiTV-MOOQ0"))
         assertTrue(WatchAccessibilityService.shouldRequestKeyFilter(true, "TCL", "TCL", "75Q10G"))
         assertFalse(WatchAccessibilityService.shouldRequestKeyFilter(false, "Xiaomi", "Xiaomi", "MiTV-MOOQ0"))
+    }
+
+    @Test
+    fun detectsPipAndVendorFreeformFloatingVideoOverLearningOrHome() {
+        val self = "com.studyontv.mobile"
+        val douyin = "com.ss.android.ugc.aweme"
+        val course = "com.example.course"
+        val app = WatchAccessibilityService.WINDOW_TYPE_APPLICATION
+        val sys = 3
+
+        // 1. 抖音以画中画（PiP）浮在全屏学习页上 -> 必须识别
+        val pipWindows = listOf(
+            WatchAccessibilityService.WindowSnapshot(self, app, layer = 10, inPictureInPicture = false, width = 1080, height = 2400),
+            WatchAccessibilityService.WindowSnapshot(douyin, app, layer = 10, inPictureInPicture = true, width = 360, height = 640)
+        )
+        assertEquals(
+            douyin,
+            WatchAccessibilityService.findFloatingExternalPackage(pipWindows, self, self) { it == course }
+        )
+
+        // 2. 抖音以厂商自由小窗（layer 高于学习页）浮在上方 -> 必须识别
+        val freeformWindows = listOf(
+            WatchAccessibilityService.WindowSnapshot(self, app, layer = 10, inPictureInPicture = false, width = 1080, height = 2400),
+            WatchAccessibilityService.WindowSnapshot(douyin, app, layer = 25, inPictureInPicture = false, width = 420, height = 720)
+        )
+        assertEquals(
+            douyin,
+            WatchAccessibilityService.findFloatingExternalPackage(freeformWindows, self, self) { it == course }
+        )
+
+        // 3. 切页过渡期间位于底层的普通应用（layer 低于学习页且非 PiP）、0 尺寸窗口、系统窗口、白名单网课 -> 一律不误报
+        val safeWindows = listOf(
+            WatchAccessibilityService.WindowSnapshot(douyin, app, layer = 5, inPictureInPicture = false, width = 1080, height = 2400),
+            WatchAccessibilityService.WindowSnapshot(self, app, layer = 10, inPictureInPicture = false, width = 1080, height = 2400),
+            WatchAccessibilityService.WindowSnapshot(course, app, layer = 25, inPictureInPicture = false, width = 420, height = 720),
+            WatchAccessibilityService.WindowSnapshot("com.android.systemui", sys, layer = 99, inPictureInPicture = false, width = 1080, height = 100),
+            WatchAccessibilityService.WindowSnapshot(douyin, app, layer = 30, inPictureInPicture = false, width = 0, height = 0)
+        )
+        assertNull(
+            WatchAccessibilityService.findFloatingExternalPackage(safeWindows, self, self) { it == course }
+        )
+
+        // 4. 抖音小窗浮在手机桌面上方 -> 同样识别，避免回桌面偷看
+        val home = "com.miui.home"
+        val homeFloating = listOf(
+            WatchAccessibilityService.WindowSnapshot(home, app, layer = 2, inPictureInPicture = false, width = 1080, height = 2400),
+            WatchAccessibilityService.WindowSnapshot(douyin, app, layer = 20, inPictureInPicture = false, width = 400, height = 700)
+        )
+        assertEquals(
+            douyin,
+            WatchAccessibilityService.findFloatingExternalPackage(homeFloating, home, self) { it == home }
+        )
     }
 }

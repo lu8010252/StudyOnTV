@@ -90,17 +90,51 @@ class UpdaterTest {
     }
 
     @Test
-    fun installingStateAutoConvergesToIdleAfterTtl() {
+    fun installingStateTurnsIntoRetryableErrorAfterTtl() {
         val t0 = 2_000_000L
         Updater.updateInstallState("installing", 100, "请在设备屏幕上确认安装", "0.5.5", nowMs = t0)
         // Before TTL (60s): remains installing
         assertEquals("installing", Updater.currentInstallSnapshot(t0 + Updater.INSTALLING_TTL_MS - 1L).state)
-        // At/after TTL: automatically converges back to idle so Web UI stops polling and unlocks button
+        // At/after TTL: cannot silently go back to idle, otherwise the parent panel loses the "waiting for confirmation" state
         val expired = Updater.currentInstallSnapshot(t0 + Updater.INSTALLING_TTL_MS)
-        assertEquals("idle", expired.state)
-        assertEquals(0, expired.progress)
-        assertEquals("", expired.message)
+        assertEquals("error", expired.state)
+        assertEquals(100, expired.progress)
+        assertTrue(expired.message.contains("安装尚未完成"))
+        assertEquals("0.5.5", expired.version)
+        // Still retryable immediately after the stale state is surfaced
         assertTrue(Updater.tryBeginInstall("0.5.5", nowMs = t0 + Updater.INSTALLING_TTL_MS + 1L))
+    }
+
+    @Test
+    fun restoredInstallingSnapshotBecomesVisibleErrorOnlyWhenTargetIsStillNewer() {
+        val t0 = 5_000_000L
+        val installing = Updater.InstallSnapshot(
+            state = "installing",
+            progress = 100,
+            message = "请在设备屏幕上确认安装",
+            version = "0.5.19",
+            updatedAtMs = t0
+        )
+
+        // Process restarted while still on the old version: surface it as a retryable error instead of idle
+        val restored = InstallStateStore.reconcile(installing, "0.5.16", t0 + 10_000L)
+        assertEquals("error", restored?.state)
+        assertEquals("0.5.19", restored?.version)
+        assertTrue(restored!!.message.contains("上次安装未完成"))
+        assertTrue(restored.message.contains("0.5.19"))
+
+        // Install actually succeeded: current version already caught up, so the stale snapshot must be dropped
+        assertNull(InstallStateStore.reconcile(installing, "0.5.19", t0 + 10_000L))
+        assertNull(InstallStateStore.reconcile(installing, "0.5.20", t0 + 10_000L))
+
+        // A real failure message should survive a restart unchanged
+        val failed = installing.copy(state = "error", message = "安装已取消")
+        assertEquals(failed, InstallStateStore.reconcile(failed, "0.5.16", t0 + 10_000L))
+        assertNull(InstallStateStore.reconcile(failed, "0.5.19", t0 + 10_000L))
+
+        // Non-install states are ignored
+        assertNull(InstallStateStore.reconcile(Updater.InstallSnapshot(), "0.5.16", t0))
+        assertNull(InstallStateStore.reconcile(installing.copy(state = "downloading"), "0.5.16", t0))
     }
 
     @Test

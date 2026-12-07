@@ -37,6 +37,30 @@ internal object UpdateDownload {
         }
     }
 
+    internal fun attach(ctx: Context) = InstallStateStore.attach(ctx)
+
+    /** 进程启动时调用：恢复上次未完成的在线安装状态，避免面板重启后直接回到 idle。 */
+    fun restoreInstallState(ctx: Context, nowMs: Long = System.currentTimeMillis()) {
+        val saved = InstallStateStore.load(ctx)
+        val reconciled = saved?.let { InstallStateStore.reconcile(it, Updater.currentVersion(ctx), nowMs) }
+        if (reconciled == null) {
+            if (saved != null) {
+                clearReadyApk(ctx)
+                Prefs.setUpdateInstallError(ctx, "")
+                Prefs.setUpdateInProgress(ctx, false)
+            }
+            resetInstallState()
+            return
+        }
+        installSnapshotRef.set(reconciled)
+        InstallStateStore.persist(reconciled)
+        Prefs.setUpdateInProgress(ctx, false)
+        Diag.warn(
+            "Install",
+            "restored install state=${reconciled.state} target=${reconciled.version} current=${Updater.currentVersion(ctx)}"
+        )
+    }
+
     /** 开启后台自动下载时，非强制更新必须等安装包下载校验就绪后再弹提示；关闭自动下载或强制更新时立即提示。 */
     fun shouldPromptOnDevice(autoDownload: Boolean, apkReady: Boolean, force: Boolean): Boolean =
         force || !autoDownload || apkReady
@@ -116,8 +140,19 @@ internal object UpdateDownload {
         if (current.state == "installing" && current.updatedAtMs > 0L &&
             nowMs - current.updatedAtMs >= Updater.INSTALLING_TTL_MS
         ) {
-            val idle = Updater.InstallSnapshot()
-            if (installSnapshotRef.compareAndSet(current, idle)) return idle
+            // 以前这里会悄悄回到 idle，家长面板就再也看不到「等待确认」。
+            // 超时只代表没收到安装结果，不能当成没发生过：转成可重试的 error 继续显示。
+            val stale = Updater.InstallSnapshot(
+                state = "error",
+                progress = 100,
+                message = "安装尚未完成：如果电视上仍在确认安装，请完成确认；否则点「重试更新」再试一次。",
+                version = current.version,
+                updatedAtMs = current.updatedAtMs
+            )
+            if (installSnapshotRef.compareAndSet(current, stale)) {
+                InstallStateStore.persist(stale)
+                return stale
+            }
             return installSnapshotRef.get()
         }
         return current
@@ -125,6 +160,7 @@ internal object UpdateDownload {
 
     fun resetInstallState() {
         installSnapshotRef.set(Updater.InstallSnapshot())
+        InstallStateStore.clear()
     }
 
     fun updateInstallState(
@@ -136,6 +172,7 @@ internal object UpdateDownload {
     ): Updater.InstallSnapshot {
         val next = Updater.InstallSnapshot(state, progress.coerceIn(0, 100), message, version, nowMs)
         installSnapshotRef.set(next)
+        InstallStateStore.persist(next)
         return next
     }
 
@@ -146,10 +183,12 @@ internal object UpdateDownload {
         message: String,
         version: String,
         nowMs: Long = System.currentTimeMillis()
-    ): Boolean = installSnapshotRef.compareAndSet(
-        expected,
-        Updater.InstallSnapshot(state, progress.coerceIn(0, 100), message, version, nowMs)
-    )
+    ): Boolean {
+        val next = Updater.InstallSnapshot(state, progress.coerceIn(0, 100), message, version, nowMs)
+        val updated = installSnapshotRef.compareAndSet(expected, next)
+        if (updated) InstallStateStore.persist(next)
+        return updated
+    }
 
     fun onInstallPendingUserAction(nowMs: Long = System.currentTimeMillis()) {
         val cur = currentInstallSnapshot(nowMs)
@@ -199,7 +238,11 @@ internal object UpdateDownload {
                 version = version,
                 updatedAtMs = nowMs
             )
-            if (installSnapshotRef.compareAndSet(current, next)) return true
+            if (installSnapshotRef.compareAndSet(current, next)) {
+                // 新一轮安装开始，旧失败/交接快照作废，避免重启后误报上一轮的错误
+                InstallStateStore.clear()
+                return true
+            }
         }
     }
 

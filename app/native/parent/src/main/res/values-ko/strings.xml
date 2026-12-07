@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV 보호자</string>
+    <string name="brand_short">StudyOnTV</string>
+
+    <!-- Common -->
+    <string name="common_cancel">취소</string>
+    <string name="common_back">뒤로</string>
+    <string name="common_retry">다시 시도</string>
+    <string name="common_refresh">새로고침</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">언어</string>
+    <string name="lang_dialog_title">앱 언어</string>
+    <string name="lang_follow_system">시스템 설정 따르기</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">기기 추가</string>
+    <string name="home_section_devices">기기 목록</string>
+    <string name="home_no_wifi">Wi-Fi에 연결되어 있지 않습니다</string>
+    <string name="home_scanning">기기 검색 중…</string>
+    <string name="home_online_count">온라인 %1$d대</string>
+    <string name="home_total_count">총 %1$d대</string>
+    <string name="home_empty_title">아직 찾은 기기가 없습니다</string>
+    <string name="home_manual_ip_btn">IP 직접 입력</string>
+    <string name="home_badge_online">온라인</string>
+    <string name="home_badge_offline">오프라인</string>
+    <string name="home_badge_pinned">고정됨</string>
+    <string name="home_type_tv">TV</string>
+    <string name="home_type_mobile">태블릿 / 휴대폰</string>
+    <string name="home_questions_count">문제 %1$d개</string>
+    <string name="home_manual_dialog_title">기기 추가</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP 또는 도메인 (예: 192.168.1.88)</string>
+    <string name="home_manual_connect">연결</string>
+    <string name="home_manual_err_local">로컬 네트워크(LAN) IP 주소만 지원됩니다</string>
+    <string name="home_manual_err_any">올바른 IP 주소 또는 도메인을 입력해 주세요</string>
+    <string name="home_connecting">%1$s에 연결 중…</string>
+    <string name="home_connected">\"%1$s\"에 연결되었습니다</string>
+    <string name="home_connect_failed">%1$s에 연결할 수 없습니다. 기기에서 StudyOnTV가 실행 중인지 확인해 주세요.</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">주소 복사</string>
+    <string name="console_offline_title">\"%1$s\"에 연결할 수 없습니다</string>
+    <string name="console_offline_desc">기기에서 StudyOnTV가 실행 중이고 네트워크에 연결되어 있는지 확인해 주세요</string>
+    <string name="console_fix_perms">권한 복구</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">무선 설치</string>
+    <string name="adb_section_target">대상 기기</string>
+    <string name="adb_section_action">작업</string>
+    <string name="adb_guide_title">기기 디버깅 켜는 방법</string>
+    <string name="adb_ip_label">기기 IP</string>
+    <string name="adb_ip_hint">예: 192.168.31.66</string>
+    <string name="adb_scan_btn">기기 스캔</string>
+    <string name="adb_mode_install">설치 및 권한 부여</string>
+    <string name="adb_mode_fix">권한만 복구</string>
+    <string name="adb_version_label">버전</string>
+    <string name="adb_src_tv">TV / 셋톱박스 버전</string>
+    <string name="adb_src_mobile">휴대폰 / 태블릿 버전</string>
+    <string name="adb_src_local">로컬 APK 파일…</string>
+    <string name="adb_local_selected">선택됨: %1$s</string>
+    <string name="adb_btn_start_install">설치 시작</string>
+    <string name="adb_btn_start_fix">복구 시작</string>
+    <string name="adb_btn_running">실행 중…</string>
+    <string name="adb_progress_title">진행 상황</string>
+    <string name="adb_approval_banner">기기 화면에서 \"항상 허용\"을 눌러 주세요</string>
+    <string name="adb_open_console">관리 패널 열기</string>
+    <string name="adb_candidate_not_installed"> · 미설치</string>
+    <string name="adb_toast_filled">%1$s 입력됨</string>
+    <string name="adb_state_running">진행 중</string>
+    <string name="adb_state_ok">완료</string>
+    <string name="adb_state_warn">알림</string>
+    <string name="adb_state_fail">실패</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">새 버전 v%1$s</string>
+    <string name="updater_current_and_notes">현재 버전 v%1$s\n\n%2$s\n\n업데이트해도 저장된 모든 기기는 그대로 유지됩니다.</string>
+    <string name="updater_default_notes">사용성 개선 및 버그 수정</string>
+    <string name="updater_btn_download_pgyer">다운로드 (Pgyer)</string>
+    <string name="updater_btn_download">다운로드</string>
+    <string name="updater_btn_later">나중에</string>
+    <string name="updater_btn_details">자세히</string>
+    <string name="updater_btn_dismiss">닫기</string>
+    <string name="updater_badge_available">업데이트</string>
+    <string name="updater_keep_devices">업데이트해도 저장된 모든 기기가 유지됩니다</string>
+    <string name="updater_no_browser_copied">브라우저를 찾을 수 없어 다운로드 링크를 복사했습니다</string>
+</resources>

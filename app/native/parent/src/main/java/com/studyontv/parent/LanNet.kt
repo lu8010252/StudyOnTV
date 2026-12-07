@@ -289,8 +289,11 @@ object LanNet {
         return candidates
     }
 
-    /** 主动发送 UDP 18099 广播探测家里已装 StudyOnTV 的电视与平板。 */
-    fun discoverStudyOnTvDevices(timeoutMs: Long = 1200L): List<DiscoveredDevice> {
+    /** 主动发送 UDP 18099 广播探测家里已装 StudyOnTV 的电视与平板，支持每收到一台立即流式回调。 */
+    fun discoverStudyOnTvDevices(
+        timeoutMs: Long = 1200L,
+        onFound: ((DiscoveredDevice) -> Unit)? = null
+    ): List<DiscoveredDevice> {
         val waitMs = timeoutMs.coerceIn(300L, 4000L)
         val found = LinkedHashMap<String, DiscoveredDevice>()
         val payload = JSONObject().put("magic", MAGIC_DISCOVER).toString().toByteArray(Charsets.UTF_8)
@@ -317,7 +320,12 @@ object LanNet {
                         sock.receive(pkt)
                         val senderIp = pkt.address?.hostAddress.orEmpty()
                         val dev = parsePeerPacket(pkt.data, pkt.length, senderIp)
-                        if (dev != null) found[dev.id] = dev
+                        if (dev != null) {
+                            val prev = found.put(dev.id, dev)
+                            if (prev == null || prev.ip != dev.ip || prev.port != dev.port) {
+                                onFound?.invoke(dev)
+                            }
+                        }
                     } catch (_: SocketTimeoutException) {
                     } catch (_: Exception) {
                         break
@@ -378,9 +386,13 @@ object LanNet {
 
     /**
      * 并发扫描本机所在 `/24` 局域网中开放无线 ADB（默认 TCP 5555）的设备，
-     * 并附带探测是否已安装 StudyOnTV（8099）以便前端标注「可升级/修权限」。
+     * 每命中一台立即通过 [onFound] 流式回调上屏，不再让用户干等整段超时。
      */
-    fun scanAdbDevices(port: Int = DEFAULT_ADB_PORT, connectTimeoutMs: Int = 260): List<AdbCandidate> {
+    fun scanAdbDevices(
+        port: Int = DEFAULT_ADB_PORT,
+        connectTimeoutMs: Int = 260,
+        onFound: ((AdbCandidate) -> Unit)? = null
+    ): List<AdbCandidate> {
         val candidates = buildSubnetScanIps(localPrivateIpv4Addresses())
         if (candidates.isEmpty()) return emptyList()
         val found = CopyOnWriteArrayList<AdbCandidate>()
@@ -398,14 +410,14 @@ object LanNet {
                     }
                     if (open) {
                         val hello = probeHello(ip, DEFAULT_HTTP_PORT, timeoutMs = 600)
-                        found.add(
-                            AdbCandidate(
-                                ip = ip,
-                                port = port,
-                                studyOnTvName = hello?.name.orEmpty(),
-                                studyOnTvVersion = hello?.version.orEmpty()
-                            )
+                        val item = AdbCandidate(
+                            ip = ip,
+                            port = port,
+                            studyOnTvName = hello?.name.orEmpty(),
+                            studyOnTvVersion = hello?.version.orEmpty()
                         )
+                        found.add(item)
+                        onFound?.invoke(item)
                     }
                 }
             }

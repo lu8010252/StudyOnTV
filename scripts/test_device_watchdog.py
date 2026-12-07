@@ -69,6 +69,7 @@ class WatchdogTest(unittest.TestCase):
         result = self.watchdog(mock).ensure()
         self.assertEqual(result["actions"], ["start_application"])
         self.assertEqual(len(mock.mutations()), 1)
+        self.assertIn("watchdog_revive", mock.mutations()[0])
 
     def test_sleeping_or_unknown_never_launches_or_changes_permissions(self):
         for power in ["Asleep", "Dozing", "unknown"]:

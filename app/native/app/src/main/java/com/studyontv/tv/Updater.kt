@@ -136,6 +136,7 @@ object Updater {
     internal fun currentInstallSnapshot(nowMs: Long = System.currentTimeMillis()): InstallSnapshot =
         UpdateDownload.currentInstallSnapshot(nowMs)
     internal fun resetInstallState() = UpdateDownload.resetInstallState()
+    internal fun restoreInstallState(ctx: Context) = UpdateDownload.restoreInstallState(ctx)
     internal fun updateInstallState(
         state: String,
         progress: Int,
@@ -330,7 +331,11 @@ object Updater {
         val info = effectiveCachedInfo(cachedInfo(ctx), LocalOnlyGuard.enabled)
         val hasUpdate = newerThanCurrent(ctx, info) != null
         val snap = currentInstallSnapshot().let { cur ->
-            if (!hasUpdate && cur.state == "installing") {
+            // 当前版本已经追上快照里的目标版本（安装成功），或快照没有目标版本且已经无更新可装：
+            // 清掉旧状态，避免成功更新后还显示「等待确认 / 安装未完成」。
+            val targetInstalled = cur.version.isNotBlank() && !isNewer(cur.version, currentVersion(ctx))
+            val staleWithoutTarget = !hasUpdate && cur.version.isBlank()
+            if (cur.state != "idle" && (targetInstalled || staleWithoutTarget)) {
                 resetInstallState()
                 InstallSnapshot()
             } else cur

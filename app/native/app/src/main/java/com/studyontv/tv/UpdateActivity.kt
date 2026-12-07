@@ -33,8 +33,13 @@ class UpdateActivity : Activity() {
     private var autoRetried = false
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UpdateDownload.attach(this)
         UpdateDownload.cancelInstallReadyNotification(this)
         if (LocalOnlyGuard.enabled) {
             finish()
@@ -69,14 +74,14 @@ class UpdateActivity : Activity() {
             setPadding(dp(if (tv) 32 else 20), dp(if (tv) 44 else 28), dp(if (tv) 32 else 20), dp(30))
         }
         val preReady = preDownloadedApkPath.isNotEmpty()
-        content.addView(TvUi.text(this, if (tv) "题了个题 · TV" else "题了个题", 14f, palette.text3))
-        content.addView(TvUi.text(this, if (preReady) "新版本已下载好" else "发现新版本", 15f, palette.text2).apply {
+        content.addView(TvUi.text(this, getString(if (tv) R.string.app_name_tv else R.string.app_name), 14f, palette.text3))
+        content.addView(TvUi.text(this, getString(if (preReady) R.string.update_ready_title else R.string.update_found_title), 15f, palette.text2).apply {
             setPadding(0, dp(18), 0, 0)
         })
         content.addView(TvUi.text(this, "v$latest", if (tv) 46f else 38f, palette.text, true).apply {
             setPadding(0, dp(2), 0, 0)
         })
-        content.addView(TvUi.text(this, "当前 v$current" + if (force) " · 需要更新后才能继续" else "", 14f, palette.text3).apply {
+        content.addView(TvUi.text(this, getString(R.string.update_current_version, current) + if (force) getString(R.string.update_force_suffix) else "", 14f, palette.text3).apply {
             setPadding(0, dp(6), 0, dp(22))
         })
 
@@ -85,7 +90,7 @@ class UpdateActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(22), dp(18), dp(22), dp(18))
                 background = solid(palette.surface, 20)
-                addView(TvUi.text(context, "更新内容", 12f, palette.text3))
+                addView(TvUi.text(context, getString(R.string.update_release_notes), 12f, palette.text3))
                 val note = TvUi.text(context, notes, if (tv) 17f else 15f, palette.text).apply {
                     setLineSpacing(dp(7).toFloat(), 1.12f)
                     setPadding(0, dp(8), 0, 0)
@@ -108,7 +113,7 @@ class UpdateActivity : Activity() {
 
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var go: android.widget.Button
-        go = TvUi.button(this, "立即更新", true) {
+        go = TvUi.button(this, getString(R.string.update_btn_now), true) {
             autoRetried = false   // 用户主动重试时，重新给一次自动补装的机会
             startUpdate(url, go, progress)
         }
@@ -119,10 +124,10 @@ class UpdateActivity : Activity() {
 
         val secondary = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         if (!force) {
-            secondary.addView(TvUi.button(this, "以后再说") { finish() },
+            secondary.addView(TvUi.button(this, getString(R.string.update_btn_later)) { finish() },
                 LinearLayout.LayoutParams(0, dp(if (tv) 52 else 48), 1f))
         }
-        secondary.addView(TvUi.button(this, "手动下载") {
+        secondary.addView(TvUi.button(this, getString(R.string.update_btn_manual)) {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + Updater.OWNER_REPO + "/releases/latest")))
             } catch (e: Exception) {
@@ -137,7 +142,7 @@ class UpdateActivity : Activity() {
 
         status = TvUi.text(
             this,
-            if (preReady) "安装包已下载完成，覆盖安装不会丢失题库和设置" else "下载后覆盖安装，题库和设置不会丢",
+            getString(if (preReady) R.string.update_status_pre_ready else R.string.update_status_default),
             12f,
             palette.text3
         ).apply {
@@ -167,12 +172,12 @@ class UpdateActivity : Activity() {
             installHandedOff = false
             Prefs.setUpdateInProgress(this, false)
             Updater.updateInstallState("error", 100, error, targetVersion)
-            status.text = "$error。可以点「立即更新」再试一次，或用「手动下载」装。"
+            status.text = getString(R.string.update_status_install_err, error)
             goButton?.isEnabled = true
-            goButton?.text = "重试安装"
+            goButton?.text = getString(R.string.update_btn_retry_install)
         } else if (!ApkInstaller.canInstall(this)) {
-            goButton?.text = "去允许安装应用"
-            status.text = "这套电视系统默认禁止应用自己安装更新，需要先允许「题了个题」安装应用"
+            goButton?.text = getString(R.string.update_btn_allow_install)
+            status.text = getString(R.string.update_status_need_perm)
         } else if (installHandedOff) {
             // 交接后回到前台：安装成功时系统会先替换并停掉本进程，能执行到这里基本等于
             // 「用户取消了确认页」或「系统丢了这次安装」。这里不再立刻把按钮点回来
@@ -180,10 +185,10 @@ class UpdateActivity : Activity() {
             // 统一交给 onHandoffTimeout 决定是重试还是提示手动安装。
             val target = System.currentTimeMillis() + HANDOFF_RESUME_GRACE_MS
             if (probeDeadline <= 0L || target < probeDeadline) probeDeadline = target
-            status.text = "等待系统完成安装…"
-        } else if (goButton?.text?.toString() == "去允许安装应用") {
+            status.text = getString(R.string.update_status_waiting_system)
+        } else if (goButton?.text?.toString() == getString(R.string.update_btn_allow_install)) {
             goButton?.let { refreshPrimaryButtonLabel(it) }
-            status.text = "下载后覆盖安装，题库和设置不会丢"
+            status.text = getString(R.string.update_status_default)
         }
     }
 
@@ -218,8 +223,8 @@ class UpdateActivity : Activity() {
         Thread {
             val downloaded = try { hasValidCachedApk() } catch (_: Exception) { false }
             runOnUiThread {
-                if (!isFinishing && button.isEnabled && (button.text == "立即更新" || button.text == "去允许安装应用" || button.text == "正在安装…")) {
-                    button.text = if (downloaded) "立即安装" else "立即更新"
+                if (!isFinishing && button.isEnabled && (button.text == getString(R.string.update_btn_now) || button.text == getString(R.string.update_btn_allow_install) || button.text == getString(R.string.update_btn_installing))) {
+                    button.text = getString(if (downloaded) R.string.update_btn_install_now else R.string.update_btn_now)
                 }
             }
         }.apply { isDaemon = true }.start()
@@ -329,7 +334,8 @@ class UpdateActivity : Activity() {
                     runOnUiThread {
                         if (installed) {
                             button.text = "正在安装…"
-                            armInstallProbe(button)
+                            // 会话安装有系统结果回调；再开 versionCode 轮询会在慢安装时误判失败并重复提交
+                            if (!ApkInstaller.lastInstallUsedSession) armInstallProbe(button)
                         } else {
                             button.isEnabled = true
                             button.text = "安装失败，重试"
@@ -359,7 +365,8 @@ class UpdateActivity : Activity() {
                 runOnUiThread {
                     if (installed) {
                         button.text = "正在安装…"
-                        armInstallProbe(button)
+                        // 会话安装有系统结果回调，不再用 versionCode 轮询兜底
+                        if (!ApkInstaller.lastInstallUsedSession) armInstallProbe(button)
                     } else {
                         button.isEnabled = true
                         button.text = if (file == null) "下载失败，重试" else "安装失败，重试"

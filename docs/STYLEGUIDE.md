@@ -1,6 +1,6 @@
 # StudyOnTV UI 设计规范（Style Guide）
 
-> 借鉴自 `stablyai/orca/docs/STYLEGUIDE.md`，围绕 StudyOnTV 的三大界面（`parent-ui/` 家长面板、`app/web/` TV/平板学习页、`app/native/parent/` 原生家长端 App）定制。
+> 围绕 StudyOnTV 的三大界面（`parent-ui/` 家长面板、`app/web/` TV/平板学习页、`app/native/parent/` 原生家长端 App）定制。
 > 视觉 Token 数值的唯一真相源在 [`parent-ui/src/theme.css`](../parent-ui/src/theme.css)；本文档约定**角色与规则**，不重复抄录具体色值。
 
 ## 核心气质：单色克制，清晰可读
@@ -16,19 +16,19 @@
 ## 颜色与 Token 规则
 
 - 颜色必须以 **表面（surface）+ 前景（foreground）** 成对使用，确保浅色与深色模式都满足对比度：
-  - `background`：页面底布；`card`：抬起的卡片面板；`popover`：悬浮菜单与弹窗；`input`：仅用于表单控件边框/底色。
-  - `primary`（全站唯一蓝色强调色）：**仅用于当前流程中唯一的主确认操作**，不用于装饰性徽章、普通悬停或次级按钮。
+  - `background`：页面底布（浅 `#F7F8FA` / 深 `#0F1218`）；`card`：抬起的卡片面板（浅 `#FFFFFF` / 深 `#171B24`）；`popover`：悬浮菜单与弹窗；`input`：仅用于表单控件边框/底色。
+  - `primary`（全站唯一现代蓝色强调色：浅 `#2563EB` / 深 `#60A5FA`）：**仅用于当前流程中唯一的主确认操作与导航激活态**，不用于装饰性徽章或次级按钮；其余状态沿用在线绿、提醒琥珀、危险红与统计图表。
   - `secondary`：同级次要按钮；`accent`：ghost 按钮与列表行悬停/激活底色，不用于实心大按钮。
   - `muted-foreground`：辅助说明、次要元数据、占位文字，不用于正文主体。
   - `destructive`：删除、清空、不可逆操作与错误态；**绝不用于「取消 / 返回 / 关闭」**。
-  - `border`：1px 发丝分割线；`ring`：仅用于键盘/遥控器 `focus-visible` 焦点环，不做常驻装饰边。
+  - `border`：1px 发丝分割线（深色 `rgba(255,255,255,0.08)`）；`ring`：仅用于键盘/遥控器 `focus-visible` 焦点环，不做常驻装饰边。
 - 需要浅色底或微调色阶时，优先用 `color-mix(in srgb, var(--token) N%, var(--background))` 基于现有 Token 派生，自动保证浅/深色对称；禁止为了一个卡片新建一次性 hex 色值。
 - 新增 Token 时必须在 `theme.css` 的 `:root`、`.dark` 和 `@theme inline` 三处同时登记。
 
 ## 排版与密度
 
-- 常规正文 `14px`，侧边栏与密集列表行 `13px`，次要元数据 `12px`，微标 `11px`；数字与倒计时统一 `tabular-nums` 防跳动。
-- 圆角遵循全站基准（见 `theme.css`）：常规控件（按钮/输入框/下拉）`4px`–`8px`，卡片与弹窗容器 `8px`–`12px`，避免过度夸张的大圆角泡感。
+- 常规正文 `14px`，侧边栏与密集列表行 `13px`，次要元数据 `12px`，微标 `11px`（`text-2xs`）；数字与倒计时统一 `tabular-nums` 防跳动。
+- 圆角遵循全站基准（见 `theme.css`）：常规控件（按钮/输入框/下拉）`6px`–`8px`，卡片与分组容器 `10px`–`12px`，浮层/抽屉 `12px`–`16px`。
 - 图标统一使用 `lucide-react`（默认 `size-4`、继承文字颜色），加载态统一 `<Loader2 className="size-4 animate-spin" />`。
 
 ## 交互与文案纪律（UX Rules）
@@ -56,4 +56,4 @@
 
 - **触屏与桌面兼顾（`parent-ui/`）**：只在桌面悬停才显露的操作按钮，必须使用 `@custom-variant can-hover` 包裹，确保在手机/平板浏览器与家长端 WebView 里始终可见可点；移动端输入框字号不小于 `16px` 防止 iOS 自动放大。
 - **电视 10 英尺体验（`app/web/`）**：所有可交互元素支持方向键线性移动与高对比焦点环，远距可读，不依赖悬停与精细点击；严禁使用 ES6+ 语法。
-- **原生家长端 App（`app/native/parent/`）**：配色与层级对齐 `parent-ui/src/theme.css`——浅色背景 `#FAFAFB` / 卡片 `#FFFFFF` / 发丝边框 `#E4E7EC` / 唯一蓝主操作 `#2563EB`（深色背景 `#111318` / 卡片 `#191D24` / 边框 `#2A303B` / 主蓝 `#60A5FA`），确保从原生设备列表进入 WebView 家长面板时视觉风格连贯统一。
+- **原生家长端 App（`app/native/parent/`）**：与 `parent-ui/src/theme.css` 保持同一套现代蓝灰体系——浅色分组页底 `#F7F8FA` / 纯白圆角卡片 `#FFFFFF` / 唯一主蓝 `#2563EB`（深色页底 `#0F1218` / 卡片 `#171B24` / 主蓝 `#60A5FA`），用 `8dp` 语义状态圆点区分在线/离线，从原生设备列表进入 WebView 家长面板实现无缝衔接。

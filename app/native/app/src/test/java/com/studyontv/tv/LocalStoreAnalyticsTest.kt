@@ -45,4 +45,40 @@ class LocalStoreAnalyticsTest {
         // Shanghai midnight (2026-06-16 00:00+08 = 2026-06-15 16:00Z) is 12h after NY midnight (2026-06-15 00:00-04 = 2026-06-15 04:00Z)
         assertEquals(12L * 3600_000L, shanghaiStart - nyStart)
     }
+
+    @Test
+    fun questionOrderNewFirstPrioritizesUnansweredAndRespectsSpacedWrongOnly() {
+        val nowMs = 1_700_000_000_000L
+        val sql = buildQuestionOrderSql(
+            nowMs = nowMs,
+            spaced = true,
+            spacedWrongOnly = true,
+            sortBy = "random",
+            wrongFirst = false,
+            coverageFirst = true,
+            newFirst = true
+        )
+        val newTier = "CASE WHEN COALESCE(stats.answered,0)=0 AND COALESCE(stats.presented,0)=0 THEN 0 WHEN COALESCE(stats.answered,0)=0 THEN 1 ELSE 2 END"
+        val coverageTier = "CASE WHEN COALESCE(stats.correct,0)=0 THEN 0 ELSE 1 END"
+        val spacedWrongDue = "progress.due_at<=$nowMs AND (stats.last_correct=0 OR COALESCE(stats.answered,0)>COALESCE(stats.correct,0))"
+
+        val newIdx = sql.indexOf(newTier)
+        val covIdx = sql.indexOf(coverageTier)
+        val dueIdx = sql.indexOf(spacedWrongDue)
+        assertTrue("newFirst tier missing: $sql", newIdx == 0)
+        assertTrue("coverageFirst must follow newFirst: $sql", covIdx > newIdx)
+        assertTrue("spaced wrong_only due clause must follow newFirst/coverageFirst: $sql", dueIdx > covIdx)
+
+        val allSpaced = buildQuestionOrderSql(
+            nowMs = nowMs,
+            spaced = true,
+            spacedWrongOnly = false,
+            sortBy = "random",
+            wrongFirst = false,
+            coverageFirst = false,
+            newFirst = false
+        )
+        assertTrue("spaced all mode should not restrict due_at to missed questions: $allSpaced", allSpaced.contains("CASE WHEN progress.due_at<=$nowMs THEN 0"))
+        assertFalse(allSpaced.contains("COALESCE(stats.answered,0)>COALESCE(stats.correct,0)"))
+    }
 }

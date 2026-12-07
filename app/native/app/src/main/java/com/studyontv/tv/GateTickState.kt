@@ -22,5 +22,7 @@ data class GateTickState(
     /** 是否计入使用时长 */
     val active: Boolean,
     /** 是否有需要拦截的场景（前台应用不可豁免） */
-    val protecting: Boolean
+    val protecting: Boolean,
+    /** 手机/平板上检测到第三方画中画或厂商小窗正浮在本应用学习页或桌面之上 */
+    val floatingCoexist: Boolean = false
 )

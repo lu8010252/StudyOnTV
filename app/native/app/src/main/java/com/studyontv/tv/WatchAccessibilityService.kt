@@ -12,6 +12,7 @@ class WatchAccessibilityService : AccessibilityService() {
     /** 当前的按键过滤状态；只在需要拦 Home / 任务键时打开（#162） */
     private var keyFilterOn = false
     private var keyFilterApplied = false
+    private var lastWindowsCheckAt = 0L
 
     /**
      * 打开 / 关闭系统级按键过滤。
@@ -49,6 +50,14 @@ class WatchAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!DeviceBridge.isTv(this) && Foreground.learningActivity() != null && now - lastWindowsCheckAt >= 350L) {
+                lastWindowsCheckAt = now
+                GateService.onForegroundChanged(this, null)
+            }
+            return
+        }
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (pkg != null && (pkg.contains("inputmethod") || pkg.contains("keyboard") || Foreground.isInputMethod(this, pkg))) return
@@ -183,6 +192,15 @@ class WatchAccessibilityService : AccessibilityService() {
         }
     }
 
+    internal data class WindowSnapshot(
+        val pkg: String?,
+        val windowType: Int,
+        val layer: Int,
+        val inPictureInPicture: Boolean,
+        val width: Int,
+        val height: Int
+    )
+
     companion object {
         private val DEFAULT_SELF_LABELS = setOf("题了个题", "StudyOnTV")
 
@@ -279,6 +297,77 @@ class WatchAccessibilityService : AccessibilityService() {
         fun hideGate() { instance?.gate?.hide() }
         fun suspendGate() { instance?.gate?.suspend() }
         internal const val WINDOW_TYPE_APPLICATION = 1
+
+        /**
+         * 从当前同屏可见窗口快照中识别浮在基准应用（本应用学习页或桌面）上方的第三方画中画 / 厂商小窗：
+         * - 仅匹配 TYPE_APPLICATION 且尺寸非零的外部应用窗口；
+         * - 必须满足处于画中画模式，或层级严格高于基准窗口（避免切页过渡帧把底层退出中的应用误判成浮窗）；
+         * - 自动排除系统临时窗口、输入法、安全中心、桌面、通话与白名单应用。
+         */
+        internal fun findFloatingExternalPackage(
+            windows: List<WindowSnapshot>,
+            anchorPackage: String,
+            selfPackage: String,
+            isExcluded: (String) -> Boolean
+        ): String? {
+            val anchorLayer = windows
+                .filter { it.windowType == WINDOW_TYPE_APPLICATION && it.pkg == anchorPackage && it.width > 0 && it.height > 0 }
+                .maxOfOrNull { it.layer }
+            return windows
+                .filter { win ->
+                    val pkg = win.pkg
+                    win.windowType == WINDOW_TYPE_APPLICATION &&
+                        win.width > 0 && win.height > 0 &&
+                        !pkg.isNullOrEmpty() &&
+                        pkg != selfPackage &&
+                        pkg != anchorPackage &&
+                        !isExcluded(pkg) &&
+                        (win.inPictureInPicture || (anchorLayer != null && win.layer > anchorLayer))
+                }
+                .maxByOrNull { it.layer }
+                ?.pkg
+        }
+
+        /** 读取同屏窗口列表，检测是否有未豁免的第三方小窗 / 画中画正浮在 [anchorPackage] 上方 */
+        @Suppress("DEPRECATION")
+        fun floatingExternalPackage(
+            context: Context,
+            anchorPackage: String,
+            isExcluded: (String) -> Boolean
+        ): String? {
+            val svc = instance ?: return null
+            if (!connected) return null
+            val rawWindows = try { svc.windows } catch (_: Exception) { null } ?: return null
+            val snapshots = ArrayList<WindowSnapshot>(rawWindows.size)
+            val rect = android.graphics.Rect()
+            for (win in rawWindows) {
+                try {
+                    val type = win.type
+                    win.getBoundsInScreen(rect)
+                    val w = rect.width()
+                    val h = rect.height()
+                    if (type != WINDOW_TYPE_APPLICATION || w <= 0 || h <= 0) continue
+                    val root = try { win.root } catch (_: Exception) { null }
+                    val pkg = try {
+                        root?.packageName?.toString()
+                    } finally {
+                        if (root != null && android.os.Build.VERSION.SDK_INT < 34) {
+                            try { root.recycle() } catch (_: Exception) { }
+                        }
+                    }
+                    val inPip = if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        try { win.isInPictureInPictureMode } catch (_: Exception) { false }
+                    } else false
+                    snapshots.add(WindowSnapshot(pkg, type, win.layer, inPip, w, h))
+                } catch (_: Exception) {
+                } finally {
+                    if (android.os.Build.VERSION.SDK_INT < 34) {
+                        try { win.recycle() } catch (_: Exception) { }
+                    }
+                }
+            }
+            return findFloatingExternalPackage(snapshots, anchorPackage, context.packageName, isExcluded)
+        }
 
         /**
          * 校验 rootInActiveWindow 读到的窗口是否可作为前台应用（ST-109）：

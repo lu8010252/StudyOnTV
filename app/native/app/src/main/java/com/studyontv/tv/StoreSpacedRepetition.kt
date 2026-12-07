@@ -139,7 +139,7 @@ internal fun LocalStore.coverageImpl(
                 covered++
                 bucket[1]++
             } else {
-                if (presented == 0) untouched++
+                if (presented == 0 && answered == 0) untouched++
                 pending.add(JSONObject().put("id", c.getString(0) ?: "")
                     .put("q", (c.getString(1) ?: "").take(80))
                     .put("bank", bank)

@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { basename, join, relative, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseJs } from 'acorn';
+import { runI18nGuard, LOCALES } from './i18n-guard.mjs';
 
 const parentUiDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(parentUiDir, '..');
@@ -176,10 +177,13 @@ for (const file of ktFiles) {
   checkNameAndLines(rel, raw, 450);
 }
 
+// 7. 校验四端多语言词条对齐、占位符一致、XML 转义合法
+const i18nCounts = runI18nGuard(failures);
+
 if (failures.length > 0) {
   console.error('repo-guard 检查未通过：');
   for (const msg of failures) console.error('  ✗', msg);
   process.exit(1);
 }
 
-console.log(`PASS repo-guard (${uiFiles.length} UI, ${webJsFiles.length} ES5, ${ktFiles.length} Kotlin, parent perms)`);
+console.log(`PASS repo-guard (${uiFiles.length} UI, ${webJsFiles.length} ES5, ${ktFiles.length} Kotlin, parent perms, ${LOCALES.length} locales: ${i18nCounts.parentUi}/${i18nCounts.appWeb}/${i18nCounts.appNative}/${i18nCounts.parentNative})`);

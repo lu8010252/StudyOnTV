@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import {useEffect,useRef,useState} from 'react';
 import {useMutation,useQueryClient} from '@tanstack/react-query';
 import {Upload} from 'lucide-react';
@@ -10,6 +11,7 @@ import {Textarea} from '@/components/ui/textarea';
 import {Toolbar,ToolbarGroup} from '@/components/ui/toolbar';
 import {api} from '@/api';
 import {extractDocument,parseQuestionText} from '@/document-import';
+import {browserFileDropAvailable,singleFileDrop} from '@/file-drop';
 import {normalizeBank,parseBankJson} from '@/question-import';
 import {Field} from './shared';
 import type {BankMeta} from './QuestionFilters';
@@ -44,89 +46,97 @@ export default function QuestionImportDialog({open,onOpenChange,meta,onImported}
    client.invalidateQueries({queryKey:['bank-meta']});
    client.invalidateQueries({queryKey:['analytics']});
    onOpenChange(false);
-   onImported(`已导入 ${r.added} 题`);
+   onImported(t('bank.t252', { p1: r.added }));
    const skipped=pendingIssues.current;pendingIssues.current=[];
    if(skipped.length){
-    const shown=skipped.slice(0,3).map(i=>`第 ${i.index} 题：${i.reason}`).join('；');
-    toast.warning(`跳过 ${skipped.length} 题（${shown}${skipped.length>3?' 等':''}）`,{duration:8000});
+    const shown=skipped.slice(0,3).map(i=>t('bank.t253', { p1: i.index, p2: i.reason })).join('；');
+    toast.warning(t('bank.importSkipped', { p1: skipped.length, p2: `${shown}${skipped.length>3?t('bank.t254'):''}` }),{duration:8000});
    }
   },
   onError:(e:any)=>{pendingIssues.current=[];toast.error(e.message);},
  });
  const busy=importing.isPending||documentBusy;
- async function pick(e:any){
-  const f=e.target.files?.[0];
-  if(!f)return;
-  if(f.size>20000000)return toast.error('文件超过 20 MB，请拆分导入');
-  setDocumentBusy(true);setFileName(f.name);setParsedCount(null);
-  try{setText(await extractDocument(f));}
-  catch(error:any){toast.error(error.message||'文档读取失败');}
-  finally{setDocumentBusy(false);if(file.current)file.current.value='';}
+ const canDrop=browserFileDropAvailable();
+ async function readDocument(f:File){
+  if(busy)return;
+  if(f.size>20000000)return toast.error(t('bank.t255'));
+  setDocumentBusy(true);
+  try{
+   setText(await extractDocument(f));
+   setFileName(f.name);
+   setParsedCount(null);
+  }
+  catch(error:any){toast.error(error.message||t('bank.t256'));}
+  finally{setDocumentBusy(false);}
  }
  function importNow(){
   try{
    const raw=text.replace(/^\uFEFF/,'').trim();
-   if(!raw)return toast.error('请先粘贴题库内容或选择文件');
+   if(!raw)return toast.error(t('bank.t257'));
    if(!raw.startsWith('{')&&!raw.startsWith('[')){
     const items=parseQuestionText(raw);
     setText(JSON.stringify({items},null,2));
     setParsedCount(items.length);
-    toast.success(`已解析出 ${items.length} 道题，请点击下方「确认导入题库」完成入库`);
+    toast.success(t('bank.t258', { p1: items.length }));
     return;
    }
    const result=normalizeBank(parseBankJson(raw));
    if(!result.items.length){
     const first=result.issues[0];
-    return toast.error(first?`没有可导入的题目：第 ${first.index} 题：${first.reason}`:'题库不能为空');
+    return toast.error(first?t('bank.t110', { p1: first.index, p2: first.reason }):t('bank.t259'));
    }
    pendingIssues.current=result.issues;
    const bank=importBank.trim()||'默认题库',subject=importSubject.trim(),level=importLevel.trim();
    importing.mutate(result.items.map((q:any)=>({...q,bank:q.bank||bank,subject:q.subject||subject,level:q.level||level})));
-  }catch(error:any){toast.error(error.message||'题库格式有误');}
+  }catch(error:any){toast.error(error.message||t('bank.t260'));}
  }
  return <Dialog open={open} onOpenChange={next=>{if(!next&&busy)return;onOpenChange(next);}}>
   <DialogContent
-   className="grid max-h-[90dvh] w-[calc(100%-1.5rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl"
+    className="group/import grid max-h-[90dvh] w-[calc(100%-1.5rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl"
    onInteractOutside={e=>{if(busy)e.preventDefault();}}
    onEscapeKeyDown={e=>{if(busy)e.preventDefault();}}
+   {...(canDrop?singleFileDrop(readDocument,busy):{})}
   >
    <DialogHeader className="border-b px-5 py-4">
-    <DialogTitle>导入题库</DialogTitle>
-    <DialogDescription>支持 Word（.docx）、PDF、纯文本或 JSON 文件；选好文档后按两步解析并确认入库。</DialogDescription>
+    <DialogTitle>{t('bank.t261')}</DialogTitle>
+
    </DialogHeader>
    <div className="min-h-0 overflow-y-auto px-5 py-4">
     <FieldGroup className="gap-4">
-     <Field label="导入到题库"><Input value={importBank} onChange={e=>setImportBank(e.target.value)} placeholder="默认题库"/></Field>
+     <Field label={t('bank.t263')}><Input value={importBank} onChange={e=>setImportBank(e.target.value)} placeholder="默认题库"/></Field>
      <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Field label="默认科目（可选）"><Input list="bank-subjects" value={importSubject} onChange={e=>setImportSubject(e.target.value)} placeholder="例如 数学"/></Field>
-      <Field label="默认年级（可选）"><Input list="bank-levels" value={importLevel} onChange={e=>setImportLevel(e.target.value)} placeholder="例如 五年级"/></Field>
+      <Field label={t('bank.t264')}><Input list="bank-subjects" value={importSubject} onChange={e=>setImportSubject(e.target.value)} placeholder={t('bank.t206')}/></Field>
+      <Field label={t('bank.t265')}><Input list="bank-levels" value={importLevel} onChange={e=>setImportLevel(e.target.value)} placeholder={t('bank.t207')}/></Field>
      </FieldGroup>
-     <input className="sr-only" tabIndex={-1} type="file" ref={file} accept=".json,.docx,.pdf,.txt,application/json,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={pick}/>
-     <div className="space-y-2 rounded-lg border border-border/70 bg-muted/25 p-3">
+     <input className="sr-only" tabIndex={-1} type="file" ref={file} accept=".json,.docx,.pdf,.txt,application/json,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e=>{
+      const selected=e.currentTarget.files?.[0];
+      e.currentTarget.value='';
+      if(selected)void readDocument(selected);
+     }}/>
+     <div className="space-y-2 rounded-lg border border-border/70 bg-muted/25 p-3 group-data-[file-drag]/import:bg-accent">
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-       <span className={!parsedCount?'font-medium text-foreground':''}>1. 选择 Word / PDF / JSON 或粘贴文本</span>
+       <span className={!parsedCount?'font-medium text-foreground':''}>{t('bank.t266')}</span>
        <span>→</span>
-       <span className={parsedCount!==null?'font-medium text-primary':''}>2. 预览并确认导入</span>
+       <span className={parsedCount!==null?'font-medium text-primary':''}>{t('bank.t267')}</span>
       </div>
       <Toolbar className="flex-wrap gap-2">
-       <ToolbarGroup><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{if(file.current){file.current.value='';file.current.click();}}}><Upload/>{documentBusy?'读取文档中…':'选择 Word / PDF / JSON 文件'}</Button><span className="max-w-64 truncate text-xs text-muted-foreground">{fileName||'未选择文件'}</span></ToolbarGroup>
+       <ToolbarGroup><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{if(file.current){file.current.value='';file.current.click();}}}><Upload/>{documentBusy?t('bank.t268'):t('bank.t269')}</Button><span className="max-w-64 truncate text-xs text-muted-foreground">{fileName||t('bank.t270')}</span></ToolbarGroup>
       </Toolbar>
+      {canDrop&&<FieldDescription className="hidden can-hover:block">{t('bank.t271')}</FieldDescription>}
      </div>
      {parsedCount!==null&&isJson&&(
-      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs leading-5 text-emerald-700 dark:text-emerald-400">
-       ✓ 已成功解析出 <b>{parsedCount}</b> 道题并转换为标准题库格式，确认无误后点击下方「确认导入题库」即可入库。
-      </div>
+      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs leading-5 text-emerald-700 dark:text-emerald-400">{t('bank.t272')} <b>{parsedCount}</b> {t('bank.t273')}</div>
      )}
-     <Field label={isJson?'标准题库 JSON（已就绪，可直接导入）':'文档原文 / 题目文本（支持粘贴 Word/PDF 文字或 JSON）'}>
+     <Field label={isJson?t('bank.t274'):t('bank.t275')}>
       <FieldDescription>
        {needsParse
-        ?'当前为文档纯文本，点击底部「解析文档题目」会自动识别题干、选项与答案，再确认导入。'
-        :'只给没有 subject / level 的题目补上默认分类，已有分类会保留。'}
+        ?t('bank.t276')
+        :t('bank.t277')}
       </FieldDescription>
       <Textarea
-       aria-label="题库 JSON"
+       aria-label={t('bank.t278')}
        className="min-h-52 font-mono text-xs"
-       placeholder="点上方选择 Word / PDF / JSON 文件，或直接粘贴题目文本 / 题库 JSON…"
+       placeholder={t('bank.t279')}
        value={text}
        onChange={e=>{setText(e.target.value);if(parsedCount!==null)setParsedCount(null);}}
       />
@@ -136,15 +146,15 @@ export default function QuestionImportDialog({open,onOpenChange,meta,onImported}
     </FieldGroup>
    </div>
    <DialogFooter className="border-t px-5 py-3">
-    <Button variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>取消</Button>
+    <Button variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>{t('common.t001')}</Button>
     <Button onClick={importNow} disabled={busy}>
      {importing.isPending
-      ?'正在导入…'
+      ?t('bank.t280')
       :needsParse
-       ?'解析文档题目（第 1 步）'
+       ?t('bank.t281')
        :parsedCount!==null
-        ?`确认导入 ${parsedCount} 题`
-        :'导入题库'}
+        ?t('bank.t282', { p1: parsedCount })
+        :t('bank.t261')}
     </Button>
    </DialogFooter>
   </DialogContent>

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · TV</string>
+    <string name="navigation_unavailable">Derzeit nicht verfügbar</string>
+    <string name="accessibility_label">StudyOnTV Bildschirmzeit-Schutz</string>
+    <string name="notification_listener_label">StudyOnTV · Hintergrund-Wiederherstellung (liest keine Benachrichtigungen)</string>
+    <string name="accessibility_desc">Verwaltet die Bildschirmzeit auf Fernsehern, Smartphones und Tablets, zeigt Lernaufgaben an, wenn die Zeit abgelaufen ist, und filtert Home-/Letzte-Apps-Tasten auf gesperrten Lernbildschirmen. Überwacht nur App-Wechsel und Tastenereignisse; liest niemals Bildschirminhalte.</string>
+
+    <!-- Common -->
+    <string name="common_back">Zurück</string>
+    <string name="common_cancel">Abbrechen</string>
+    <string name="common_retry">Erneut versuchen</string>
+    <string name="common_no_thanks">Später</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">Beim letzten Start ist ein Absturz aufgetreten</string>
+    <string name="crash_dialog_message">Darf der Absturzbericht hochgeladen werden, um das Problem zu beheben?\n\nEnthalten: Stacktrace, Gerätemodell, Android-Version, App-Version\nAusgeschlossen: Fragen, Admin-Passwort, Lernverlauf, LAN-IP\n\nProtokolle werden auf den Entwicklerserver hochgeladen und können jederzeit unter Einstellungen → Absturzberichte deaktiviert werden.</string>
+    <string name="crash_dialog_agree">Zustimmen &amp; hochladen</string>
+    <string name="crash_toast_uploading">Absturzprotokoll wird hochgeladen, vielen Dank!</string>
+    <string name="crash_toast_recorded">Zustimmung gespeichert. Konfigurieren Sie die Upload-URL in den Einstellungen zur Aktivierung.</string>
+    <string name="webview_missing_title">System WebView fehlt auf diesem Gerät</string>
+    <string name="webview_missing_pair_title">Integrierte Verbindungsseite kann nicht geöffnet werden (System WebView fehlt)</string>
+    <string name="webview_missing_body">Der reduzierten Firmware dieses Geräts fehlt Android System WebView, sodass integrierte Seiten nicht dargestellt werden können.\n\nLösung:\n1. Installieren Sie „Android System WebView“ über den TV-App-Store oder per USB und tippen Sie auf Erneut versuchen;\n2. Das Eltern-Panel funktioniert weiterhin – öffnen Sie die LAN-URL in einem Smartphone-Browser.</string>
+    <string name="webview_missing_lan_hint">\n\nEltern-Admin-URL: %1$s/admin</string>
+    <string name="webview_retry_btn">Erneut laden</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">Bildschirmzeit-Verwaltung</string>
+    <string name="onboard_title">Einige Berechtigungen erteilen,\nLernen automatisch starten, wenn die Zeit um ist</string>
+    <string name="onboard_subtitle">Alle Einstellungen können später in den Elterneinstellungen angepasst werden. Zum Starten ist nur die Einblendung über anderen Apps erforderlich; weitere Berechtigungen verbessern die Genauigkeit.</string>
+    <string name="onboard_btn_finish_parent">Fertig, Elterneinstellungen öffnen</string>
+    <string name="onboard_btn_start_study">Zuerst mit dem Lernen starten</string>
+    <string name="onboard_btn_study_only">Nur Quiz &amp; Karteikarten (keine Berechtigungen nötig)</string>
+    <string name="onboard_section_perms">Berechtigungen</string>
+    <string name="onboard_perm_overlay_title">Über anderen Apps einblenden</string>
+    <string name="onboard_perm_overlay_desc">Zeigt den Lernbildschirm über anderen Apps an, wenn die Zeit abgelaufen ist</string>
+    <string name="onboard_perm_a11y_title">Bedienungshilfen</string>
+    <string name="onboard_perm_a11y_desc_tv">Erkennt App-Wechsel sofort (auf manchen Fernsehern nicht unterstützt)</string>
+    <string name="onboard_perm_a11y_desc_mobile">Erkennt App-Wechsel sofort</string>
+    <string name="onboard_perm_notify_access_title">Benachrichtigungszugriff</string>
+    <string name="onboard_perm_notify_access_desc">Hilft bei der Wiederherstellung nach Systembereinigungen; liest niemals Benachrichtigungsinhalte</string>
+    <string name="onboard_perm_usage_title">Nutzungszugriff</string>
+    <string name="onboard_perm_usage_desc">Misst ausschließlich die Nutzungsdauer anderer Apps</string>
+    <string name="onboard_perm_battery_title">Hintergrundausführung</string>
+    <string name="onboard_perm_battery_desc">Akkuoptimierung deaktivieren, um Beendigungen im Hintergrund zu reduzieren</string>
+    <string name="onboard_perm_uninstall_title">Deinstallationsschutz</string>
+    <string name="onboard_perm_uninstall_desc">Verhindert, dass Kinder die App direkt löschen; Eltern können dies jederzeit deaktivieren</string>
+    <string name="onboard_perm_uninstall_unsupported">Dieses Gerät unterstützt keine Geräteadministrator-Funktion für den Deinstallationsschutz</string>
+    <string name="onboard_perm_notify_title">Benachrichtigungen</string>
+    <string name="onboard_perm_notify_desc">Dauerhafte Benachrichtigung „Bildschirmzeit-Schutz aktiv“ anzeigen</string>
+    <string name="onboard_open_sys_settings_title">Systemeinstellungen öffnen</string>
+    <string name="onboard_open_sys_settings_desc">Vollständige Systemeinstellungen öffnen, falls Berechtigungsmenüs ausgeblendet sind</string>
+    <string name="onboard_battery_hint_tv">Manchen Fernsehern fehlt die „Akkuoptimierung“ – aktivieren Sie stattdessen „Autostart“ im System-App-Manager.</string>
+    <string name="onboard_battery_hint_mobile">Bei manchen Smartphones muss außerdem „Autostart“ oder „Hintergrundaktivität“ in den Systemeinstellungen aktiviert werden.</string>
+    <string name="onboard_toast_open_settings">Bitte passen Sie die Berechtigungen in den Systemeinstellungen an</string>
+    <string name="onboard_toast_no_sys_settings">Keine Systemeinstellungsseite auf diesem Gerät gefunden; erteilen Sie Berechtigungen per ADB vom Computer aus</string>
+    <string name="onboard_toast_no_notify_settings">Keine Seite für „Benachrichtigungszugriff“ auf diesem Gerät. Per ADB aktivieren:\n%1$s</string>
+    <string name="onboard_toast_service_not_started">Hintergrunddienst wurde noch nicht gestartet; Sie können trotzdem weiterlernen</string>
+    <string name="onboard_status_on">Aktiviert</string>
+    <string name="onboard_status_off">Aus</string>
+    <string name="onboard_status_enable">Aktivieren</string>
+    <string name="onboard_mode_study_only_title">Nur-Lernen-Modus</string>
+    <string name="onboard_mode_study_only_desc">Tippen Sie auf Fertig oder Lernen starten, um die Bildschirmzeit-Verwaltung wieder zu aktivieren</string>
+    <string name="onboard_mode_ready_title">Bereit</string>
+    <string name="onboard_mode_ready_desc">Der Lernbildschirm erscheint automatisch mit genauer Zeiterfassung</string>
+    <string name="onboard_mode_basic_title">Basisbereit</string>
+    <string name="onboard_mode_basic_desc">Erfasst die aktive Bildschirmzeit nach Verlassen des Lernbildschirms</string>
+    <string name="onboard_mode_usage_only_title">Nutzungserfassung möglich</string>
+    <string name="onboard_mode_usage_only_desc">Aktivieren Sie die Einblendungsberechtigung, um den Lernbildschirm bei Zeitablauf anzuzeigen</string>
+    <string name="onboard_mode_not_ready_title">Noch nicht aktiviert</string>
+    <string name="onboard_mode_not_ready_desc">Aktivieren Sie mindestens „Über anderen Apps einblenden“</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">Admin-Passwort ändern</string>
+    <string name="parent_title_set_pwd">Admin-Passwort festlegen</string>
+    <string name="parent_title_verify">Eltern-Bestätigung</string>
+    <string name="parent_desc_set_pwd">Legen Sie ein Passwort mit 6–64 Zeichen fest. Erforderlich zum Verbinden, Öffnen des Admin-Panels oder Aufrufen von APIs.</string>
+    <string name="parent_desc_verify">Geben Sie Ihr Admin-Passwort ein</string>
+    <string name="parent_hint_new_pwd">Neues Passwort</string>
+    <string name="parent_hint_pwd">Admin-Passwort</string>
+    <string name="parent_hint_confirm_pwd">Passwort erneut eingeben</string>
+    <string name="parent_err_pwd_mismatch">Das Passwort muss 6–64 Zeichen lang sein und in beiden Feldern übereinstimmen</string>
+    <string name="parent_btn_verifying">Wird überprüft…</string>
+    <string name="parent_btn_save_pwd">Passwort speichern</string>
+    <string name="parent_btn_verify_open">Bestätigen &amp; Verbindungsseite öffnen</string>
+    <string name="parent_err_wrong_pwd">Falsches Passwort. Nach 5 Fehlversuchen 1 Minute warten.</string>
+    <string name="parent_btn_back_quiz">Zurück zum Quiz</string>
+    <string name="parent_setup_tip_tv">Später können Sie ganz oben auf dem Lernbildschirm 5-mal schnell „Nach oben“ auf der Fernbedienung drücken, um diesen Zugang wieder zu öffnen.</string>
+    <string name="parent_setup_tip_mobile">Später können Sie oben links auf dem Lernbildschirm 5-mal auf den Titel tippen, um diesen Zugang wieder zu öffnen.</string>
+    <string name="parent_no_file_picker">Auf diesem Gerät ist keine Dateiauswahl verfügbar. Öffnen Sie das Admin-Panel zum Importieren im Browser auf dem Smartphone oder Computer.</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">Neue Version heruntergeladen</string>
+    <string name="update_found_title">Neue Version verfügbar</string>
+    <string name="update_current_version">Aktuell v%1$s</string>
+    <string name="update_force_suffix"> · Update zum Fortfahren erforderlich</string>
+    <string name="update_release_notes">Neuerungen</string>
+    <string name="update_btn_now">Jetzt aktualisieren</string>
+    <string name="update_btn_install_now">Jetzt installieren</string>
+    <string name="update_btn_later">Später</string>
+    <string name="update_btn_manual">Manueller Download</string>
+    <string name="update_btn_retry_install">Installation wiederholen</string>
+    <string name="update_btn_allow_install">App-Installationen erlauben</string>
+    <string name="update_btn_installing">Wird installiert…</string>
+    <string name="update_status_pre_ready">Installationsdatei heruntergeladen. Beim Update bleiben alle Fragen und Einstellungen erhalten.</string>
+    <string name="update_status_default">Beim Update bleiben alle Ihre Fragen und Einstellungen erhalten.</string>
+    <string name="update_status_no_browser">Kein Browser auf diesem Gerät verfügbar. Öffnen Sie %1$s auf einem Smartphone oder Computer.</string>
+    <string name="update_status_install_err">%1$s. Tippen Sie auf „Jetzt aktualisieren“ zum Wiederholen oder nutzen Sie „Manueller Download“.</string>
+    <string name="update_status_need_perm">Dieses System blockiert Selbst-Updates standardmäßig. Erlauben Sie StudyOnTV zuerst die App-Installation.</string>
+    <string name="update_status_waiting_system">Warte auf Abschluss der Systeminstallation…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">Lernvideo wird geladen…</string>
+    <string name="video_expired">Videoaufgabe aktualisiert; bitte neu starten</string>
+    <string name="video_remaining">Lernvideo · noch %1$d Sek.</string>
+    <string name="video_done_ready">Abgeschlossen! Sie können Ihre Bildschirmzeit jetzt einlösen</string>
+    <string name="video_task_error">Fehler bei der Videoaufgabe</string>
+    <string name="video_err_audio_only">Ton läuft ohne Bild: Dieser Fernseher unterstützt diesen Codec möglicherweise nicht. Nutzen Sie einen direkten H.264-MP4-Link oder wechseln Sie zum Quiz-Modus.</string>
+    <string name="video_err_not_started">Video wurde nicht gestartet. Prüfen Sie, ob die URL ein direkter MP4-Link ist, der vom Fernseher aus erreichbar ist.</string>
+    <string name="video_err_timeout">Zeitüberschreitung beim Laden des Videos. Prüfen Sie die direkte MP4-URL und die Netzwerkverbindung.</string>
+    <string name="video_err_no_picture">Kein Videobild erkannt; Endlosschleife gestoppt. Nutzen Sie einen direkten H.264-MP4-Link oder wechseln Sie zum Quiz-Modus.</string>
+    <string name="video_err_playback">Video kann nicht abgespielt werden (Fehler %1$d/%2$d). Prüfen Sie die direkte Video-URL oder wechseln Sie zum Quiz-Modus.</string>
+    <string name="video_btn_claim">Beenden &amp; Bildschirmzeit einlösen</string>
+    <string name="video_err_local_only">Die Local-Only-Datenschutz-Edition erlaubt nur das Abspielen lokaler oder LAN-Lernvideos.</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">Bildschirmzeit-Schutz</string>
+    <string name="notif_channel_alert">Lernhinweise</string>
+    <string name="notif_fg_title">StudyOnTV · Bildschirmzeit-Schutz aktiv</string>
+    <string name="notif_fg_text">Tippen, um Lernaufgaben zu öffnen</string>
+    <string name="notif_cap_title">Bildschirmzeit-Schutz ist noch nicht aktiv</string>
+    <string name="notif_cap_text">Einblendungsberechtigung fehlt; Zeiterfassung und Sperren funktionieren nicht. Zum Aktivieren tippen.</string>
+    <string name="notif_overlay_revoked_title">Einblendungsberechtigung fehlt; Sperren wurden möglicherweise beendet</string>
+    <string name="notif_overlay_revoked_text">Das Bildschirmzeit-Limit könnte umgangen werden. Tippen, um die Berechtigung erneut zu erteilen.</string>
+    <string name="notif_a11y_lost_title">Bedienungshilfen deaktiviert; Sperren wurden möglicherweise beendet</string>
+    <string name="notif_a11y_lost_text">Das Bildschirmzeit-Limit könnte umgangen werden. Tippen, um Bedienungshilfen wieder zu aktivieren.</string>
+    <string name="notif_fallback_title">Zeit zum Lernen</string>
+    <string name="notif_fallback_text">Lernbildschirm konnte nicht eingeblendet werden (%1$s). Hier tippen zum Starten.</string>
+    <string name="uninstall_disable_warning">Durch das Deaktivieren kann StudyOnTV deinstalliert werden und die Bildschirmzeit-Verwaltung wird beendet. Bitte bestätigen Sie, dass Sie ein Elternteil sind.</string>
+    <string name="uninstall_add_explanation">Wenn aktiviert, können Kinder StudyOnTV nicht direkt deinstallieren. Eltern müssen dies zuerst hier deaktivieren.</string>
+    <string name="bridge_prompt_quiz_unlock">Elternpasswort eingeben, um vorübergehend für %1$d Minuten freizuschalten</string>
+    <string name="bridge_prompt_settings_unlock">Admin-Passwort eingeben, um Systemeinstellungen vorübergehend für 2 Minuten zuzulassen</string>
+</resources>

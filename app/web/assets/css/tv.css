@@ -27,10 +27,9 @@ em { font-style: normal; }
 
 .bg { position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background: #08080A; }
 
+/* 静态环境光：避免老旧 1GB/2GB 电视 WebView 因常驻全屏无限动画持续重绘吃 GPU */
 .glow {
   position: absolute; border-radius: 50%;
-  -webkit-animation: drift 30s ease-in-out infinite;
-  animation: drift 30s ease-in-out infinite;
 }
 .glow-a {
   width: 120rem; height: 120rem; right: -34rem; top: -46rem;
@@ -41,7 +40,6 @@ em { font-style: normal; }
   width: 100rem; height: 100rem; left: -30rem; bottom: -52rem;
   background: -webkit-radial-gradient(closest-side, rgba(255,176,32,.13), rgba(255,176,32,0));
   background: radial-gradient(closest-side, rgba(255,176,32,.13), rgba(255,176,32,0));
-  -webkit-animation-delay: -14s; animation-delay: -14s;
 }
 .grain {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
@@ -49,14 +47,6 @@ em { font-style: normal; }
   background-image: radial-gradient(rgba(255,255,255,.055) 1px, rgba(255,255,255,0) 1.3px);
   background-size: 3.2rem 3.2rem;
   opacity: .7;
-}
-@-webkit-keyframes drift {
-  0%,100% { -webkit-transform: translate3d(0,0,0) scale(1); }
-  50%     { -webkit-transform: translate3d(2rem,-2rem,0) scale(1.05); }
-}
-@keyframes drift {
-  0%,100% { transform: translate3d(0,0,0) scale(1); }
-  50%     { transform: translate3d(2rem,-2rem,0) scale(1.05); }
 }
 
 
@@ -417,7 +407,16 @@ html:not(.tv-device) .btn-primary { background:#edaa5a;color:#fff; }
 html:not(.tv-device) .btn.focused { transform:none;box-shadow:0 0 0 3px #f9e6ce; }
 html:not(.tv-device) .written-answer { display:block;resize:vertical;min-height:170px;border:1px solid #e6ece0;border-radius:16px;padding:20px;font-size:20px;line-height:1.8;background:#fcfdfb;color:#2f3b31;font-family:inherit; }
 html:not(.tv-device) .written-answer:focus { outline:none;border-color:#e5bb87; }
-html:not(.tv-device) .answer-submit { margin:28px 0 0 auto;min-width:170px; }
+html:not(.tv-device) .answer-submit { margin:0;min-width:136px; }
+.answer-actions { display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;-webkit-justify-content:flex-end;justify-content:flex-end;width:100%;margin-top:16px; }
+.answer-actions > * + * { margin-left:10px; }
+.answer-actions .btn { margin-right:0;margin-bottom:8px; }
+.answer-actions .is-recording { background:#DC2626 !important;color:#FFFFFF !important;border-color:#DC2626 !important; }
+.inline-handwrite { width:100%;margin-top:14px;border:1px solid var(--m-line,#e5e7eb);border-radius:16px;overflow:hidden;background:#ffffff; }
+.inline-hw-bar { display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #eceef2;background:#f8f9fb;color:#52525b;font-size:13px; }
+.inline-hw-tools { display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center; }
+.inline-hw-btn { border:1px solid #e2e5ec;background:#ffffff;color:#27272a;border-radius:8px;padding:4px 10px;font-size:12px;font-family:inherit;margin-left:8px;cursor:pointer; }
+.inline-hw-canvas { display:block;width:100%;height:240px;touch-action:none;cursor:crosshair;background:#ffffff; }
 .input-tools { display:-webkit-flex;display:flex;width:100%;margin-top:8px; }
 .input-tools .btn { margin-right:0; }
 .input-tools > * + * { margin-left:12px; }
@@ -597,6 +596,19 @@ html.tv-device .lock-note { font-size: 1.9rem; color: #6E6E6E; margin-top: 3.4re
 .pair-wrap .lock-actions { -webkit-justify-content: flex-start; justify-content: flex-start; }
 html.tv-device .qr-box { width: 42rem; height: 42rem; padding: 3rem; border-radius: 3.2rem; background: #FFFFFF; margin: 0; -webkit-flex-shrink: 0; flex-shrink: 0; -webkit-box-shadow: 0 3rem 8rem rgba(0,0,0,.5); box-shadow: 0 3rem 8rem rgba(0,0,0,.5); }
 html.tv-device .qr-box img, html.tv-device .qr-box canvas { width: 36rem; height: 36rem; }
+@media (max-width: 720px), (orientation: portrait) {
+  html.tv-device #screen-pair { -webkit-justify-content: flex-start; justify-content: flex-start; overflow-y: auto; padding-top: 8rem; padding-bottom: 5rem; }
+  html.tv-device .pair-wrap { -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: stretch; align-items: stretch; -webkit-justify-content: flex-start; justify-content: flex-start; }
+  html.tv-device .pair-copy { -webkit-flex: none; flex: none; width: 100%; padding-right: 0; }
+  html.tv-device .pair-title { font-size: 4.8rem; margin-bottom: 2.8rem; }
+  html.tv-device .pair-steps { margin-bottom: 3.2rem; }
+  html.tv-device .pair-steps li { margin-bottom: 2rem; font-size: 2.4rem; }
+  html.tv-device .pair-url { display: block; word-break: break-all; font-size: 2.2rem; }
+  html.tv-device .pair-wrap .qr-box { width: 32rem; height: 32rem; padding: 2.2rem; border-radius: 2.4rem; margin: 3.2rem auto 0; }
+  html.tv-device .pair-wrap .qr-box img, html.tv-device .pair-wrap .qr-box canvas { width: 27.6rem; height: 27.6rem; }
+  html.tv-device #screen-pair .lock-actions { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  html.tv-device #screen-pair .lock-actions .btn { padding: 1.5rem 2.4rem; white-space: nowrap; }
+}
 html:not(.tv-device) .pair-wrap { display: block; text-align: center; }
 html:not(.tv-device) .pair-copy { padding: 0; }
 html:not(.tv-device) .pair-title { font-size: 26px; color: #26312b; margin-bottom: 20px; }
@@ -719,7 +731,7 @@ html:not(.tv-device)[data-mode="dark"] {
 html:not(.tv-device) body, html:not(.tv-device) .bg { background: var(--m-bg); color: var(--m-text); font-family: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; }
 html:not(.tv-device) .topbar { padding: 18px 20px 8px; min-height: 0; }
 html:not(.tv-device) .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--m-primary); }
-html:not(.tv-device) .logo i { border-left-color: var(--m-primary-ink); }
+html:not(.tv-device) .logo i { left: 11px; top: 8px; border-left: 10px solid var(--m-primary-ink); border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
 html:not(.tv-device) .brand-text { color: var(--m-text); font-size: 19px; font-weight: 650; }
 html:not(.tv-device) .pill { background: var(--m-surface); color: var(--m-text-2); border: 1px solid var(--m-line); }
 html:not(.tv-device) #stage { padding: 8px 20px 140px; }
@@ -837,7 +849,7 @@ html:not(.tv-device) .feedback.is-wrong .btn, html:not(.tv-device) .btn-danger {
   html:not(.tv-device) .option { width: auto; margin: 0; min-height: 96px; padding: 22px 26px; font-size: 24px; }
   html:not(.tv-device) .option .letter { width: 44px; height: 44px; line-height: 44px; font-size: 17px; margin-right: 20px; }
   html:not(.tv-device) .written-answer { grid-column: 1 / -1; font-size: 22px; min-height: 200px; }
-  html:not(.tv-device) .input-tools, html:not(.tv-device) .answer-submit,
+  html:not(.tv-device) .input-tools, html:not(.tv-device) .answer-actions, html:not(.tv-device) .inline-handwrite, html:not(.tv-device) .answer-submit,
   #qOptions .drawing-preview, #qOptions [data-action="clear-drawing"] { grid-column: 1 / -1; }
   html:not(.tv-device) .btn { font-size: 18px; min-height: 56px; padding: 0 30px; }
   html:not(.tv-device) .feedback { padding: 22px max(40px, calc((100vw - 1100px) / 2)) 26px; }
@@ -886,6 +898,7 @@ html.tv-device .options.solo:not(.no-grid) { grid-template-columns: 1fr; }
 /* 输入框 / 工具条 / 操作提示 / 配图 / 按钮永远占满整行 */
 html.tv-device .options:not(.no-grid) > .written-answer,
 html.tv-device .options:not(.no-grid) > .input-tools,
+html.tv-device .options:not(.no-grid) > .answer-actions,
 html.tv-device .options:not(.no-grid) > .tv-input-hint,
 html.tv-device .options:not(.no-grid) > .drawing-preview,
 html.tv-device .options:not(.no-grid) > .btn { grid-column: 1 / -1; margin-left: 0; margin-right: 0; }
@@ -895,8 +908,7 @@ html.tv-device .options.no-grid { display: -webkit-flex; display: flex; -webkit-
 html.tv-device .options.no-grid .option { width: 47.5%; margin: 0 5% 2.2rem 0; }
 html.tv-device .options.no-grid .option:nth-child(2n) { margin-right: 0; }
 
-/* 电视端语音按钮加麦克风提示；极老 WebView 不显示 emoji 时只剩文字，不影响使用 */
-html.tv-device .input-tools .btn[data-action="voice"]::before { content: "🎤 "; }
+/* 语音按钮文字已清晰表明语义，不再拼接 Emoji */
 
 /* 填空题输入框下方的常驻操作提示（有草稿时 placeholder 不显示，所以需要这条） */
 .tv-input-hint { display: none; }
@@ -909,12 +921,39 @@ html.tv-device .tv-input-hint {
 html.tv-device .written-answer.focused + .tv-input-hint { color: #A3A3A3; }
 html.tv-device[data-mode="light"] .tv-input-hint { color: #8A8A8A; background: rgba(0,0,0,.04); }
 
-/* 「朗读」按钮固定在页脚，不占用选项区，避免遥控器在选项之间误选 */
+/* 「朗读」按钮紧跟题干最后一行末尾，与题干末行齐平 */
 .quiz-foot-right { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-html.tv-device .read-aloud-btn { font-size: 1.8rem; padding: 1rem 2rem; margin-right: 2.4rem; opacity: .6; }
+.read-aloud-btn {
+  display: -webkit-inline-flex; display: inline-flex;
+  -webkit-align-items: center; align-items: center;
+  -webkit-justify-content: center; justify-content: center;
+  vertical-align: middle;
+  white-space: nowrap;
+  line-height: 1;
+  border-radius: 999px;
+}
+.read-aloud-btn svg { display: block; -webkit-flex-shrink: 0; flex-shrink: 0; }
+html.tv-device .read-aloud-btn { font-size: 1.9rem; font-weight: 600; padding: .9rem 1.8rem; margin: 0 0 0 1.8rem; opacity: .75; }
+html.tv-device .read-aloud-btn svg { width: 2rem; height: 2rem; margin-right: .7rem; }
 html.tv-device .read-aloud-btn.focused { opacity: 1; }
-/* 手机 / 平板也保留「朗读」按钮：家长常用于让孩子重听题干（以前这里把整个页脚右侧连同按钮一起隐藏了） */
-html:not(.tv-device) .read-aloud-btn { font-size: 1.5rem; padding: .8rem 1.8rem; margin-left: 1.2rem; }
+/* 手机 / 平板内联朗读胶囊：紧跟题目末行，与文字视觉中线齐平 */
+html:not(.tv-device) .read-aloud-btn {
+  font-size: 14px; font-weight: 500;
+  height: 34px; min-height: 34px;
+  padding: 0 12px; margin: 0 0 0 10px;
+  border-radius: 999px;
+  transform: translateY(-2px);
+}
+html:not(.tv-device) .read-aloud-btn svg { width: 15px; height: 15px; margin-right: 5px; }
+@media (min-width: 900px) {
+  html:not(.tv-device) .read-aloud-btn {
+    font-size: 16px;
+    height: 40px; min-height: 40px;
+    padding: 0 16px; margin: 0 0 0 14px;
+    transform: translateY(-3px);
+  }
+  html:not(.tv-device) .read-aloud-btn svg { width: 17px; height: 17px; margin-right: 6px; }
+}
 /* 反馈条内的「朗读」保持次按钮样式，不与主操作「继续」抢视觉焦点 */
 html.tv-device .feedback .fb-read-btn, html.tv-device .feedback.is-wrong .fb-read-btn { min-width: auto; background: #2E2E2E; color: #E8E8E8; }
 html.tv-device .feedback .fb-read-btn.focused, html.tv-device .feedback.is-wrong .fb-read-btn.focused { background: #3A3A3A; color: #FFFFFF; }

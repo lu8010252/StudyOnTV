@@ -2,11 +2,13 @@
 
 ## 安装到手机或平板
 
-优先从 [GitHub Release](https://github.com/chadyi/StudyOnTV/releases/latest) 下载对应设备的正式 APK。无法访问 GitHub 时，可使用蒲公英备用入口：[手机 / 平板](https://www.pgyer.com/StudyOnTVMobile)、[TV](https://www.pgyer.com/StudyOnTVTV)。手机和平板直接打开 APK 安装，允许当前下载工具安装应用。手机默认竖屏，平板支持横竖屏；电视支持遥控器。
+优先从 [GitHub Release](https://github.com/chadyi/StudyOnTV/releases/latest) 下载对应设备的正式 APK。无法访问 GitHub 时，可使用蒲公英备用入口：[家长管理端](https://www.pgyer.com/tilegetijiazhangduan)、[手机 / 平板版](https://www.pgyer.com/StudyOnTVMobile)、[TV 版](https://www.pgyer.com/StudyOnTVTV)。手机和平板直接打开 APK 安装，允许当前下载工具安装应用。
 
-首次打开先设置管理密码，随后可按需开启权限；不开权限也能进入家长设置或学习。电视无法开启无障碍时，可以使用悬浮窗管理。在另一台家长设备上扫码，输入管理密码连接。受控设备本身也可以通过连续点击标题 5 次，或短按遥控器「上」5 次，再输入密码重新打开连接页。
+**安卓手机给电视安装（最省事，免 U 盘免电脑）**：先在家长安卓手机上安装「家长管理端（`StudyOnTV-Parent`）」，按下方第一步在电视开启 USB 调试 / 网络调试后，手机与电视连同一 Wi-Fi，在家长管理端里点「给电视装机」即可直接无线推送安装 TV 版并一键开启悬浮窗、使用情况访问与无障碍权限。
 
-以下为电视安装方法。
+首次打开先设置管理密码，随后可按需开启权限；不开权限也能进入家长设置或学习。电视无法开启无障碍时，可以使用悬浮窗管理。在另一台家长设备上用家长管理端或浏览器扫码，输入管理密码连接。受控设备本身也可以通过连续点击标题 5 次，或短按遥控器「上」5 次，再输入密码重新打开连接页。
+
+以下为电视开启调试与电脑/U 盘安装方法。
 
 ---
 

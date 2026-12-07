@@ -30,6 +30,15 @@ internal fun LocalStore.idsInBankImpl(bank: String): List<String> {
     return ids
 }
 
+internal fun LocalStore.hasQuestionsInBanks(banks: List<String>): Boolean {
+    if (banks.isEmpty()) return false
+    val filter = LocalStore.buildScopeFilter(banks = banks)
+    return readableDatabase.rawQuery(
+        "SELECT 1 FROM questions WHERE 1=1${filter.clause} LIMIT 1",
+        filter.args.toTypedArray()
+    ).use { it.moveToFirst() }
+}
+
 internal fun LocalStore.allStemsImpl(): List<String> {
     val out = ArrayList<String>()
     readableDatabase.rawQuery("SELECT stem FROM questions", null).use { c ->
@@ -43,15 +52,23 @@ internal fun LocalStore.questionExistsImpl(id: String): Boolean =
         it.moveToFirst()
     }
 
-internal fun LocalStore.buildQuestionOrder(
+internal fun buildQuestionOrderSql(
+    nowMs: Long,
     spaced: Boolean,
+    spacedWrongOnly: Boolean,
     sortBy: String,
     wrongFirst: Boolean,
     coverageFirst: Boolean,
     newFirst: Boolean
 ): String {
     val base = if (spaced) {
-        "CASE WHEN progress.due_at<=${clockReading().millis} THEN 0 WHEN progress.qid IS NULL THEN 1 ELSE 2 END, progress.due_at ASC, RANDOM()"
+        // 仅错题复习只限制「哪些题享受到期优先」，不能用 WHERE 排除未学新题，否则一旦有过历史错题就永远抽不到新题
+        val dueClause = if (spacedWrongOnly) {
+            "progress.due_at<=$nowMs AND (stats.last_correct=0 OR COALESCE(stats.answered,0)>COALESCE(stats.correct,0))"
+        } else {
+            "progress.due_at<=$nowMs"
+        }
+        "CASE WHEN $dueClause THEN 0 WHEN progress.qid IS NULL THEN 1 ELSE 2 END, progress.due_at ASC, RANDOM()"
     } else when (sortBy) {
         "newest" -> "questions.created_at DESC, questions.rowid DESC"
         "oldest" -> "questions.created_at ASC, questions.rowid ASC"
@@ -59,10 +76,31 @@ internal fun LocalStore.buildQuestionOrder(
     }
     val tiers = mutableListOf<String>()
     if (wrongFirst) tiers.add("CASE WHEN stats.last_correct=0 THEN 0 ELSE 1 END")
-    if (newFirst) tiers.add("CASE WHEN COALESCE(stats.presented,0)=0 THEN 0 ELSE 1 END")
+    // 闪卡旧数据可能存在 answered>0 但 presented=0，且展示未答的题仍计入「未接触」：先出全新题，再出展示未答题，最后出已作答题
+    if (newFirst) tiers.add(
+        "CASE WHEN COALESCE(stats.answered,0)=0 AND COALESCE(stats.presented,0)=0 THEN 0 " +
+            "WHEN COALESCE(stats.answered,0)=0 THEN 1 ELSE 2 END"
+    )
     if (coverageFirst) tiers.add("CASE WHEN COALESCE(stats.correct,0)=0 THEN 0 ELSE 1 END, COALESCE(stats.presented,0) ASC")
     return (tiers + base).joinToString(", ")
 }
+
+internal fun LocalStore.buildQuestionOrder(
+    spaced: Boolean,
+    sortBy: String,
+    wrongFirst: Boolean,
+    coverageFirst: Boolean,
+    newFirst: Boolean,
+    spacedWrongOnly: Boolean = false
+): String = buildQuestionOrderSql(
+    nowMs = clockReading().millis,
+    spaced = spaced,
+    spacedWrongOnly = spacedWrongOnly,
+    sortBy = sortBy,
+    wrongFirst = wrongFirst,
+    coverageFirst = coverageFirst,
+    newFirst = newFirst
+)
 
 internal fun LocalStore.pickQuestionImpl(
     subjects: List<String>,
@@ -70,6 +108,7 @@ internal fun LocalStore.pickQuestionImpl(
     selectedLevel: String,
     banks: List<String>,
     spaced: Boolean,
+    spacedWrongOnly: Boolean,
     wrongFirst: Boolean,
     coverageFirst: Boolean,
     newFirst: Boolean,
@@ -79,13 +118,16 @@ internal fun LocalStore.pickQuestionImpl(
     child: String,
     gradeSubjects: Map<String, List<String>>,
     explicitSubjectFilter: Boolean,
-    excludeIds: Set<String>
+    excludeIds: Collection<String>,
+    minStar: Int
 ): JSONObject? {
     val items = pickDeck(
         count = 1, subjects = subjects, levels = levels, selectedLevel = selectedLevel,
-        banks = banks, spaced = spaced, wrongFirst = wrongFirst, coverageFirst = coverageFirst,
-        newFirst = newFirst, excludeId = excludeId, onlyWrong = onlyWrong, missedOnly = missedOnly,
-        child = child, gradeSubjects = gradeSubjects, explicitSubjectFilter = explicitSubjectFilter, excludeIds = excludeIds
+        banks = banks, spaced = spaced, spacedWrongOnly = spacedWrongOnly, wrongFirst = wrongFirst,
+        coverageFirst = coverageFirst, newFirst = newFirst, excludeId = excludeId,
+        onlyWrong = onlyWrong, missedOnly = missedOnly, child = child,
+        gradeSubjects = gradeSubjects, explicitSubjectFilter = explicitSubjectFilter, excludeIds = excludeIds,
+        minStar = minStar
     )
     return if (items.length() > 0) items.getJSONObject(0) else null
 }
@@ -97,6 +139,7 @@ internal fun LocalStore.pickDeckImpl(
     selectedLevel: String,
     banks: List<String>,
     spaced: Boolean,
+    spacedWrongOnly: Boolean,
     wrongFirst: Boolean,
     coverageFirst: Boolean,
     newFirst: Boolean,
@@ -106,11 +149,14 @@ internal fun LocalStore.pickDeckImpl(
     child: String,
     gradeSubjects: Map<String, List<String>>,
     explicitSubjectFilter: Boolean,
-    excludeIds: Set<String>
+    excludeIds: Collection<String>,
+    minStar: Int
 ): JSONArray {
     val where = StringBuilder("questions.enabled=1")
     val args = mutableListOf<String>()
     appendScopeFilters(where, args, subjects, levels, selectedLevel, banks, gradeSubjects, explicitSubjectFilter)
+    // (二改) 最低星级：调用方在挑不出题时会放宽到 1 星
+    if (minStar > 1) { where.append(" AND questions.difficulty>=?"); args.add(minStar.toString()) }
     if (!excludeId.isNullOrEmpty()) {
         where.append(" AND questions.id!=?")
         args.add(excludeId)
@@ -131,7 +177,7 @@ internal fun LocalStore.pickDeckImpl(
     } else ""
     joinArgs.add(child)
     val source = "questions$progressJoin LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=?"
-    val order = buildQuestionOrder(spaced, "random", wrongFirst, coverageFirst, newFirst)
+    val order = buildQuestionOrder(spaced, "random", wrongFirst, coverageFirst, newFirst, spacedWrongOnly)
     return readQuestions(
         "SELECT questions.*,COALESCE(stats.presented,0) AS presented,COALESCE(stats.answered,0) AS answered_count," +
             "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_correct,-1) AS last_correct " +
@@ -236,6 +282,8 @@ internal fun LocalStore.readQuestions(sql: String, args: Array<String>): JSONArr
     return out
 }
 
+enum class QuestionAnswerStatus { ALL, WRONG, MASTERED }
+
 internal fun LocalStore.questionPageImpl(
     subject: String?,
     level: String?,
@@ -243,7 +291,7 @@ internal fun LocalStore.questionPageImpl(
     search: String?,
     type: String?,
     difficulty: Int?,
-    wrongOnly: Boolean,
+    answerStatus: QuestionAnswerStatus,
     enabledOnly: Boolean,
     sortBy: String,
     limit: Int,
@@ -258,7 +306,11 @@ internal fun LocalStore.questionPageImpl(
     if (!bank.isNullOrEmpty()) { where.append(" AND questions.bank=?"); args.add(bank) }
     if (!type.isNullOrEmpty()) { where.append(" AND questions.type=?"); args.add(type) }
     if (difficulty != null) { where.append(" AND questions.difficulty=?"); args.add(difficulty.toString()) }
-    if (wrongOnly) where.append(" AND stats.last_correct=0")
+    when (answerStatus) {
+        QuestionAnswerStatus.ALL -> Unit
+        QuestionAnswerStatus.WRONG -> where.append(" AND stats.last_correct=0")
+        QuestionAnswerStatus.MASTERED -> where.append(" AND stats.answered>0 AND stats.last_correct=1")
+    }
     val keyword = search?.trim()?.takeIf { it.isNotEmpty() }
     if (keyword != null) {
         val like = "%${escapeLike(keyword)}%"

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { Download, Globe, MoreHorizontal, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,48 +32,36 @@ export default function BankActionsBar(props: Props) {
   return (
     <>
       <Button size="sm" onClick={props.onCreate}>
-        <Plus />
-        新增题目
-      </Button>
-      <Button variant="outline" size="sm" onClick={props.onOpenMarket}>
-        <Globe />
-        在线题库市场
-      </Button>
-      <Button variant="outline" size="sm" onClick={props.onOpenImport}>
-        <Upload />
-        导入 Word/PDF/JSON
-      </Button>
-      <Button variant="outline" size="sm" onClick={props.onOpenAi}>
-        <Sparkles />
-        AI 出题
-      </Button>
+        <Plus />{t('bank.t095')}</Button>
+      <Button variant="secondary" size="sm" onClick={props.onOpenImport}>
+        <Upload />{t('bank.t096')}</Button>
+      <Button variant="secondary" size="sm" onClick={props.onOpenAi}>
+        <Sparkles />{t('bank.t097')}</Button>
+      <Button variant="secondary" size="sm" onClick={props.onOpenMarket}>
+        <Globe />{t('bank.t098')}</Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" className="size-8" aria-label="更多题库操作">
+          <Button variant="secondary" size="icon" className="size-8" aria-label={t('bank.t099')}>
             <MoreHorizontal />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
-          <DropdownMenuLabel>导出</DropdownMenuLabel>
+          <DropdownMenuLabel>{t('bank.t100')}</DropdownMenuLabel>
           <DropdownMenuItem disabled={props.exporting} onSelect={props.onExport}>
             <Download />
-            {props.exporting ? '正在导出…' : '导出全部题目'}
+            {props.exporting ? t('bank.t101') : t('bank.t102')}
           </DropdownMenuItem>
           {props.selectedCount > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel>已选 {props.selectedCount} 题</DropdownMenuLabel>
-              <DropdownMenuItem disabled={props.bulkPausePending} onSelect={props.onPauseSelected}>
-                暂停选中
-              </DropdownMenuItem>
+              <DropdownMenuLabel>{t('bank.t103')} {props.selectedCount} {t('common.t009')}</DropdownMenuLabel>
+              <DropdownMenuItem disabled={props.bulkPausePending} onSelect={props.onPauseSelected}>{t('bank.t104')}</DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
                 disabled={props.bulkDeletePending}
                 onSelect={props.onDeleteSelected}
               >
-                <Trash2 />
-                删除选中
-              </DropdownMenuItem>
+                <Trash2 />{t('bank.t105')}</DropdownMenuItem>
             </>
           )}
           <DropdownMenuSeparator />
@@ -80,14 +69,12 @@ export default function BankActionsBar(props: Props) {
             variant="destructive"
             disabled={props.loading || props.clearBankPending || !props.totalCount}
             onSelect={() => {
-              if (window.confirm('确定清空全部题库（包括已暂停的题目）？此操作无法撤销，建议先导出备份。')) {
+              if (window.confirm(t('bank.t106'))) {
                 props.onClearBank();
               }
             }}
           >
-            <Trash2 />
-            清空题库
-          </DropdownMenuItem>
+            <Trash2 />{t('bank.t107')}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </>

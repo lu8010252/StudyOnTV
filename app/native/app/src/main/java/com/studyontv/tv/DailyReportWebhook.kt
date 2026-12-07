@@ -109,8 +109,7 @@ object DailyReportWebhook {
             next.put("secret", sec)
         }
         val finalUrl = next.optString("url").trim()
-        if (next.optBoolean("enabled")) {
-            require(finalUrl.isNotEmpty()) { "请先填写 Webhook 地址再开启每日推送" }
+        if (finalUrl.isNotEmpty()) {
             DailyReportFormatter.validateUrl(finalUrl)
         }
         store.set("daily_report_settings", next.toString())

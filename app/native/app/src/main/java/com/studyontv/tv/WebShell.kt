@@ -24,6 +24,8 @@ class WebShell(private val context: Context) {
 
     @SuppressLint("SetJavaScriptEnabled")
     fun create(url: String): WebView {
+        val createdAt = android.os.SystemClock.elapsedRealtime()
+        var loggedFirstPaint = false
         ensureDataDirectory(context)
         val web = createWebViewSafely(context)
         try { WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG) } catch (_: Throwable) { }
@@ -69,6 +71,14 @@ class WebShell(private val context: Context) {
                     }
                 }
                 return super.shouldInterceptRequest(view, request)
+            }
+            override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                if (!loggedFirstPaint) {
+                    loggedFirstPaint = true
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - createdAt
+                    Diag.info("Startup", "webFirstPaint=${elapsed}ms")
+                }
+                super.onPageFinished(view, finishedUrl)
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -259,17 +269,14 @@ class WebShell(private val context: Context) {
                 }
             col.addView(label(title, if (tv) 28f else 24f, bold = true))
             col.addView(label(
-                "当前设备的精简系统缺少 Android System WebView 组件，无法加载内置页面。\n\n" +
-                    "解决方法：\n" +
-                    "1. 在电视应用商店或通过 U 盘安装「Android System WebView」后点击重试；\n" +
-                    "2. 家长管理后台不受影响，可直接用手机浏览器访问局域网地址。" +
-                    if (lanUrl.isNotEmpty()) "\n\n家长后台地址：$lanUrl/admin" else "",
+                context.getString(R.string.webview_missing_body) +
+                    if (lanUrl.isNotEmpty()) context.getString(R.string.webview_missing_lan_hint, lanUrl) else "",
                 15f,
                 TvUi.muted(context)
             ))
-            val retryBtn = TvUi.button(context, "重新尝试加载", true) { onRetry() }
+            val retryBtn = TvUi.button(context, context.getString(R.string.webview_retry_btn), true) { onRetry() }
             col.addView(retryBtn, android.widget.LinearLayout.LayoutParams(-1, px(54)).apply { topMargin = px(16) })
-            col.addView(TvUi.button(context, "返回") { onExit() },
+            col.addView(TvUi.button(context, context.getString(R.string.common_back)) { onExit() },
                 android.widget.LinearLayout.LayoutParams(-1, px(50)).apply { topMargin = px(12) })
             retryBtn.requestFocus()
             return android.widget.ScrollView(context).apply {

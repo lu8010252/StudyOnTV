@@ -24,6 +24,11 @@ object ProcessHealth {
         try {
             val version = BuildConfig.VERSION_CODE
             val lastVersion = sp(context).getInt("version", version)
+            if (lastVersion != version) {
+                // 已完成版本升级（含手动/ADB 覆盖安装），清掉旧版本残留的安装失败提示与进行中标记
+                Prefs.setUpdateInstallError(context, "")
+                Prefs.setUpdateInProgress(context, false)
+            }
             if (Prefs.serviceRunning(context)) {
                 if (lastVersion == version) {
                     val count = uncleanRestarts(context) + 1

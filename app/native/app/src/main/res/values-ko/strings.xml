@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · TV</string>
+    <string name="navigation_unavailable">현재 사용할 수 없습니다</string>
+    <string name="accessibility_label">StudyOnTV 시청 시간 보호</string>
+    <string name="notification_listener_label">StudyOnTV · 백그라운드 복구 (알림을 읽지 않음)</string>
+    <string name="accessibility_desc">TV, 휴대폰, 태블릿의 화면 사용 시간을 관리하고, 시간이 다 되면 학습 화면을 표시하며, 잠긴 학습 화면에서 홈/최근 앱 키를 차단합니다. 앱 전환과 키 이벤트만 감지하며 화면 내용은 절대 읽지 않습니다.</string>
+
+    <!-- Common -->
+    <string name="common_back">뒤로</string>
+    <string name="common_cancel">취소</string>
+    <string name="common_retry">다시 시도</string>
+    <string name="common_no_thanks">나중에</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">지난 실행 중 오류가 발생했습니다</string>
+    <string name="crash_dialog_message">문제 해결을 위해 오류 보고서를 업로드할까요?\n\n포함 정보: 스택 트레이스, 기기 모델, Android 버전, 앱 버전\n제외 정보: 문제, 관리자 비밀번호, 학습 기록, 로컬 IP\n\n로그는 개발자 서버로 전송되며 설정 → 진단 로그에서 언제든 끌 수 있습니다.</string>
+    <string name="crash_dialog_agree">동의 및 업로드</string>
+    <string name="crash_toast_uploading">오류 로그를 업로드하는 중입니다. 감사합니다!</string>
+    <string name="crash_toast_recorded">동의가 저장되었습니다. 설정에서 업로드 주소를 입력하면 활성화됩니다.</string>
+    <string name="webview_missing_title">이 기기에 시스템 WebView가 없습니다</string>
+    <string name="webview_missing_pair_title">내장 연결 페이지를 열 수 없습니다 (시스템 WebView 없음)</string>
+    <string name="webview_missing_body">이 기기의 간소화 펌웨어에 Android System WebView가 없어 내장 페이지를 표시할 수 없습니다.\n\n해결 방법:\n1. TV 앱 스토어나 USB로 \"Android System WebView\"를 설치한 뒤 다시 시도를 누르세요.\n2. 보호자 관리 패널은 정상 작동하므로 휴대폰 브라우저에서 로컬 네트워크 주소로 접속할 수 있습니다.</string>
+    <string name="webview_missing_lan_hint">\n\n보호자 관리 주소: %1$s/admin</string>
+    <string name="webview_retry_btn">다시 불러오기</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">화면 시간 관리</string>
+    <string name="onboard_title">몇 가지 권한만 허용하면\n시간 종료 시 자동으로 학습이 시작됩니다</string>
+    <string name="onboard_subtitle">모든 설정은 나중에 보호자 설정에서 바꿀 수 있습니다. 시작하려면 \'다른 앱 위에 표시\'만 필수이며, 나머지 권한은 시간 측정 정확도를 높여 줍니다.</string>
+    <string name="onboard_btn_finish_parent">완료, 보호자 설정 열기</string>
+    <string name="onboard_btn_start_study">먼저 학습 시작하기</string>
+    <string name="onboard_btn_study_only">퀴즈 및 플래시카드만 사용 (권한 불필요)</string>
+    <string name="onboard_section_perms">권한</string>
+    <string name="onboard_perm_overlay_title">다른 앱 위에 표시</string>
+    <string name="onboard_perm_overlay_desc">사용 시간이 끝나면 다른 앱 위에 학습 화면을 표시합니다</string>
+    <string name="onboard_perm_a11y_title">접근성 서비스</string>
+    <string name="onboard_perm_a11y_desc_tv">앱 전환을 즉시 감지합니다 (일부 TV에서는 미지원)</string>
+    <string name="onboard_perm_a11y_desc_mobile">앱 전환을 즉시 감지합니다</string>
+    <string name="onboard_perm_notify_access_title">알림 접근 권한</string>
+    <string name="onboard_perm_notify_access_desc">시스템 정리 후 백그라운드 복구를 돕습니다. 알림 내용은 절대 읽지 않습니다</string>
+    <string name="onboard_perm_usage_title">사용 정보 접근</string>
+    <string name="onboard_perm_usage_desc">다른 앱에서 사용한 시간만 측정합니다</string>
+    <string name="onboard_perm_battery_title">백그라운드 실행</string>
+    <string name="onboard_perm_battery_desc">배터리 최적화를 꺼서 백그라운드 종료를 줄입니다</string>
+    <string name="onboard_perm_uninstall_title">삭제 방지</string>
+    <string name="onboard_perm_uninstall_desc">아이가 앱을 바로 삭제하지 못하게 막습니다. 보호자는 언제든 해제할 수 있습니다</string>
+    <string name="onboard_perm_uninstall_unsupported">이 기기는 삭제 방지를 위한 기기 관리자 기능을 지원하지 않습니다</string>
+    <string name="onboard_perm_notify_title">알림</string>
+    <string name="onboard_perm_notify_desc">\"화면 시간 보호 실행 중\" 상시 알림을 표시합니다</string>
+    <string name="onboard_open_sys_settings_title">시스템 설정 열기</string>
+    <string name="onboard_open_sys_settings_desc">권한 메뉴가 숨겨져 있다면 전체 시스템 설정을 여세요</string>
+    <string name="onboard_battery_hint_tv">일부 TV에는 \"배터리 최적화\"가 없으므로 시스템 앱 관리자에서 자동 실행을 허용해 주세요.</string>
+    <string name="onboard_battery_hint_mobile">일부 휴대폰에서는 시스템 설정에서 \"자동 실행\" 또는 \"백그라운드 활동\"도 허용해야 합니다.</string>
+    <string name="onboard_toast_open_settings">시스템 설정에서 권한을 조정해 주세요</string>
+    <string name="onboard_toast_no_sys_settings">이 기기에서 시스템 설정 화면을 찾을 수 없습니다. 컴퓨터에서 ADB로 권한을 부여해 주세요</string>
+    <string name="onboard_toast_no_notify_settings">이 기기에 \"알림 접근\" 페이지가 없습니다. ADB로 활성화하세요:\n%1$s</string>
+    <string name="onboard_toast_service_not_started">백그라운드 서비스가 아직 시작되지 않았지만 학습은 계속할 수 있습니다</string>
+    <string name="onboard_status_on">허용됨</string>
+    <string name="onboard_status_off">꺼짐</string>
+    <string name="onboard_status_enable">켜기</string>
+    <string name="onboard_mode_study_only_title">순수 학습 모드</string>
+    <string name="onboard_mode_study_only_desc">화면 시간 관리를 다시 켜려면 완료 또는 학습 시작을 누르세요</string>
+    <string name="onboard_mode_ready_title">준비 완료</string>
+    <string name="onboard_mode_ready_desc">정확한 시간 측정과 함께 학습 화면이 자동으로 표시됩니다</string>
+    <string name="onboard_mode_basic_title">기본 준비 완료</string>
+    <string name="onboard_mode_basic_desc">학습 화면을 벗어난 후 화면 켜짐 시간을 측정합니다</string>
+    <string name="onboard_mode_usage_only_title">사용량 측정 가능</string>
+    <string name="onboard_mode_usage_only_desc">시간 종료 시 학습 화면을 띄우려면 \'다른 앱 위에 표시\' 권한을 켜세요</string>
+    <string name="onboard_mode_not_ready_title">아직 활성화되지 않음</string>
+    <string name="onboard_mode_not_ready_desc">최소 \'다른 앱 위에 표시\' 권한을 켜 주세요</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">관리자 비밀번호 변경</string>
+    <string name="parent_title_set_pwd">관리자 비밀번호 설정</string>
+    <string name="parent_title_verify">보호자 인증</string>
+    <string name="parent_desc_set_pwd">6~64자 비밀번호를 설정하세요. 기기 연결, 관리 패널 열기, API 호출 시 필요합니다.</string>
+    <string name="parent_desc_verify">관리자 비밀번호를 입력하세요</string>
+    <string name="parent_hint_new_pwd">새 비밀번호</string>
+    <string name="parent_hint_pwd">관리자 비밀번호</string>
+    <string name="parent_hint_confirm_pwd">비밀번호 다시 입력</string>
+    <string name="parent_err_pwd_mismatch">비밀번호는 6~64자여야 하며 두 입력란이 일치해야 합니다</string>
+    <string name="parent_btn_verifying">확인 중…</string>
+    <string name="parent_btn_save_pwd">비밀번호 저장</string>
+    <string name="parent_btn_verify_open">인증 및 연결 페이지 열기</string>
+    <string name="parent_err_wrong_pwd">비밀번호가 틀렸습니다. 5회 실패 시 1분 동안 대기해야 합니다.</string>
+    <string name="parent_btn_back_quiz">퀴즈로 돌아가기</string>
+    <string name="parent_setup_tip_tv">나중에 이 화면을 다시 열려면 학습 화면 맨 위에서 리모컨 위쪽 방향키를 빠르게 5번 누르세요.</string>
+    <string name="parent_setup_tip_mobile">나중에 이 화면을 다시 열려면 학습 화면 왼쪽 위 제목을 5번 누르세요.</string>
+    <string name="parent_no_file_picker">이 기기에서 파일 선택기를 사용할 수 없습니다. 휴대폰이나 컴퓨터 브라우저에서 관리 패널을 열어 가져오세요.</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">새 버전 다운로드 완료</string>
+    <string name="update_found_title">새 버전 사용 가능</string>
+    <string name="update_current_version">현재 v%1$s</string>
+    <string name="update_force_suffix"> · 계속하려면 업데이트 필요</string>
+    <string name="update_release_notes">업데이트 내용</string>
+    <string name="update_btn_now">지금 업데이트</string>
+    <string name="update_btn_install_now">지금 설치</string>
+    <string name="update_btn_later">나중에</string>
+    <string name="update_btn_manual">수동 다운로드</string>
+    <string name="update_btn_retry_install">설치 다시 시도</string>
+    <string name="update_btn_allow_install">앱 설치 허용</string>
+    <string name="update_btn_installing">설치 중…</string>
+    <string name="update_status_pre_ready">설치 파일이 다운로드되었습니다. 업데이트해도 모든 문제와 설정이 유지됩니다.</string>
+    <string name="update_status_default">업데이트해도 모든 문제와 설정이 그대로 유지됩니다.</string>
+    <string name="update_status_no_browser">이 기기에 브라우저가 없습니다. 휴대폰이나 컴퓨터에서 %1$s에 접속하세요.</string>
+    <string name="update_status_install_err">%1$s. \"지금 업데이트\"를 눌러 다시 시도하거나 \"수동 다운로드\"를 이용하세요.</string>
+    <string name="update_status_need_perm">이 시스템은 기본적으로 자체 업데이트를 차단합니다. 먼저 StudyOnTV의 앱 설치를 허용해 주세요.</string>
+    <string name="update_status_waiting_system">시스템이 설치를 마칠 때까지 기다리는 중…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">교육 영상 불러오는 중…</string>
+    <string name="video_expired">영상 과제가 업데이트되었습니다. 다시 시작해 주세요</string>
+    <string name="video_remaining">교육 영상 · %1$d초 남음</string>
+    <string name="video_done_ready">완료! 이제 시청 시간을 받을 수 있습니다</string>
+    <string name="video_task_error">영상 과제 오류</string>
+    <string name="video_err_audio_only">소리만 나오고 화면이 없습니다. 이 TV가 해당 코덱을 지원하지 않을 수 있으니 H.264 MP4 직접 링크를 사용하거나 퀴즈 모드로 전환하세요.</string>
+    <string name="video_err_not_started">영상이 재생되지 않았습니다. 이 TV에서 접근 가능한 MP4 직접 링크인지 확인하세요.</string>
+    <string name="video_err_timeout">영상 불러오기 시간이 초과되었습니다. MP4 직접 URL과 네트워크 연결을 확인하세요.</string>
+    <string name="video_err_no_picture">영상 화면이 감지되지 않아 반복을 중지했습니다. H.264 MP4 직접 링크를 사용하거나 퀴즈 모드로 전환하세요.</string>
+    <string name="video_err_playback">영상을 재생할 수 없습니다 (오류 %1$d/%2$d). 영상 직접 URL을 확인하거나 퀴즈 모드로 전환하세요.</string>
+    <string name="video_btn_claim">완료 및 시청 시간 받기</string>
+    <string name="video_err_local_only">로컬 전용 프라이버시 버전에서는 로컬 또는 LAN 교육 영상만 재생할 수 있습니다.</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">화면 시간 보호</string>
+    <string name="notif_channel_alert">학습 알림</string>
+    <string name="notif_fg_title">StudyOnTV · 화면 시간 보호 실행 중</string>
+    <string name="notif_fg_text">눌러서 학습 과제 열기</string>
+    <string name="notif_cap_title">화면 시간 보호가 아직 활성화되지 않았습니다</string>
+    <string name="notif_cap_text">\'다른 앱 위에 표시\' 권한이 없어 시간 측정과 잠금이 작동하지 않습니다. 눌러서 켜세요.</string>
+    <string name="notif_overlay_revoked_title">\'다른 앱 위에 표시\' 권한이 꺼져 잠금이 중지되었을 수 있습니다</string>
+    <string name="notif_overlay_revoked_text">화면 시간 제한이 우회될 수 있습니다. 눌러서 권한을 다시 허용하세요.</string>
+    <string name="notif_a11y_lost_title">접근성 서비스가 꺼져 잠금이 중지되었을 수 있습니다</string>
+    <string name="notif_a11y_lost_text">화면 시간 제한이 우회될 수 있습니다. 눌러서 접근성을 다시 켜세요.</string>
+    <string name="notif_fallback_title">학습할 시간입니다</string>
+    <string name="notif_fallback_text">학습 화면을 자동으로 띄우지 못했습니다 (%1$s). 여기를 눌러 시작하세요.</string>
+    <string name="uninstall_disable_warning">이를 비활성화하면 StudyOnTV를 삭제할 수 있게 되며 화면 시간 관리가 중지됩니다. 보호자 본인인지 확인해 주세요.</string>
+    <string name="uninstall_add_explanation">활성화하면 아이가 StudyOnTV를 바로 삭제할 수 없습니다. 삭제하려면 보호자가 먼저 여기에서 비활성화해야 합니다.</string>
+    <string name="bridge_prompt_quiz_unlock">%1$d분 동안 임시 잠금 해제하려면 보호자 비밀번호를 입력하세요</string>
+    <string name="bridge_prompt_settings_unlock">2분 동안 시스템 설정을 임시 허용하려면 관리자 비밀번호를 입력하세요</string>
+</resources>

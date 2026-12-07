@@ -72,7 +72,8 @@ internal fun LocalStore.statsFor(start: Long, end: Long, child: String): JSONObj
 internal fun LocalStore.todayStatsImpl(): JSONObject {
     val child = activeChild()
     val start = startOfToday(child)
-    return statsFor(start, nextDayStart(start, child), child).put("rounds", roundsDoneTodayFor(child))
+    return statsFor(start, nextDayStart(start, child), child)
+        .put("dayStart", start).put("rounds", roundsDoneTodayFor(child))
 }
 
 internal fun LocalStore.roundsDoneTodayFor(child: String): Int {

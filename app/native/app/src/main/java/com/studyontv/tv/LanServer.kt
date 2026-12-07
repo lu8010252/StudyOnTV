@@ -238,6 +238,7 @@ class LanServer(
         running = true
         if (!open()) Diag.error("Server", "无法监听 $port / 8090，稍后自动重试")
         PeerDiscovery.start(context, store, portProvider = { boundPort }, ipProvider = { localIp() })
+        MdnsDiscovery.start(context, store, portProvider = { boundPort }, ipProvider = { localIp() })
         // 守护线程：端口被旧进程占着时抢回默认端口；监听挂死（进程被冻结、网络切换后）时重新监听
         Thread {
             var bad = 0
@@ -295,6 +296,7 @@ class LanServer(
     fun stop() {
         running = false
         PeerDiscovery.stop()
+        MdnsDiscovery.stop()
         try { socket?.close() } catch (_: Exception) { }
         pool.shutdownNow()
     }
@@ -308,6 +310,7 @@ class LanServer(
 
     private fun handle(client: Socket) {
         client.use { c ->
+            c.tcpNoDelay = true
             c.soTimeout = 8000
             try {
                 val input = BufferedInputStream(c.getInputStream())
@@ -442,6 +445,7 @@ class LanServer(
         registerSettingsRoutes()
         registerBackupRoutes()
         registerCustomRoutes()
+        registerTvRemoteRoutes()
     }
 
     private val gzipCache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()

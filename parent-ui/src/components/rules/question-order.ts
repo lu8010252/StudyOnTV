@@ -13,23 +13,23 @@ export const QUESTION_ORDER_OPTIONS: {
 }[] = [
   {
     value: 'coverage',
-    label: '先把没做对的题刷一遍（推荐）',
-    preview: '没答对过的题优先出，整本题库轮流练到，避免总抽到同一批旧题',
+    label: 'rules.t014',
+    preview: 'rules.t015',
   },
   {
     value: 'wrong_first',
-    label: '先重做答错的题',
-    preview: '刚答错的题最先回来重练，答对后再练其余没做对的新题',
+    label: 'rules.t016',
+    preview: 'rules.t017',
   },
   {
     value: 'new_first',
-    label: '先做没见过的新题',
-    preview: '一次都没见过的全新题目排最前，新题刷完后再练旧题和错题',
+    label: 'rules.t018',
+    preview: 'rules.t019',
   },
   {
     value: 'random',
-    label: '完全随机抽题',
-    preview: '每次从范围内随机抽取，不区分新题、旧题和错题',
+    label: 'rules.t020',
+    preview: 'rules.t021',
   },
 ];
 

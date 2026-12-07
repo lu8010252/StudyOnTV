@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { CheckCircle2, ChevronDown, Flame, PlusCircle, Sparkles } from 'lucide-react';
 import { MathText, labels } from '@/components/bank/shared';
 import { Badge } from '@/components/ui/badge';
@@ -67,12 +68,12 @@ export default function WrongQuestionCard({
             className="mt-1 shrink-0"
             checked={checked}
             onCheckedChange={() => onToggle(item.id)}
-            aria-label={`选择错题 ${item.id}`}
+            aria-label={t('wrong.t001', { p1: item.id })}
           />
           <div className="min-w-0 flex-1 space-y-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="outline" className="text-[11px]">
-                {labels[item.type] || item.type || '题目'}
+                {labels[item.type] || item.type || t('bank.t311')}
               </Badge>
               {item.subject && (
                 <Badge variant="secondary" className="text-[11px]">
@@ -91,27 +92,22 @@ export default function WrongQuestionCard({
               )}
               {inQueue && (
                 <Badge className="bg-primary/15 text-primary hover:bg-primary/20 text-[11px]">
-                  <Sparkles className="me-1 size-3" />
-                  已在加练池
-                </Badge>
+                  <Sparkles className="me-1 size-3" />{t('wrong.t002')}</Badge>
               )}
               <span className="ms-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
-                  <Flame className="size-3.5" />
-                  错 {item.wrongCount} 次
-                </span>
-                <span>共答 {item.answered} 次</span>
-                <span className="hidden sm:inline">上次：{formatLastAt(item.lastAt)}</span>
+                  <Flame className="size-3.5" />{t('records.t031')} {item.wrongCount} {t('common.t010')}</span>
+                <span>{t('wrong.t003')} {item.answered} {t('common.t010')}</span>
+                <span className="hidden sm:inline">{t('wrong.t004')}{formatLastAt(item.lastAt)}</span>
               </span>
             </div>
 
             <MathText
-              text={item.q || '（无题干）'}
+              text={item.q || t('records.t014')}
               className="text-sm font-medium leading-relaxed text-foreground break-words"
             />
 
-            <div className="text-[11px] text-muted-foreground sm:hidden">
-              上次作答：{formatLastAt(item.lastAt)}
+            <div className="text-[11px] text-muted-foreground sm:hidden">{t('wrong.t005')}{formatLastAt(item.lastAt)}
             </div>
 
             <Collapsible>
@@ -120,9 +116,7 @@ export default function WrongQuestionCard({
                   type="button"
                   className="group inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />
-                  查看答案与解析
-                </CollapsibleTrigger>
+                  <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />{t('wrong.t006')}</CollapsibleTrigger>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Button
                     type="button"
@@ -133,7 +127,7 @@ export default function WrongQuestionCard({
                     onClick={() => onAddExtra(item.id)}
                   >
                     <PlusCircle className="size-3.5" />
-                    {inQueue ? '已在加练池' : '加入加练池'}
+                    {inQueue ? t('wrong.t002') : t('wrong.t007')}
                   </Button>
                   <Button
                     type="button"
@@ -143,16 +137,14 @@ export default function WrongQuestionCard({
                     disabled={busy}
                     onClick={() => onMarkMastered(item.id)}
                   >
-                    <CheckCircle2 className="size-3.5" />
-                    标为已掌握
-                  </Button>
+                    <CheckCircle2 className="size-3.5" />{t('wrong.t008')}</Button>
                 </div>
               </div>
 
               <CollapsibleContent className="mt-3 space-y-2 rounded-lg border border-border/60 bg-muted/35 p-3 text-xs">
                 {Array.isArray(item.options) && item.options.length > 0 && (
                   <div className="space-y-1">
-                    <div className="font-medium text-muted-foreground">选项</div>
+                    <div className="font-medium text-muted-foreground">{t('bank.t320')}</div>
                     <div className="grid gap-1 sm:grid-cols-2">
                       {item.options.map((opt, idx) => (
                         <div key={idx} className="flex items-start gap-1.5">
@@ -166,15 +158,15 @@ export default function WrongQuestionCard({
                   </div>
                 )}
                 <div className="space-y-1">
-                  <div className="font-medium text-emerald-700 dark:text-emerald-400">参考答案</div>
+                  <div className="font-medium text-emerald-700 dark:text-emerald-400">{t('common.t015')}</div>
                   <MathText
-                    text={item.answer || '暂无参考答案'}
+                    text={item.answer || t('wrong.t009')}
                     className="leading-relaxed text-foreground break-words"
                   />
                 </div>
                 {item.explain && (
                   <div className="space-y-1 border-t border-border/50 pt-2">
-                    <div className="font-medium text-muted-foreground">解析</div>
+                    <div className="font-medium text-muted-foreground">{t('bank.t162')}</div>
                     <MathText
                       text={item.explain}
                       className="leading-relaxed text-muted-foreground break-words"

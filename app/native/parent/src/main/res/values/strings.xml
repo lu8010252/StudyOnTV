@@ -1,4 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">题了个题·家长端</string>
+    <string name="app_name">StudyOnTV Parent</string>
+    <string name="brand_short">StudyOnTV</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Cancel</string>
+    <string name="common_back">Back</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_refresh">Refresh</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">Language</string>
+    <string name="lang_dialog_title">App Language</string>
+    <string name="lang_follow_system">Follow System</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">Add Device</string>
+    <string name="home_section_devices">Devices</string>
+    <string name="home_no_wifi">Not connected to Wi-Fi</string>
+    <string name="home_scanning">Searching for devices…</string>
+    <string name="home_online_count">%1$d online</string>
+    <string name="home_total_count">%1$d total</string>
+    <string name="home_empty_title">No devices found yet</string>
+    <string name="home_manual_ip_btn">Enter IP Manually</string>
+    <string name="home_badge_online">Online</string>
+    <string name="home_badge_offline">Offline</string>
+    <string name="home_badge_pinned">Pinned</string>
+    <string name="home_type_tv">TV</string>
+    <string name="home_type_mobile">Tablet / Phone</string>
+    <string name="home_questions_count">%1$d questions</string>
+    <string name="home_manual_dialog_title">Add Device</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP or domain, e.g. 192.168.1.88</string>
+    <string name="home_manual_connect">Connect</string>
+    <string name="home_manual_err_local">Only LAN IP addresses are supported</string>
+    <string name="home_manual_err_any">Please enter a valid IP address or domain</string>
+    <string name="home_connecting">Connecting to %1$s…</string>
+    <string name="home_connected">Connected to \"%1$s\"</string>
+    <string name="home_connect_failed">Cannot reach %1$s. Make sure StudyOnTV is open on the device.</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">Copy URL</string>
+    <string name="console_offline_title">Cannot reach \"%1$s\"</string>
+    <string name="console_offline_desc">Make sure StudyOnTV is open on the device and connected to the network</string>
+    <string name="console_fix_perms">Fix Permissions</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">Wireless Setup</string>
+    <string name="adb_section_target">Target Device</string>
+    <string name="adb_section_action">Action</string>
+    <string name="adb_guide_title">How to Enable Device Debugging</string>
+    <string name="adb_ip_label">Device IP</string>
+    <string name="adb_ip_hint">e.g. 192.168.31.66</string>
+    <string name="adb_scan_btn">Scan Devices</string>
+    <string name="adb_mode_install">Install &amp; Grant Permissions</string>
+    <string name="adb_mode_fix">Fix Permissions Only</string>
+    <string name="adb_version_label">Edition</string>
+    <string name="adb_src_tv">TV / Box Edition</string>
+    <string name="adb_src_mobile">Phone / Tablet Edition</string>
+    <string name="adb_src_local">Local APK File…</string>
+    <string name="adb_local_selected">Selected: %1$s</string>
+    <string name="adb_btn_start_install">Start Install</string>
+    <string name="adb_btn_start_fix">Start Repair</string>
+    <string name="adb_btn_running">Running…</string>
+    <string name="adb_progress_title">Progress</string>
+    <string name="adb_approval_banner">Please tap \"Always allow\" on the device screen</string>
+    <string name="adb_open_console">Open Admin Panel</string>
+    <string name="adb_candidate_not_installed"> · Not installed</string>
+    <string name="adb_toast_filled">Filled %1$s</string>
+    <string name="adb_state_running">Running</string>
+    <string name="adb_state_ok">Done</string>
+    <string name="adb_state_warn">Notice</string>
+    <string name="adb_state_fail">Failed</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">New Version v%1$s</string>
+    <string name="updater_current_and_notes">Current v%1$s\n\n%2$s\n\nUpdating keeps all saved devices intact.</string>
+    <string name="updater_default_notes">Experience improvements and bug fixes</string>
+    <string name="updater_btn_download_pgyer">Download (Pgyer)</string>
+    <string name="updater_btn_download">Download</string>
+    <string name="updater_btn_later">Later</string>
+    <string name="updater_btn_details">Details</string>
+    <string name="updater_btn_dismiss">Dismiss</string>
+    <string name="updater_badge_available">Update</string>
+    <string name="updater_keep_devices">Updating keeps all saved devices</string>
+    <string name="updater_no_browser_copied">No browser found; download link copied</string>
 </resources>

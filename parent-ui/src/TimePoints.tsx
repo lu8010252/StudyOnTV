@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
@@ -6,7 +7,7 @@ import {Plus,Trash2} from 'lucide-react';
 import {useEffect,useState,type ReactNode} from 'react';
 import type {ExemptWindow,TimePoint} from './schema';
 
-const DAYS=['一','二','三','四','五','六','日'];
+const getDays=()=>[t('timepoints.t001'),t('timepoints.t002'),t('timepoints.t003'),t('timepoints.t004'),t('timepoints.t005'),t('timepoints.t006'),t('timepoints.t007')];
 const HOURS=Array.from({length:24},(_,i)=>String(i).padStart(2,'0'));
 const MINUTES=Array.from({length:60},(_,i)=>String(i).padStart(2,'0'));
 
@@ -19,12 +20,12 @@ export function TimePicker({value,onChange,label}:{value:string;onChange:(value:
  const set=(h:string,m:string)=>onChange(h+':'+m);
  return <div className="flex items-center gap-1" role="group" aria-label={label}>
   <Select value={hour} onValueChange={h=>set(h,minute)}>
-   <SelectTrigger size="sm" aria-label={label+' 小时'} className="w-[4.5rem]"><SelectValue>{hour}</SelectValue></SelectTrigger>
+   <SelectTrigger size="sm" aria-label={label+t('timepoints.t008')} className="w-[4.5rem]"><SelectValue>{hour}</SelectValue></SelectTrigger>
    <SelectContent className="max-h-64">{HOURS.map(h=><SelectItem key={h} value={h}>{h}</SelectItem>)}</SelectContent>
   </Select>
   <span className="text-xs text-muted-foreground">:</span>
   <Select value={minute} onValueChange={m=>set(hour,m)}>
-   <SelectTrigger size="sm" aria-label={label+' 分钟'} className="w-[4.5rem]"><SelectValue>{minute}</SelectValue></SelectTrigger>
+   <SelectTrigger size="sm" aria-label={label+t('timepoints.t009')} className="w-[4.5rem]"><SelectValue>{minute}</SelectValue></SelectTrigger>
    <SelectContent className="max-h-64">{MINUTES.map(m=><SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
   </Select>
  </div>;
@@ -32,11 +33,11 @@ export function TimePicker({value,onChange,label}:{value:string;onChange:(value:
 
 function DayPicker({value,onChange,label}:{value:number[];onChange:(value:number[])=>void;label:string}){
  const days=Array.isArray(value)?value:[];
- return <div className="flex flex-wrap gap-1" role="group" aria-label={label+' 星期'}>
-  {DAYS.map((name,index)=>{
+ return <div className="flex flex-wrap gap-1" role="group" aria-label={label+t('timepoints.t010')}>
+  {getDays().map((name,index)=>{
    const on=days.includes(index);
    return <Button key={name} type="button" size="sm" variant={on?'default':'outline'} aria-pressed={on}
-    aria-label={label+' 周'+name} title={'周'+name} className="size-8 px-0"
+    aria-label={label+t('timepoints.t011')+name} title={t('timepoints.t012')+name} className="size-8 px-0"
     onClick={()=>onChange(on?days.filter(v=>v!==index):[...days,index].sort((a,b)=>a-b))}>{name}</Button>;
   })}
  </div>;
@@ -45,15 +46,15 @@ function DayPicker({value,onChange,label}:{value:number[];onChange:(value:number
 function Row({label,children,onRemove}:{label:string;children:ReactNode;onRemove:()=>void}){
  return <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3">
   <div className="flex items-start gap-2">{children}
-   <Button type="button" variant="ghost" size="icon" aria-label={'删除'+label} title="删除" className="size-8 shrink-0 text-muted-foreground" onClick={onRemove}><Trash2/></Button>
+   <Button type="button" variant="ghost" size="icon" aria-label={t('bank.t179')+label} title={t('bank.t179')} className="size-8 shrink-0 text-muted-foreground" onClick={onRemove}><Trash2/></Button>
   </div>
  </div>;
 }
 
 function TimeFields({start,end,onStart,onEnd,label}:{start:string;end:string;onStart:(v:string)=>void;onEnd:(v:string)=>void;label:string}){
  return <>
-  <div className="space-y-1"><span className="text-xs text-muted-foreground">开始</span><TimePicker value={start} onChange={onStart} label={label+' 开始'}/></div>
-  <div className="space-y-1"><span className="text-xs text-muted-foreground">结束</span><TimePicker value={end} onChange={onEnd} label={label+' 结束'}/></div>
+  <div className="space-y-1"><span className="text-xs text-muted-foreground">{t('timepoints.t013')}</span><TimePicker value={start} onChange={onStart} label={label+t('timepoints.t014')}/></div>
+  <div className="space-y-1"><span className="text-xs text-muted-foreground">{t('timepoints.t015')}</span><TimePicker value={end} onChange={onEnd} label={label+t('timepoints.t016')}/></div>
  </>;
 }
 
@@ -88,62 +89,62 @@ export default function TimePoints({points,exempt,onPoints,onExempt}:{
  const windows=Array.isArray(exempt)?exempt:[];
  const update=(index:number,patch:Partial<TimePoint>)=>onPoints(list.map((item,i)=>i===index?{...item,...patch}:item));
  const updateExempt=(index:number,patch:Partial<ExemptWindow>)=>onExempt(windows.map((item,i)=>i===index?{...item,...patch}:item));
- const add=()=>onPoints([...list,{id:newId('tp_'),name:'网课',days:[0,2,4],start:'19:00',end:'20:00',mode:'free' as const}]);
- const addExempt=()=>onExempt([...windows,{id:newId('ex_'),name:'大人使用',days:[5,6],start:'21:30',end:'23:00'}]);
+ const add=()=>onPoints([...list,{id:newId('tp_'),name:t('timepoints.t017'),days:[0,2,4],start:'19:00',end:'20:00',mode:'free' as const}]);
+ const addExempt=()=>onExempt([...windows,{id:newId('ex_'),name:t('timepoints.t018'),days:[5,6],start:'21:30',end:'23:00'}]);
 
- return <div className="space-y-4">
+ return <div className="space-y-4 py-3">
   <div className="flex flex-wrap items-center justify-between gap-2">
-   <span className="text-sm font-medium">网课时段</span>
-   <Button type="button" size="sm" variant="outline" onClick={add} disabled={list.length>=50}><Plus/>新增网课</Button>
+   <span className="text-sm font-medium">{t('rules.t055')}</span>
+   <Button type="button" size="sm" variant="outline" onClick={add} disabled={list.length>=50}><Plus/>{t('timepoints.t019')}</Button>
   </div>
-  {list.length===0?<FieldDescription className="text-xs">添加后可设置是否扣时长和独立上限。</FieldDescription>
-   :list.map((item,index)=><Row key={item.id||index} label={item.name||'网课'} onRemove={()=>onPoints(list.filter((_,i)=>i!==index))}>
+
+  {list.length>0&&list.map((item,index)=><Row key={item.id||index} label={item.name||t('timepoints.t017')} onRemove={()=>onPoints(list.filter((_,i)=>i!==index))}>
     <div className="w-full space-y-3">
      <div className="flex flex-wrap items-end gap-3">
-      <div className="min-w-36 flex-1 space-y-1"><span className="text-xs text-muted-foreground">名称</span>
-       <Input className="h-8" maxLength={20} placeholder="数学网课" aria-label={'网课时段 '+(index+1)+' 名称'} value={item.name} onChange={e=>update(index,{name:e.target.value})}/>
+      <div className="min-w-36 flex-1 space-y-1"><span className="text-xs text-muted-foreground">{t('automation.t012')}</span>
+       <Input className="h-8" maxLength={20} placeholder={t('timepoints.t021')} aria-label={t('timepoints.t022')+(index+1)+t('timepoints.t023')} value={item.name} onChange={e=>update(index,{name:e.target.value})}/>
       </div>
-      <div className="space-y-1"><span className="text-xs text-muted-foreground">星期</span>
-       <DayPicker value={item.days} onChange={days=>update(index,{days})} label={'网课时段 '+(index+1)}/>
+      <div className="space-y-1"><span className="text-xs text-muted-foreground">{t('timepoints.t024')}</span>
+       <DayPicker value={item.days} onChange={days=>update(index,{days})} label={t('timepoints.t022')+(index+1)}/>
       </div>
      </div>
      <div className="flex flex-wrap items-end gap-3">
-      <TimeFields start={item.start} end={item.end} label={'网课时段 '+(index+1)}
+      <TimeFields start={item.start} end={item.end} label={t('timepoints.t022')+(index+1)}
        onStart={start=>update(index,{start})} onEnd={end=>update(index,{end})}/>
-      <div className="space-y-1"><span className="text-xs text-muted-foreground">用途</span>
+      <div className="space-y-1"><span className="text-xs text-muted-foreground">{t('timepoints.t025')}</span>
        <Select value={item.mode||'free'} onValueChange={value=>update(index,{mode:value as TimePoint['mode'],dailyMinutes:value==='counted'?(item.dailyMinutes??60):undefined})}>
-        <SelectTrigger size="sm" aria-label={'网课时段 '+(index+1)+' 用途'} className="w-32"><SelectValue>{item.mode==='counted'?'计入限额':'自由使用'}</SelectValue></SelectTrigger>
+        <SelectTrigger size="sm" aria-label={t('timepoints.t022')+(index+1)+t('timepoints.t026')} className="w-32"><SelectValue>{item.mode==='counted'?t('timepoints.t027'):t('timepoints.t028')}</SelectValue></SelectTrigger>
         <SelectContent>
-         <SelectItem value="free">自由使用（不扣时长）</SelectItem>
-         <SelectItem value="counted">计入每日限额</SelectItem>
+         <SelectItem value="free">{t('timepoints.t029')}</SelectItem>
+         <SelectItem value="counted">{t('timepoints.t030')}</SelectItem>
         </SelectContent>
        </Select>
       </div>
-      {item.mode==='counted'&&<div className="space-y-1"><span className="text-xs text-muted-foreground">时段每日上限 · 分钟</span>
-       <DailyMinutesInput value={item.dailyMinutes} label={'网课时段 '+(index+1)+' 每日上限分钟'} onChange={dailyMinutes=>update(index,{dailyMinutes})}/>
+      {item.mode==='counted'&&<div className="space-y-1"><span className="text-xs text-muted-foreground">{t('timepoints.t031')}</span>
+       <DailyMinutesInput value={item.dailyMinutes} label={t('timepoints.t022')+(index+1)+t('timepoints.t032')} onChange={dailyMinutes=>update(index,{dailyMinutes})}/>
       </div>}
      </div>
     </div>
    </Row>)}
-  <FieldDescription className="text-xs">按真实星期几生效（不受「节假日按周日时间」影响）；结束早于开始表示跨午夜，例如 23:30–00:30。</FieldDescription>
+  {(list.length>0||windows.length>0)&&<FieldDescription className="text-xs">{t('timepoints.t033')}</FieldDescription>}
 
   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4">
-   <span className="text-sm font-medium">大人豁免时段</span>
-   <Button type="button" size="sm" variant="outline" onClick={addExempt} disabled={windows.length>=50}><Plus/>新增豁免</Button>
+   <span className="text-sm font-medium">{t('timepoints.t034')}</span>
+   <Button type="button" size="sm" variant="outline" onClick={addExempt} disabled={windows.length>=50}><Plus/>{t('timepoints.t035')}</Button>
   </div>
-  {windows.length===0?<FieldDescription className="text-xs">到点自动解锁；优先级高于网课时段。</FieldDescription>
-   :windows.map((item,index)=><Row key={item.id||index} label={item.name||'大人豁免'} onRemove={()=>onExempt(windows.filter((_,i)=>i!==index))}>
+
+  {windows.length>0&&windows.map((item,index)=><Row key={item.id||index} label={item.name||t('rules.t056')} onRemove={()=>onExempt(windows.filter((_,i)=>i!==index))}>
     <div className="w-full space-y-3">
      <div className="flex flex-wrap items-end gap-3">
-      <div className="min-w-36 flex-1 space-y-1"><span className="text-xs text-muted-foreground">名称</span>
-       <Input className="h-8" maxLength={20} placeholder="大人看电影" aria-label={'大人豁免 '+(index+1)+' 名称'} value={item.name} onChange={e=>updateExempt(index,{name:e.target.value})}/>
+      <div className="min-w-36 flex-1 space-y-1"><span className="text-xs text-muted-foreground">{t('automation.t012')}</span>
+       <Input className="h-8" maxLength={20} placeholder={t('timepoints.t037')} aria-label={t('timepoints.t038')+(index+1)+t('timepoints.t023')} value={item.name} onChange={e=>updateExempt(index,{name:e.target.value})}/>
       </div>
-      <div className="space-y-1"><span className="text-xs text-muted-foreground">星期</span>
-       <DayPicker value={item.days} onChange={days=>updateExempt(index,{days})} label={'大人豁免 '+(index+1)}/>
+      <div className="space-y-1"><span className="text-xs text-muted-foreground">{t('timepoints.t024')}</span>
+       <DayPicker value={item.days} onChange={days=>updateExempt(index,{days})} label={t('timepoints.t038')+(index+1)}/>
       </div>
      </div>
      <div className="flex flex-wrap items-end gap-3">
-      <TimeFields start={item.start} end={item.end} label={'大人豁免 '+(index+1)}
+      <TimeFields start={item.start} end={item.end} label={t('timepoints.t038')+(index+1)}
        onStart={start=>updateExempt(index,{start})} onEnd={end=>updateExempt(index,{end})}/>
      </div>
     </div>

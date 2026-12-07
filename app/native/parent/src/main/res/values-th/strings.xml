@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV ผู้ปกครอง</string>
+    <string name="brand_short">StudyOnTV</string>
+
+    <!-- Common -->
+    <string name="common_cancel">ยกเลิก</string>
+    <string name="common_back">ย้อนกลับ</string>
+    <string name="common_retry">ลองใหม่</string>
+    <string name="common_refresh">รีเฟรช</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">ภาษา</string>
+    <string name="lang_dialog_title">ภาษาของแอป</string>
+    <string name="lang_follow_system">ตามระบบ</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">เพิ่มอุปกรณ์</string>
+    <string name="home_section_devices">อุปกรณ์</string>
+    <string name="home_no_wifi">ไม่ได้เชื่อมต่อ Wi-Fi</string>
+    <string name="home_scanning">กำลังค้นหาอุปกรณ์…</string>
+    <string name="home_online_count">ออนไลน์ %1$d เครื่อง</string>
+    <string name="home_total_count">ทั้งหมด %1$d เครื่อง</string>
+    <string name="home_empty_title">ยังไม่พบอุปกรณ์</string>
+    <string name="home_manual_ip_btn">กรอก IP ด้วยตนเอง</string>
+    <string name="home_badge_online">ออนไลน์</string>
+    <string name="home_badge_offline">ออฟไลน์</string>
+    <string name="home_badge_pinned">ปักหมุดแล้ว</string>
+    <string name="home_type_tv">ทีวี</string>
+    <string name="home_type_mobile">แท็บเล็ต / มือถือ</string>
+    <string name="home_questions_count">%1$d ข้อ</string>
+    <string name="home_manual_dialog_title">เพิ่มอุปกรณ์</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP หรือโดเมน เช่น 192.168.1.88</string>
+    <string name="home_manual_connect">เชื่อมต่อ</string>
+    <string name="home_manual_err_local">รองรับเฉพาะที่อยู่ IP ในวง LAN เท่านั้น</string>
+    <string name="home_manual_err_any">กรุณากรอกที่อยู่ IP หรือโดเมนที่ถูกต้อง</string>
+    <string name="home_connecting">กำลังเชื่อมต่อกับ %1$s…</string>
+    <string name="home_connected">เชื่อมต่อกับ \"%1$s\" แล้ว</string>
+    <string name="home_connect_failed">ไม่สามารถเชื่อมต่อ %1$s ได้ กรุณาตรวจสอบว่าเปิดแอป StudyOnTV บนอุปกรณ์แล้ว</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">คัดลอก URL</string>
+    <string name="console_offline_title">ไม่สามารถเชื่อมต่อ \"%1$s\"</string>
+    <string name="console_offline_desc">ตรวจสอบว่าเปิดแอป StudyOnTV บนอุปกรณ์และเชื่อมต่อเครือข่ายแล้ว</string>
+    <string name="console_fix_perms">แก้ไขสิทธิ์</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">ตั้งค่าไร้สาย</string>
+    <string name="adb_section_target">อุปกรณ์เป้าหมาย</string>
+    <string name="adb_section_action">การดำเนินการ</string>
+    <string name="adb_guide_title">วิธีเปิดการดีบักอุปกรณ์</string>
+    <string name="adb_ip_label">IP ของอุปกรณ์</string>
+    <string name="adb_ip_hint">เช่น 192.168.31.66</string>
+    <string name="adb_scan_btn">สแกนหาอุปกรณ์</string>
+    <string name="adb_mode_install">ติดตั้ง &amp; ให้สิทธิ์</string>
+    <string name="adb_mode_fix">แก้ไขสิทธิ์อย่างเดียว</string>
+    <string name="adb_version_label">เวอร์ชัน</string>
+    <string name="adb_src_tv">เวอร์ชันทีวี / กล่อง</string>
+    <string name="adb_src_mobile">เวอร์ชันมือถือ / แท็บเล็ต</string>
+    <string name="adb_src_local">เลือกไฟล์ APK ในเครื่อง…</string>
+    <string name="adb_local_selected">เลือกแล้ว: %1$s</string>
+    <string name="adb_btn_start_install">เริ่มติดตั้ง</string>
+    <string name="adb_btn_start_fix">เริ่มแก้ไข</string>
+    <string name="adb_btn_running">กำลังดำเนินการ…</string>
+    <string name="adb_progress_title">ความคืบหน้า</string>
+    <string name="adb_approval_banner">กรุณาแตะ \"อนุญาตเสมอ\" บนหน้าจออุปกรณ์</string>
+    <string name="adb_open_console">เปิดแผงควบคุมผู้ปกครอง</string>
+    <string name="adb_candidate_not_installed"> · ยังไม่ได้ติดตั้ง</string>
+    <string name="adb_toast_filled">กรอก %1$s แล้ว</string>
+    <string name="adb_state_running">กำลังทำงาน</string>
+    <string name="adb_state_ok">สำเร็จ</string>
+    <string name="adb_state_warn">แจ้งเตือน</string>
+    <string name="adb_state_fail">ล้มเหลว</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">เวอร์ชันใหม่ v%1$s</string>
+    <string name="updater_current_and_notes">เวอร์ชันปัจจุบัน v%1$s\n\n%2$s\n\nการอัปเดตจะยังคงเก็บอุปกรณ์ที่บันทึกไว้ทั้งหมด</string>
+    <string name="updater_default_notes">ปรับปรุงประสบการณ์ใช้งานและแก้ไขข้อผิดพลาด</string>
+    <string name="updater_btn_download_pgyer">ดาวน์โหลด (Pgyer)</string>
+    <string name="updater_btn_download">ดาวน์โหลด</string>
+    <string name="updater_btn_later">ไว้ทีหลัง</string>
+    <string name="updater_btn_details">รายละเอียด</string>
+    <string name="updater_btn_dismiss">ปิด</string>
+    <string name="updater_badge_available">อัปเดต</string>
+    <string name="updater_keep_devices">การอัปเดตจะยังคงเก็บอุปกรณ์ที่บันทึกไว้ทั้งหมด</string>
+    <string name="updater_no_browser_copied">ไม่พบเบราว์เซอร์ คัดลอกลิงก์ดาวน์โหลดให้แล้ว</string>
+</resources>

@@ -63,9 +63,19 @@ export function keepAliveChecks(device:any):KeepAliveCheck[]{
   checks.push(item('accessibility','无障碍服务','unknown','已在系统中开启，等待服务连接'));
  }else if(tv){
   // #141：小米等电视的设置里根本没有无障碍入口，报「需要处理」家长也无从下手
-  checks.push(item('accessibility','无障碍服务','unknown','未开启，可以忽略。不少电视没有无障碍设置入口；悬浮窗 + 使用情况访问已经能计时，无障碍只是让切换应用时响应更快'));
+  checks.push(item('accessibility','无障碍服务','unknown','未开启。不少电视没有无障碍设置入口；悬浮窗 + 使用情况访问已经能计时。如需系统撤销后自动恢复，见下方「无障碍自愈」'));
  }else{
   checks.push(item('accessibility','无障碍服务','warn','未开启。它是最可靠的后台拉起方式，建议到系统设置里开启'));
+ }
+
+ // #222：电视无障碍自愈依赖 ADB 一次性授权的 WRITE_SECURE_SETTINGS；未授权时家长要能看出来
+ // 手机/平板可直接进系统设置开关无障碍，不展示面向电视包名的 ADB 命令
+ if(tv&&!monitor.accessibility){
+  const selfHeal=!!keepalive.writeSecureSettings;
+  checks.push(item('guard','无障碍自愈',selfHeal?'ok':'unknown',
+   selfHeal
+    ?'已授权：系统撤销无障碍后会在几秒内自动补回'
+    :'未授权：系统撤销无障碍后无法自动补回。可在电视开启「网络调试」后执行 adb shell pm grant com.studyontv.tv android.permission.WRITE_SECURE_SETTINGS'));
  }
 
  if(monitor.notificationListener){

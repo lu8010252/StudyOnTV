@@ -4,6 +4,7 @@
   var $ = app.$;
   var state = app.state;
   var rt = app.rt;
+  var T = function (k, p) { return window.SOTV_T ? window.SOTV_T(k, p) : k; };
 
   function formatCardAnswerFallback(card) {
     if (!card) return '';
@@ -30,13 +31,16 @@
     var idx = Math.max(0, Math.min(state.cardIndex || 0, cards.length - 1));
     state.cardIndex = idx;
     var card = cards[idx];
-    if (window.SOTV_RICH) window.SOTV_RICH($('qText'), card.q);
-    else $('qText').textContent = card.q;
+    var qBody = $('qBody') || $('qText');
+    if (window.SOTV_RICH) window.SOTV_RICH(qBody, card.q);
+    else qBody.textContent = card.q;
     $('qIndex').textContent = idx + 1;
     $('qTotal').textContent = '/ ' + cards.length;
-    $('qMode').textContent = (round.focus === 'memorize' ? '闪卡背诵' : round.focus === 'wrong' ? '错题先背再测' : '先背再测') + ' · 背诵 ' + (idx + 1) + '/' + cards.length;
+    $('qMode').textContent = '';
     $('qPool').textContent = '';
-    $('qDots').textContent = round.focus === 'memorize' ? '先回想答案，翻面后选择记忆程度' : '先记住答案与解析，背完马上小测';
+    $('qDots').textContent = '';
+    if (app.isHubAvailable()) app.setTopNav(T('common.backHub'), 'back-hub');
+    else app.setTopNav('', '');
     var qLength = app.speakable(card.q).length;
     $('qText').className = 'question' + (qLength > 120 ? ' longer' : qLength > 56 ? ' long' : '');
     app.renderMedia(card);
@@ -70,7 +74,7 @@
           var img = document.createElement('img');
           img.className = 'opt-image';
           img.src = optImg;
-          img.alt = '选项 ' + String.fromCharCode(65 + i);
+          img.alt = T('common.optionLabel', { letter: String.fromCharCode(65 + i) });
           img.onload = function () { window.setTimeout(app.fitQuiz, 0); };
           body.appendChild(img);
         }
@@ -89,21 +93,14 @@
       var revealBtn = document.createElement('button');
       revealBtn.className = 'btn btn-primary focusable';
       revealBtn.setAttribute('data-action', 'reveal-card');
-      revealBtn.textContent = '看答案与解析 (OK)';
+      revealBtn.textContent = app.isTv() ? T('card.revealTv') : T('card.reveal');
       frontRow.appendChild(revealBtn);
       if (idx > 0 && round.focus !== 'memorize') {
         var prevFront = document.createElement('button');
         prevFront.className = 'btn btn-ghost focusable';
         prevFront.setAttribute('data-action', 'prev-card');
-        prevFront.textContent = '上一张';
+        prevFront.textContent = T('card.prev');
         frontRow.appendChild(prevFront);
-      }
-      if (app.isHubAvailable()) {
-        var exitHubBtn = document.createElement('button');
-        exitHubBtn.className = 'btn btn-ghost focusable';
-        exitHubBtn.setAttribute('data-action', 'back-hub');
-        exitHubBtn.textContent = '返回学习中心';
-        frontRow.appendChild(exitHubBtn);
       }
       options.appendChild(frontRow);
     } else {
@@ -112,30 +109,30 @@
       options.appendChild(backBox);
       var ansLabel = document.createElement('div');
       ansLabel.className = 'study-back-label';
-      ansLabel.textContent = '正确答案';
+      ansLabel.textContent = T('card.correctAnswer');
       var ansBody = document.createElement('div');
       ansBody.className = 'study-back-answer';
       backBox.appendChild(ansLabel);
       backBox.appendChild(ansBody);
       var ansStr = formatCardAnswerFallback(card);
-      if (window.SOTV_RICH) window.SOTV_RICH(ansBody, ansStr || '请参考下方解析');
-      else ansBody.textContent = ansStr || '请参考下方解析';
+      if (window.SOTV_RICH) window.SOTV_RICH(ansBody, ansStr || T('card.seeTipBelow'));
+      else ansBody.textContent = ansStr || T('card.seeTipBelow');
 
       if (card.tip && String(card.tip).trim()) {
         var tipBody = document.createElement('div');
         tipBody.className = 'study-back-tip';
         backBox.appendChild(tipBody);
-        if (window.SOTV_RICH) window.SOTV_RICH(tipBody, '重点解析：' + card.tip);
-        else tipBody.textContent = '重点解析：' + card.tip;
+        if (window.SOTV_RICH) window.SOTV_RICH(tipBody, T('card.keyTipPrefix') + card.tip);
+        else tipBody.textContent = T('card.keyTipPrefix') + card.tip;
       }
 
       if (round.focus === 'memorize') {
         var iv = card.intervals || {};
         var rates = [
-          { q: 1, cls: 'rate-again', title: '重来', sub: iv.again || '10分钟' },
-          { q: 3, cls: 'rate-hard', title: '困难', sub: iv.hard || '1天' },
-          { q: 4, cls: 'rate-good', title: '良好', sub: iv.good || '3天' },
-          { q: 5, cls: 'rate-easy', title: '简单', sub: iv.easy || '7天' }
+          { q: 1, cls: 'rate-again', title: T('card.rateAgain'), sub: iv.again || T('card.interval10m') },
+          { q: 3, cls: 'rate-hard', title: T('card.rateHard'), sub: iv.hard || T('card.interval1d') },
+          { q: 4, cls: 'rate-good', title: T('card.rateGood'), sub: iv.good || T('card.interval3d') },
+          { q: 5, cls: 'rate-easy', title: T('card.rateEasy'), sub: iv.easy || T('card.interval7d') }
         ];
         var rateGrid = document.createElement('div');
         rateGrid.className = 'anki-rate-grid';
@@ -162,21 +159,14 @@
         var nextBtn = document.createElement('button');
         nextBtn.className = 'btn btn-primary focusable';
         nextBtn.setAttribute('data-action', isLast ? 'finish-memorize' : 'next-card');
-        nextBtn.textContent = isLast ? '背完了，开始小测！' : '记住了，下一张';
+        nextBtn.textContent = isLast ? T('card.finishMemorize') : T('card.nextCard');
         navRow.appendChild(nextBtn);
         if (idx > 0) {
           var prevBtn = document.createElement('button');
           prevBtn.className = 'btn btn-ghost focusable';
           prevBtn.setAttribute('data-action', 'prev-card');
-          prevBtn.textContent = '上一张';
+          prevBtn.textContent = T('card.prev');
           navRow.appendChild(prevBtn);
-        }
-        if (app.isHubAvailable()) {
-          var hubBtn = document.createElement('button');
-          hubBtn.className = 'btn btn-ghost focusable';
-          hubBtn.setAttribute('data-action', 'back-hub');
-          hubBtn.textContent = '返回学习中心';
-          navRow.appendChild(hubBtn);
         }
         options.appendChild(navRow);
       }
@@ -209,13 +199,13 @@
     app.loadState();
     app.show('lock');
     app.icon($('lockIcon'), 'check');
-    $('lockTitle').textContent = '闪卡背诵完成 🎉';
-    $('lockDesc').textContent = '本组共巩固 ' + count + ' 张卡片，已按记忆曲线安排下次复习时间';
+    $('lockTitle').textContent = T('card.doneTitle');
+    $('lockDesc').textContent = T('card.doneDesc', { count: count });
     $('lockNote').textContent = '';
     $('lockActions').innerHTML =
-      (app.isHubAvailable() ? '<button class="btn btn-primary focusable" data-action="back-hub">返回学习中心</button>' : '') +
-      '<button class="btn ' + (app.isHubAvailable() ? 'btn-ghost' : 'btn-primary') + ' focusable" data-action="start-study" data-focus="memorize">再来一组</button>' +
-      (app.isPureStudyMode() || (state.learning && state.learning.canExit) ? '<button class="btn btn-ghost focusable" data-action="home">返回桌面</button>' : '');
+      (app.isHubAvailable() ? '<button class="btn btn-primary focusable" data-action="back-hub">' + T('common.backHub') + '</button>' : '') +
+      '<button class="btn ' + (app.isHubAvailable() ? 'btn-ghost' : 'btn-primary') + ' focusable" data-action="start-study" data-focus="memorize">' + T('card.anotherRound') + '</button>' +
+      (app.isPureStudyMode() || (state.learning && state.learning.canExit) ? '<button class="btn btn-ghost focusable" data-action="home">' + T('common.backHome') + '</button>' : '');
     app.focusDefault();
   }
 
@@ -290,7 +280,7 @@
         state.cardRevealed = false;
         app.show('quiz');
         app.renderQuestion();
-        app.toast('开始小测，检验刚才背的内容！');
+        app.toast(T('card.startQuizToast'));
       } else if (app.isHubAvailable()) {
         app.renderHub();
       } else {
@@ -304,7 +294,7 @@
     var mCard = state.round.studyCards[state.cardIndex || 0];
     if (mCard) {
       if (mCard.listen && !state.cardRevealed) {
-        if (!app.playListen(mCard)) app.toast('这道题的听力已经播放完 ' + app.listenCap(mCard) + ' 次');
+        if (!app.playListen(mCard)) app.toast(T('quiz.listenExhausted', { cap: app.listenCap(mCard) }));
         return true;
       }
       var cardSpoken = mCard.listen ? '' : app.speakable(mCard.q);

@@ -1,5 +1,6 @@
 package com.studyontv.tv
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -32,6 +33,15 @@ object ApkInstaller {
      * 不随本进程被杀而失效；为空表示当前系统不支持或发布失败，退回私有 provider。
      */
     @Volatile var lastPublicUri: Uri? = null
+        private set
+
+    /**
+     * 最近一次 [install] 是否真的通过 `PackageInstaller` 会话交付成功。
+     *
+     * 会话路径有系统结果回调（[UpdateInstallReceiver]），不需要再靠轮询 versionCode 的
+     * `armInstallProbe` 兜底；否则安装稍慢时会在 25 秒后误判失败并重复提交会话。
+     */
+    @Volatile var lastInstallUsedSession = false
         private set
 
     /**
@@ -257,6 +267,7 @@ object ApkInstaller {
     fun install(ctx: Context, file: File): Boolean {
         checkLocalOnlyBlocked()?.let { lastError = it; return false }
         lastError = ""
+        lastInstallUsedSession = false
         Prefs.setUpdateInstallError(ctx, "")
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
             lastError = "安装包不存在或已损坏，请重新下载"
@@ -274,9 +285,32 @@ object ApkInstaller {
         // 会被 system_server 同步撤销，安装器读不到文件就崩溃 —— 用户看到「检测安装包失败」。
         // 这一步失败不算错，后面仍可退回私有 provider，只是失去这层保护。
         lastPublicUri = ApkExporter.publishToDownloads(ctx, file, archiveVersionName(ctx, file))
-        if (confirmInstallActivityAvailable(ctx) && installSession(ctx, file)) return true
+        // Android 9 及以下没有公共「下载」目录（写那里要 WRITE_EXTERNAL_STORAGE），只能退回私有
+        // provider；而 provider 的临时 URI 授权挂在授权方 UID 上，小米电视会在 startActivity 后
+        // 立刻清掉本应用，system_server 随即撤销授权，安装器读包时抛 SecurityException（#220）。
+        // PackageInstaller 会话会把 APK 复制进系统自己的暂存目录：确认页和安装过程读的都是系统
+        // 暂存文件，不再依赖本进程的 URI 授权，进程被杀也不会让安装失败；也不需要存储权限。
+        if (usesSessionInstall()) {
+            if (installSession(ctx, file)) { lastInstallUsedSession = true; return true }
+            return installView(ctx, file)
+        }
+        if (confirmInstallActivityAvailable(ctx) && installSession(ctx, file)) {
+            lastInstallUsedSession = true
+            return true
+        }
         return installView(ctx, file)
     }
+
+    /**
+     * Android 9 及以下是否优先走 PackageInstaller 会话。
+     *
+     * 这些系统没有 `MediaStore.Downloads`（要 WRITE_EXTERNAL_STORAGE），私有 provider 的 URI
+     * 授权又会被系统清理进程时撤销。会话安装把包写进系统暂存目录，确认页/安装都不再依赖本进程
+     * 存活，也不需要额外权限。部分 ROM 仍会返回 `STATUS_PENDING_USER_ACTION` 要求用户确认，
+     * 由 [UpdateInstallReceiver] 拉起系统确认页即可。
+     */
+    internal fun usesSessionInstall(sdk: Int = Build.VERSION.SDK_INT): Boolean =
+        !ApkExporter.supportsPublicDownloads(sdk)
 
     @Suppress("DEPRECATION")
     private fun archiveVersionName(ctx: Context, file: File): String =
@@ -375,8 +409,12 @@ object ApkInstaller {
             }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            // 从 UpdateActivity 发起时不要 NEW_TASK：安装器留在本应用的任务栈里，本进程不会因为
+            // 完全退到后台被小米等电视系统立刻清掉，provider 的临时 URI 授权才能活到安装器读完包。
+            // 从服务/广播（applicationContext）发起时仍需要 NEW_TASK。
+            if (ctx !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
             lastError = ""
             Diag.info("Install", "ACTION_VIEW installer started, uri=${if (public != null) "public-downloads" else "private-provider"}")

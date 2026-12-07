@@ -1046,85 +1046,29 @@ class LocalStore(
      * 避免大题库每次换题都把几万行 JSON 扫进内存。
      */
     fun pickQuestion(
-        subjects: List<String> = emptyList(),
-        levels: List<String> = emptyList(),
-        selectedLevel: String = "",
-        banks: List<String> = emptyList(),
-        spaced: Boolean = false,
-        wrongFirst: Boolean = false,
-        coverageFirst: Boolean = false,
-        newFirst: Boolean = false,
-        excludeId: String? = null,
-        onlyWrong: Boolean = false,
-        missedOnly: Boolean = false,
-        minStar: Int = 1,
-        excludeIds: Collection<String> = emptyList(),
-        child: String = activeChild(),
-        gradeSubjects: Map<String, List<String>> = emptyMap(),
-        explicitSubjectFilter: Boolean = false
-    ): JSONObject? {
-        val items = pickDeck(
-            count = 1, subjects = subjects, levels = levels, selectedLevel = selectedLevel,
-            banks = banks, spaced = spaced, wrongFirst = wrongFirst, coverageFirst = coverageFirst,
-            newFirst = newFirst, excludeId = excludeId, onlyWrong = onlyWrong, missedOnly = missedOnly,
-            minStar = minStar, excludeIds = excludeIds, child = child,
-            gradeSubjects = gradeSubjects, explicitSubjectFilter = explicitSubjectFilter
-        )
-        return if (items.length() > 0) items.getJSONObject(0) else null
-    }
+        subjects: List<String> = emptyList(), levels: List<String> = emptyList(), selectedLevel: String = "",
+        banks: List<String> = emptyList(), spaced: Boolean = false, wrongFirst: Boolean = false,
+        coverageFirst: Boolean = false, newFirst: Boolean = false, excludeId: String? = null,
+        onlyWrong: Boolean = false, missedOnly: Boolean = false, child: String = activeChild(),
+        gradeSubjects: Map<String, List<String>> = emptyMap(), explicitSubjectFilter: Boolean = false,
+        excludeIds: Collection<String> = emptySet(), spacedWrongOnly: Boolean = false, minStar: Int = 1
+    ): JSONObject? = pickQuestionImpl(
+        subjects, levels, selectedLevel, banks, spaced, spacedWrongOnly, wrongFirst, coverageFirst, newFirst,
+        excludeId, onlyWrong, missedOnly, child, gradeSubjects, explicitSubjectFilter, excludeIds, minStar
+    )
 
     fun pickDeck(
-        count: Int,
-        subjects: List<String> = emptyList(),
-        levels: List<String> = emptyList(),
-        selectedLevel: String = "",
-        banks: List<String> = emptyList(),
-        spaced: Boolean = false,
-        wrongFirst: Boolean = false,
-        coverageFirst: Boolean = false,
-        newFirst: Boolean = false,
-        excludeId: String? = null,
-        onlyWrong: Boolean = false,
-        missedOnly: Boolean = false,
-        minStar: Int = 1,
-        excludeIds: Collection<String> = emptyList(),
-        child: String = activeChild(),
-        gradeSubjects: Map<String, List<String>> = emptyMap(),
-        explicitSubjectFilter: Boolean = false
-    ): JSONArray {
-        val where = StringBuilder("questions.enabled=1")
-        val args = mutableListOf<String>()
-        appendScopeFilters(where, args, subjects, levels, selectedLevel, banks, gradeSubjects, explicitSubjectFilter)
-        // (二改) 最低星级 / 本轮已出过的题不再重复（调用方在挑不出题时会放宽）
-        if (minStar > 1) { where.append(" AND questions.difficulty>=?"); args.add(minStar.toString()) }
-        if (excludeIds.isNotEmpty()) {
-            where.append(" AND questions.id NOT IN (${placeholders(excludeIds.size)})")
-            args.addAll(excludeIds)
-        }
-        if (!excludeId.isNullOrEmpty()) {
-            where.append(" AND questions.id!=?")
-            args.add(excludeId)
-        }
-        if (onlyWrong) {
-            where.append(" AND stats.last_correct=0")
-        } else if (missedOnly) {
-            where.append(" AND (stats.last_correct=0 OR COALESCE(stats.answered,0)>COALESCE(stats.correct,0))")
-        }
-        val joinArgs = mutableListOf<String>()
-        val progressJoin = if (spaced) {
-            joinArgs.add(child)
-            " LEFT JOIN question_progress progress ON questions.id=progress.qid AND progress.child=?"
-        } else ""
-        joinArgs.add(child)
-        val source = "questions$progressJoin LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=?"
-        val order = buildQuestionOrder(spaced, "random", wrongFirst, coverageFirst, newFirst)
-        return readQuestions(
-            "SELECT questions.*,COALESCE(stats.presented,0) AS presented,COALESCE(stats.answered,0) AS answered_count," +
-                "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_correct,-1) AS last_correct " +
-                "FROM $source WHERE $where ORDER BY $order LIMIT ${count.coerceIn(1, 100)}",
-            (joinArgs + args).toTypedArray()
-        )
-    }
+        count: Int, subjects: List<String> = emptyList(), levels: List<String> = emptyList(),
+        selectedLevel: String = "", banks: List<String> = emptyList(), spaced: Boolean = false,
+        wrongFirst: Boolean = false, coverageFirst: Boolean = false, newFirst: Boolean = false,
+        excludeId: String? = null, onlyWrong: Boolean = false, missedOnly: Boolean = false,
+        child: String = activeChild(), gradeSubjects: Map<String, List<String>> = emptyMap(),
+        explicitSubjectFilter: Boolean = false, excludeIds: Collection<String> = emptySet(),
+        spacedWrongOnly: Boolean = false, minStar: Int = 1
+    ): JSONArray = pickDeckImpl(
+        count, subjects, levels, selectedLevel, banks, spaced, spacedWrongOnly, wrongFirst, coverageFirst, newFirst,
+        excludeId, onlyWrong, missedOnly, child, gradeSubjects, explicitSubjectFilter, excludeIds, minStar
+    )
 
     fun distinctLevels(
         allowedLevels: List<String> = emptyList(), subjects: List<String> = emptyList(),
@@ -1215,11 +1159,12 @@ class LocalStore(
      */
     fun questionPage(
         subject: String? = null, level: String? = null, bank: String? = null, search: String? = null,
-        type: String? = null, difficulty: Int? = null, wrongOnly: Boolean = false, enabledOnly: Boolean = true,
+        type: String? = null, difficulty: Int? = null, answerStatus: QuestionAnswerStatus = QuestionAnswerStatus.ALL,
+        enabledOnly: Boolean = true,
         sortBy: String = "newest", limit: Int = 50, offset: Int = 0, inlineMedia: Boolean = false,
         child: String = activeChild()
     ): JSONObject = questionPageImpl(
-        subject, level, bank, search, type, difficulty, wrongOnly, enabledOnly, sortBy, limit, offset, inlineMedia, child
+        subject, level, bank, search, type, difficulty, answerStatus, enabledOnly, sortBy, limit, offset, inlineMedia, child
     )
 
     fun questionMeta(child: String = activeChild()): JSONObject = questionMetaImpl(child)

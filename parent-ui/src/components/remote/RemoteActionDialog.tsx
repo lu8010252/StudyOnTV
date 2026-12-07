@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -56,54 +57,50 @@ export default function RemoteActionDialog({
         <DialogHeader>
           <DialogTitle>
             {custom?.mode === 'credit'
-              ? '调整剩余时间'
+              ? t('remote.t001')
               : custom?.mode === 'lock'
-                ? '暂停使用'
-                : '临时解锁'}
+                ? t('remote.t002')
+                : t('remote.t003')}
           </DialogTitle>
           <DialogDescription>
             {custom?.mode === 'credit'
-              ? `当前余额 ${balanceMinutes} 分钟；只调整今天，不改每日规则。`
+              ? t('remote.t004', { p1: balanceMinutes })
               : custom?.mode === 'lock'
-                ? '锁定期间孩子不能答题，到时间自动恢复；家长可随时解除。'
+                ? t('remote.t005')
                 : custom?.untilShutdown
                   ? isTv
-                    ? '电视关机、遥控器息屏待机或断电重启后自动恢复规则；观看中应用重启仍保持解锁，家长可随时取消。'
-                    : '设备真正关机、重启或断电后恢复规则；待机、熄屏和应用重启仍保持解锁，家长可随时取消。'
-                  : '可选择解锁时长或到本次关机；期间不需要答题，也不计入使用时间。'}
+                    ? t('remote.t006')
+                    : t('remote.t007')
+                  : t('remote.t008')}
           </DialogDescription>
         </DialogHeader>
         {custom?.mode === 'credit' && (
-          <ToolbarGroup className="grid grid-cols-2" aria-label="调整方向">
+          <ToolbarGroup className="grid grid-cols-2" aria-label={t('remote.t009')}>
             <Button
               type="button"
               variant={adjustSign === 1 ? 'secondary' : 'outline'}
               onClick={() => onChangeAdjustSign(1)}
-            >
-              加时
-            </Button>
+            >{t('remote.t010')}</Button>
             <Button
               type="button"
               variant={adjustSign === -1 ? 'secondary' : 'outline'}
               onClick={() => onChangeAdjustSign(-1)}
-            >
-              提前收走
-            </Button>
+            >{t('remote.t011')}</Button>
           </ToolbarGroup>
         )}
-        <ToolbarGroup className="grid grid-cols-2 gap-2" aria-label="常用时长">
+        <ToolbarGroup className="grid grid-cols-2 gap-2" aria-label={t('remote.t012')}>
           {(custom?.mode === 'credit'
             ? ([
-                [5, '5 分钟'],
-                [10, '10 分钟'],
-                [15, '15 分钟'],
-                [30, '30 分钟'],
+                [5, t('remote.t013')],
+                [10, t('remote.t014')],
+                [15, t('remote.t015')],
+                [30, t('remote.t016')],
               ] as const)
             : ([
-                [30, '30 分钟'],
-                [60, '1 小时'],
-                [120, '2 小时'],
-                [minutesToMidnight(), '到今晚 24 点'],
+                [30, t('remote.t016')],
+                [60, t('remote.t017')],
+                [120, t('remote.t018')],
+                [minutesToMidnight(), t('remote.t019')],
               ] as const)
           ).map(([minutes, label]) => (
             <Button
@@ -123,13 +120,11 @@ export default function RemoteActionDialog({
               className="col-span-2"
               variant={custom.untilShutdown ? 'secondary' : 'outline'}
               onClick={() => onChangeCustom(custom ? { ...custom, untilShutdown: true } : custom)}
-            >
-              到本次关机
-            </Button>
+            >{t('remote.t020')}</Button>
           )}
         </ToolbarGroup>
         <div className="space-y-2">
-          <Label htmlFor="custom-minutes">分钟</Label>
+          <Label htmlFor="custom-minutes">{t('common.t024')}</Label>
           <Input
             id="custom-minutes"
             type="number"
@@ -141,16 +136,12 @@ export default function RemoteActionDialog({
             onChange={event =>
               onChangeCustom(custom ? { ...custom, minutes: event.target.value } : custom)
             }
-            placeholder={custom?.mode === 'lock' ? '例如 60' : '例如 45'}
+            placeholder={custom?.mode === 'lock' ? t('remote.t021') : t('remote.t022')}
           />
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onChangeCustom(null)}>
-            取消
-          </Button>
-          <Button onClick={onSubmit} disabled={pending}>
-            确定
-          </Button>
+          <Button variant="outline" onClick={() => onChangeCustom(null)}>{t('common.t001')}</Button>
+          <Button onClick={onSubmit} disabled={pending}>{t('remote.t023')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

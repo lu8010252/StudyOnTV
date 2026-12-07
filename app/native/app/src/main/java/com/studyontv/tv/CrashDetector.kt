@@ -23,6 +23,7 @@ object CrashDetector {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
                 val summary = buildString {
+                    append("version=").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(")\n")
                     append(throwable.javaClass.name)
                     throwable.message?.let { append(": ").append(it.take(200)) }
                     append("\n")

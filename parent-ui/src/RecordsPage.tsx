@@ -1,7 +1,8 @@
+import { t } from '@/i18n';
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Brain, Clock3 } from 'lucide-react';
 import { api } from './api';
+import { useViewPref } from './lib/view-prefs';
 import type { AiGeneratePreset } from './components/bank/AiGenerateDialog';
 import CoverageCard from './components/records/CoverageCard';
 import LearningDiagnosisSection from './components/records/LearningDiagnosisSection';
@@ -15,6 +16,11 @@ const AiGenerateDialog = lazy(() => import('./components/bank/AiGenerateDialog')
 
 export default function RecordsPage({ sessionId }: { sessionId: number }) {
   const [aiPreset, setAiPreset] = useState<AiGeneratePreset | null>(null);
+  const [tab, setTab] = useViewPref<'learning' | 'usage'>(
+    'records.tab',
+    'learning',
+    (v): v is 'learning' | 'usage' => v === 'learning' || v === 'usage',
+  );
   const analytics = useQuery({
     queryKey: ['analytics', sessionId],
     queryFn: () => api('/api/analytics?days=14'),
@@ -133,16 +139,16 @@ export default function RecordsPage({ sessionId }: { sessionId: number }) {
         onPracticeWrong={() => setAiPreset({ fromWrongBook: true })}
       />
 
-      <Tabs defaultValue="learning" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-2 sm:w-auto sm:inline-flex">
-          <TabsTrigger value="learning">
-            <Brain />
-            学情诊断与记忆报告
-          </TabsTrigger>
-          <TabsTrigger value="usage">
-            <Clock3 />
-            屏幕时长与答题明细
-          </TabsTrigger>
+      <Tabs value={tab} onValueChange={v => setTab(v as 'learning' | 'usage')} className="space-y-4">
+        <TabsList className="grid h-auto w-full grid-cols-2 rounded-xl bg-secondary p-1 sm:inline-grid sm:w-auto">
+          <TabsTrigger
+            value="learning"
+            className="rounded-lg py-2 text-[13px] shadow-none data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-xs"
+          >{t('records.t099')}</TabsTrigger>
+          <TabsTrigger
+            value="usage"
+            className="rounded-lg py-2 text-[13px] shadow-none data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-xs"
+          >{t('records.t100')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="learning" className="m-0 space-y-4">

@@ -5,6 +5,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var all = function (selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); };
+  var T = function (k, p) { return window.SOTV_T ? window.SOTV_T(k, p) : k; };
   var MEDIA_SRC_RE = /^(\/api\/media\/|https?:\/\/|data:image\/)/;
   var QUESTION_INPUT_GUARD_MS = 300;
   var ROUND_KEY = 'sotv_round';
@@ -135,7 +136,7 @@
         refundListen(key, item);
       });
       if (!ok) {
-        toast('当前设备暂不支持朗读听力');
+        toast(T('quiz.listenUnsupported'));
         return false;
       }
     }
@@ -149,7 +150,7 @@
     var button = $('listenBtn');
     if (!button || !item) return;
     var left = listenLeft(item);
-    button.textContent = left > 0 ? '▶ 播放听力（还可播 ' + left + ' 次）' : '听力已播放完';
+    button.textContent = left > 0 ? T('quiz.listenPlay', { left: left }) : T('quiz.listenDone');
     button.disabled = left <= 0;
     // 播完置灰后不能让遥控器焦点停在禁用按钮上，否则按 OK 只弹提示、选不了选项
     // 使用 ES5 兼容的 add/remove 代替二参 classList.toggle，兼容旧版电视 WebView
@@ -164,7 +165,7 @@
   }
   function formatOptionAnswer(item, i) {
     var raw = (item && item.a ? item.a : [])[i];
-    if (!raw || !String(raw).trim()) return '选项 ' + String.fromCharCode(65 + i);
+    if (!raw || !String(raw).trim()) return T('common.optionLabel', { letter: String.fromCharCode(65 + i) });
     return String.fromCharCode(65 + i) + '. ' + raw;
   }
   function isEnglishQuestion(item) {
@@ -222,12 +223,12 @@
     xhr.onreadystatechange = function () {
       if (xhr.readyState !== 4) return;
       var data;
-      try { data = JSON.parse(xhr.responseText); } catch (e) { return done('连接设备失败'); }
-      if (xhr.status < 200 || xhr.status >= 300 || data.error) return done(data.message || '请求失败，请重试', data);
+      try { data = JSON.parse(xhr.responseText); } catch (e) { return done(T('common.connectFailed')); }
+      if (xhr.status < 200 || xhr.status >= 300 || data.error) return done(data.message || T('common.requestFailed'), data);
       done(null, data);
     };
-    xhr.onerror = function () { done('连接设备失败'); };
-    xhr.ontimeout = function () { done('连接超时，请重试'); };
+    xhr.onerror = function () { done(T('common.connectFailed')); };
+    xhr.ontimeout = function () { done(T('common.requestTimeout')); };
     if (body) { rt.pendingPosts++; rt.pollGeneration++; }
     xhr.send(body ? JSON.stringify(body) : null);
   }
@@ -238,9 +239,34 @@
     window.clearTimeout(rt.toastTimer);
     rt.toastTimer = window.setTimeout(function () { box.className = 'toast'; }, 3000);
   }
+  function setTopNav(label, action) {
+    var btn = $('topNavBtn');
+    if (!btn) return;
+    if (label && action) {
+      btn.textContent = label;
+      btn.setAttribute('data-action', action);
+      btn.style.display = '';
+    } else {
+      btn.textContent = '';
+      btn.removeAttribute('data-action');
+      btn.style.display = 'none';
+    }
+  }
   function show(screen) {
     clearResumeTimer();
-    if (screen !== 'quiz') nativeCall('stopReading');
+    setTopNav('', '');
+    if (screen === 'quiz' && isHubAvailable()) {
+      setTopNav(T('common.backHub'), 'back-hub');
+    }
+    if (screen !== 'quiz') {
+      nativeCall('stopReading');
+      nativeCall('stopInlineVoice');
+    }
+    if (screen === 'lock') {
+      if ($('lockIcon')) $('lockIcon').style.display = '';
+      if ($('lockDesc')) $('lockDesc').style.display = '';
+      if ($('lockNote')) $('lockNote').style.display = '';
+    }
     all('.screen').forEach(function (el) { el.className = 'screen'; });
     var target = $('screen-' + screen);
     if (target) target.className = 'screen active';
@@ -249,10 +275,14 @@
   }
   function left2(seconds) {
     var m = Math.ceil(seconds / 60);
-    return m >= 60 ? '还剩 ' + Math.floor(m / 60) + ' 小时' + (m % 60 ? ' ' + (m % 60) + ' 分' : '') : '还剩 ' + m + ' 分钟';
+    if (m >= 60) {
+      var h = Math.floor(m / 60), rem = m % 60;
+      return rem ? T('pill.leftHoursMin', { hours: h, minutes: rem }) : T('pill.leftHours', { hours: h });
+    }
+    return T('pill.leftMinutes', { minutes: m });
   }
   function unlockExpiry(override) {
-    return override.untilShutdown ? '到本次关机' : left2(override.remainingSeconds);
+    return override.untilShutdown ? T('pill.untilShutdown') : left2(override.remainingSeconds);
   }
   function childName(id) {
     var list = state.children || [];
@@ -269,32 +299,35 @@
     var p = state.learning && state.learning.points;
     return p && p.enabled && p.balance >= 0 ? ' · ⭐ ' + p.balance : '';
   }
-  function setPill(text) {
-    $('topPill').textContent = text + pointsText();
+  function setTopPill(text) {
+    var el = $('topPill');
+    if (!el) return;
+    el.textContent = (text || '') + pointsText();
+    el.style.display = text ? '' : 'none';
     var st = state.learning || {};
     if ($('ver') && st.version) $('ver').textContent = 'v' + st.version;
   }
   function pill() {
-    var c = state.config || {}, st = state.learning || {}, study = state.study || {};
+    var c = state.config || {}, st = state.learning || {};
     var who = (state.children && state.children.length > 1) ? (childName() + ' · ') : '';
     if (c.supervisionEnabled === false) {
       var streak = study.streakDays > 0 ? ' · 🔥 连续 ' + study.streakDays + ' 天' : '';
-      setPill(who + '纯粹学习模式' + streak);
+      setTopPill((state.children && state.children.length > 1 ? childName() : '') + streak);
       return;
     }
     var left = Math.max(0, (c.roundsPerDay || 3) - (st.roundsDoneToday || 0));
-    if (st.override && st.override.mode === 'unlock') { setPill(who + '家长已解锁 · ' + unlockExpiry(st.override)); return; }
-    if (st.override && st.override.mode === 'indefinite') { setPill(who + '管控已关闭'); return; }
+    if (st.override && st.override.mode === 'unlock') { setTopPill(who + T('pill.parentUnlocked', { expiry: unlockExpiry(st.override) })); return; }
+    if (st.override && st.override.mode === 'indefinite') { setTopPill(who + T('pill.supervisionOff')); return; }
     var point = st.activePoint;
     var pointName = point && point.name ? point.name : '';
     if (st.free) {
-      if (!pointName) { setPill(who + '自由时段'); return; }
-      setPill(who + (point.mode === 'exempt' ? '大人豁免 · ' : '网课时间 · ') + pointName + (point.until ? ' 至 ' + point.until : ''));
+      if (!pointName) { setTopPill(who + T('pill.freeTime')); return; }
+      setTopPill(who + T(point.mode === 'exempt' ? 'pill.exemptPrefix' : 'pill.classPrefix') + pointName + (point.until ? T('pill.untilTime', { time: point.until }) : ''));
       return;
     }
     var remSec = (st.remainingSeconds || 0) + (st.freeQuotaSeconds || 0);
-    var remStr = remSec > 0 ? (remSec < 3600 ? '剩 ' + Math.ceil(remSec / 60) + ' 分钟' : '剩 ' + Math.floor(remSec / 3600) + ' 小时 ' + Math.ceil((remSec % 3600) / 60) + ' 分') + ' · ' : '';
-    setPill(who + (pointName ? '网课时间 · ' + pointName + ' 至 ' + (point.until || '') + ' · ' : '') + remStr + '还剩 ' + left + ' 组' + (st.extraPool > 0 ? ' · 加练池 ' + st.extraPool + ' 题' : ''));
+    var remStr = remSec > 0 ? (remSec < 3600 ? T('pill.remMinutes', { minutes: Math.ceil(remSec / 60) }) : T('pill.remHoursMin', { hours: Math.floor(remSec / 3600), minutes: Math.ceil((remSec % 3600) / 60) })) + ' · ' : '';
+    setTopPill(who + (pointName ? T('pill.classPrefix') + pointName + T('pill.untilTime', { time: point.until || '' }) + ' · ' : '') + remStr + T('pill.roundsLeft', { count: left }) + (st.extraPool > 0 ? T('pill.extraPool', { count: st.extraPool }) : ''));
   }
   function pollAllowed() {
     return !rt.pagePaused && !document.hidden && state.screen !== 'pair' && state.loaded &&
@@ -318,6 +351,7 @@
         state.children = result.children || [];
         state.activeChild = result.activeChild || '';
         state.loaded = true;
+        if (window.SOTV_I18N) window.SOTV_I18N.init(state.config.language);
         pill(); applyTheme(state.config.theme); applyFont();
       }
       if (callback) callback(error, result);
@@ -389,6 +423,6 @@
   app.canUnlock = canUnlock; app.canUnlockSettings = canUnlockSettings; app.isSettingsLockActive = isSettingsLockActive;
   app.nativeCall = nativeCall; app.request = request; app.toast = toast; app.show = show;
   app.left2 = left2; app.unlockExpiry = unlockExpiry; app.childName = childName; app.findChild = findChild;
-  app.pill = pill; app.pollAllowed = pollAllowed; app.loadState = loadState;
+  app.setTopPill = setTopPill; app.setTopNav = setTopNav; app.pill = pill; app.pollAllowed = pollAllowed; app.loadState = loadState;
   app.applyFont = applyFont; app.applyTheme = applyTheme; app.icon = icon; app.isTv = isTv;
 })();

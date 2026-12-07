@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useId, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -5,17 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import type { Filter } from './filters';
 
-export type BankFilterState = {
-  bank: string;
-  type: string;
-  star: string;
-  subject: string;
-  level: string;
-  wrong: string;
-  sort: string;
-  showAll: boolean;
-};
+type BankFilterState = Omit<Filter, 'search'>;
 
 interface FilterSheetProps {
   open: boolean;
@@ -77,70 +70,67 @@ export function FilterSheet({
     <Sheet open={open} onOpenChange={onClose}>
       <SheetContent side="right" data-question-filter-sheet className="w-full gap-0">
         <SheetHeader className="shrink-0 border-b px-5 py-4 pe-12">
-          <SheetTitle>筛选题目</SheetTitle>
-          <SheetDescription>选择后立即更新题目列表</SheetDescription>
+          <SheetTitle>{t('bank.t129')}</SheetTitle>
+          <SheetDescription>{t('bank.t130')}</SheetDescription>
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
           <div className="grid grid-cols-1 gap-x-3 gap-y-4 min-[360px]:grid-cols-2">
-            <FilterSelect label="题库" value={filters.bank} onChange={v => onChange('bank', v)} className="col-span-full">
-              <SelectItem value="all">全部题库</SelectItem>
+            <FilterSelect label={t('common.t003')} value={filters.bank} onChange={v => onChange('bank', v)} className="col-span-full">
+              <SelectItem value="all">{t('bank.t131')}</SelectItem>
               {banks.map(bank => <SelectItem key={bank} value={bank}>{bank}</SelectItem>)}
             </FilterSelect>
 
-            <FilterSelect label="题型" value={filters.type} onChange={v => onChange('type', v)}>
-              <SelectItem value="all">全部题型</SelectItem>
-              <SelectItem value="single">单选</SelectItem>
-              <SelectItem value="multiple">多选</SelectItem>
-              <SelectItem value="boolean">判断</SelectItem>
-              <SelectItem value="text">填空</SelectItem>
-              <SelectItem value="subjective">主观题</SelectItem>
+            <FilterSelect label={t('bank.t055')} value={filters.type} onChange={v => onChange('type', v)}>
+              <SelectItem value="all">{t('bank.t132')}</SelectItem>
+              <SelectItem value="single">{t('automation.t001')}</SelectItem>
+              <SelectItem value="multiple">{t('automation.t002')}</SelectItem>
+              <SelectItem value="boolean">{t('automation.t003')}</SelectItem>
+              <SelectItem value="text">{t('automation.t004')}</SelectItem>
+              <SelectItem value="subjective">{t('automation.t005')}</SelectItem>
             </FilterSelect>
 
-            <FilterSelect label="难度" value={filters.star} onChange={v => onChange('star', v)}>
-              <SelectItem value="all">全部难度</SelectItem>
+            <FilterSelect label={t('bank.t059')} value={filters.star} onChange={v => onChange('star', v)}>
+              <SelectItem value="all">{t('bank.t133')}</SelectItem>
               {[1, 2, 3, 4, 5].map(n => <SelectItem key={n} value={String(n)}>{'★'.repeat(n)}</SelectItem>)}
             </FilterSelect>
 
             {subjects.length > 0 && (
-              <FilterSelect label="科目" value={filters.subject} onChange={v => onChange('subject', v)}>
-                <SelectItem value="all">全部科目</SelectItem>
+              <FilterSelect label={t('bank.t046')} value={filters.subject} onChange={v => onChange('subject', v)}>
+                <SelectItem value="all">{t('common.t014')}</SelectItem>
                 {subjects.map(subject => <SelectItem key={subject} value={subject}>{subject}</SelectItem>)}
               </FilterSelect>
             )}
 
             {levels.length > 0 && (
-              <FilterSelect label="年级" value={filters.level} onChange={v => onChange('level', v)}>
-                <SelectItem value="all">全部年级</SelectItem>
+              <FilterSelect label={t('bank.t048')} value={filters.level} onChange={v => onChange('level', v)}>
+                <SelectItem value="all">{t('bank.t134')}</SelectItem>
                 {levels.map(level => <SelectItem key={level} value={level}>{level}</SelectItem>)}
               </FilterSelect>
             )}
 
-            <FilterSelect label="错题" value={filters.wrong} onChange={v => onChange('wrong', v)}>
-              <SelectItem value="all">全部题目</SelectItem>
-              <SelectItem value="wrong">只看错题</SelectItem>
+            <FilterSelect label={t('bank.t135')} value={filters.answerStatus} onChange={v => onChange('answerStatus', v)}>
+              <SelectItem value="all">{t('bank.t136')}</SelectItem>
+              <SelectItem value="wrong">{t('bank.t137')}</SelectItem>
+              <SelectItem value="mastered">{t('bank.t138')}</SelectItem>
             </FilterSelect>
 
-            <FilterSelect label="排序" value={filters.sort} onChange={v => onChange('sort', v)}>
-              <SelectItem value="default">默认</SelectItem>
-              <SelectItem value="diff">按难度</SelectItem>
-              <SelectItem value="type">按题型</SelectItem>
+            <FilterSelect label={t('bank.t139')} value={filters.sort} onChange={v => onChange('sort', v)}>
+              <SelectItem value="default">{t('bank.t140')}</SelectItem>
+              <SelectItem value="diff">{t('bank.t141')}</SelectItem>
+              <SelectItem value="type">{t('bank.t142')}</SelectItem>
             </FilterSelect>
 
             <Field orientation="horizontal" className="col-span-full border-t pt-4">
-              <FieldLabel htmlFor={showAllId}>显示已暂停题目</FieldLabel>
+              <FieldLabel htmlFor={showAllId}>{t('bank.t143')}</FieldLabel>
               <Switch id={showAllId} checked={filters.showAll} onCheckedChange={v => onChange('showAll', v)} />
             </Field>
           </div>
         </div>
 
         <SheetFooter className="shrink-0 flex-row border-t px-5 py-3">
-          <Button variant="outline" className="flex-1" onClick={onReset}>
-            清除筛选
-          </Button>
-          <Button className="flex-1" onClick={onClose}>
-            完成
-          </Button>
+          <Button variant="outline" className="flex-1" onClick={onReset}>{t('bank.t144')}</Button>
+          <Button className="flex-1" onClick={onClose}>{t('bank.t145')}</Button>
         </SheetFooter>
       </SheetContent>
     </Sheet>

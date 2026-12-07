@@ -1,8 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="navigation_unavailable">现在暂不可用</string>
-    <string name="app_name">题了个题</string>
-    <string name="accessibility_label">StudyOnTV 屏幕时间守护</string>
-    <string name="notification_listener_label">题了个题 · 后台恢复（不读取通知）</string>
-    <string name="accessibility_desc">用于管理电视、手机和平板的使用时间，到时显示学习任务，并在受限学习页面过滤遥控器主页键和多任务键。读取应用切换和按键事件，不会读取屏幕内容。</string>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · TV</string>
+    <string name="navigation_unavailable">Unavailable right now</string>
+    <string name="accessibility_label">StudyOnTV Screen Time Guard</string>
+    <string name="notification_listener_label">StudyOnTV · Background Recovery (Does not read notifications)</string>
+    <string name="accessibility_desc">Manages screen time on TVs, phones, and tablets, displays study tasks when time is up, and filters Home/Recents keys on locked study screens. Only monitors app switches and key events; never reads screen content.</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_no_thanks">Not now</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">A crash occurred during the last run</string>
+    <string name="crash_dialog_message">Allow uploading the crash report to help fix issues?\n\nIncluded: stack trace, device model, Android version, app version\nExcluded: questions, admin password, study records, LAN IP\n\nLogs are uploaded to the developer server and can be disabled anytime in Settings → Crash Reports.</string>
+    <string name="crash_dialog_agree">Agree &amp; Upload</string>
+    <string name="crash_toast_uploading">Uploading crash log, thank you!</string>
+    <string name="crash_toast_recorded">Consent saved. Configure the upload URL in Settings to activate.</string>
+    <string name="webview_missing_title">System WebView is missing on this device</string>
+    <string name="webview_missing_pair_title">Cannot open built-in connection page (System WebView missing)</string>
+    <string name="webview_missing_body">This device\'s stripped firmware is missing Android System WebView and cannot render built-in pages.\n\nHow to fix:\n1. Install \"Android System WebView\" from the TV app store or via USB, then tap Retry;\n2. The parent admin panel still works—open the LAN URL from a phone browser.</string>
+    <string name="webview_missing_lan_hint">\n\nParent admin URL: %1$s/admin</string>
+    <string name="webview_retry_btn">Retry Loading</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">Screen Time Management</string>
+    <string name="onboard_title">Grant a few permissions,\nauto-prompt study when time is up</string>
+    <string name="onboard_subtitle">All settings can be adjusted later in Parent Settings. Only Overlay is required to start; other permissions improve tracking accuracy.</string>
+    <string name="onboard_btn_finish_parent">Done, Open Parent Settings</string>
+    <string name="onboard_btn_start_study">Start Studying First</string>
+    <string name="onboard_btn_study_only">Quiz &amp; Flashcards Only (No permissions needed)</string>
+    <string name="onboard_section_perms">Permissions</string>
+    <string name="onboard_perm_overlay_title">Display Over Other Apps</string>
+    <string name="onboard_perm_overlay_desc">Show the study screen over other apps when time is up</string>
+    <string name="onboard_perm_a11y_title">Accessibility Service</string>
+    <string name="onboard_perm_a11y_desc_tv">Detect app switches promptly (unsupported on some TVs)</string>
+    <string name="onboard_perm_a11y_desc_mobile">Detect app switches promptly</string>
+    <string name="onboard_perm_notify_access_title">Notification Access</string>
+    <string name="onboard_perm_notify_access_desc">Helps recover after system cleanup; never reads notification content</string>
+    <string name="onboard_perm_usage_title">Usage Access</string>
+    <string name="onboard_perm_usage_desc">Only measures time spent in other apps</string>
+    <string name="onboard_perm_battery_title">Background Running</string>
+    <string name="onboard_perm_battery_desc">Disable battery optimization to reduce background kills</string>
+    <string name="onboard_perm_uninstall_title">Uninstall Protection</string>
+    <string name="onboard_perm_uninstall_desc">Prevents kids from deleting the app directly; parents can disable anytime</string>
+    <string name="onboard_perm_uninstall_unsupported">This device does not support Device Admin for uninstall protection</string>
+    <string name="onboard_perm_notify_title">Notifications</string>
+    <string name="onboard_perm_notify_desc">Show ongoing \"Screen time guard active\" notification</string>
+    <string name="onboard_open_sys_settings_title">Open System Settings</string>
+    <string name="onboard_open_sys_settings_desc">Open full system settings if permission menus are hidden</string>
+    <string name="onboard_battery_hint_tv">Some TVs lack \"Battery optimization\"—enable Auto-start in System App Manager instead.</string>
+    <string name="onboard_battery_hint_mobile">Some phones also require enabling \"Auto-start\" or \"Background activity\" in System Settings.</string>
+    <string name="onboard_toast_open_settings">Please adjust permissions in System Settings</string>
+    <string name="onboard_toast_no_sys_settings">No system settings screen found on this device; grant permissions via ADB from a computer</string>
+    <string name="onboard_toast_no_notify_settings">No \"Notification Access\" page on this device. Enable via ADB:\n%1$s</string>
+    <string name="onboard_toast_service_not_started">Background service did not start yet; you can still continue studying</string>
+    <string name="onboard_status_on">Enabled</string>
+    <string name="onboard_status_off">Off</string>
+    <string name="onboard_status_enable">Enable</string>
+    <string name="onboard_mode_study_only_title">Study-Only Mode</string>
+    <string name="onboard_mode_study_only_desc">Tap Done or Start Studying to re-enable screen time management</string>
+    <string name="onboard_mode_ready_title">Ready</string>
+    <string name="onboard_mode_ready_desc">Study screen will appear automatically with accurate timing</string>
+    <string name="onboard_mode_basic_title">Basic Ready</string>
+    <string name="onboard_mode_basic_desc">Tracks screen-on time after leaving the study screen</string>
+    <string name="onboard_mode_usage_only_title">Can Track Usage</string>
+    <string name="onboard_mode_usage_only_desc">Enable Overlay permission to display the study screen when time is up</string>
+    <string name="onboard_mode_not_ready_title">Not Enabled Yet</string>
+    <string name="onboard_mode_not_ready_desc">Enable at least Display Over Other Apps</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">Change Admin Password</string>
+    <string name="parent_title_set_pwd">Set Admin Password</string>
+    <string name="parent_title_verify">Parent Verification</string>
+    <string name="parent_desc_set_pwd">Set a 6–64 character password. Required to connect, open the admin panel, or call APIs.</string>
+    <string name="parent_desc_verify">Enter your admin password</string>
+    <string name="parent_hint_new_pwd">New password</string>
+    <string name="parent_hint_pwd">Admin password</string>
+    <string name="parent_hint_confirm_pwd">Re-enter password</string>
+    <string name="parent_err_pwd_mismatch">Password must be 6–64 characters and match in both fields</string>
+    <string name="parent_btn_verifying">Verifying…</string>
+    <string name="parent_btn_save_pwd">Save Password</string>
+    <string name="parent_btn_verify_open">Verify &amp; Open Connection Page</string>
+    <string name="parent_err_wrong_pwd">Wrong password. After 5 failed attempts, wait 1 minute.</string>
+    <string name="parent_btn_back_quiz">Back to Quiz</string>
+    <string name="parent_setup_tip_tv">Later, press Up on the remote 5 times quickly at the top of the study screen to reopen this entry.</string>
+    <string name="parent_setup_tip_mobile">Later, tap the top-left title 5 times on the study screen to reopen this entry.</string>
+    <string name="parent_no_file_picker">No file picker is available on this device. Open the admin panel on a phone or computer browser to import.</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">New Version Downloaded</string>
+    <string name="update_found_title">New Version Available</string>
+    <string name="update_current_version">Current v%1$s</string>
+    <string name="update_force_suffix"> · Update required to continue</string>
+    <string name="update_release_notes">What\'s New</string>
+    <string name="update_btn_now">Update Now</string>
+    <string name="update_btn_install_now">Install Now</string>
+    <string name="update_btn_later">Later</string>
+    <string name="update_btn_manual">Manual Download</string>
+    <string name="update_btn_retry_install">Retry Install</string>
+    <string name="update_btn_allow_install">Allow App Installs</string>
+    <string name="update_btn_installing">Installing…</string>
+    <string name="update_status_pre_ready">Installer is downloaded. Updating keeps all questions and settings.</string>
+    <string name="update_status_default">Updating keeps all your questions and settings intact.</string>
+    <string name="update_status_no_browser">No browser available on this device. Visit %1$s on a phone or computer.</string>
+    <string name="update_status_install_err">%1$s. Tap \"Update Now\" to retry, or use \"Manual Download\".</string>
+    <string name="update_status_need_perm">This system blocks self-updates by default. Allow StudyOnTV to install apps first.</string>
+    <string name="update_status_waiting_system">Waiting for system to finish installation…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">Loading educational video…</string>
+    <string name="video_expired">Video task updated; please restart</string>
+    <string name="video_remaining">Educational Video · %1$d s remaining</string>
+    <string name="video_done_ready">Completed! You can claim your watch time now</string>
+    <string name="video_task_error">Video task error</string>
+    <string name="video_err_audio_only">Audio plays without video: this TV may not support this codec. Use an H.264 MP4 direct link or switch to Quiz mode.</string>
+    <string name="video_err_not_started">Video did not start playing. Check that the URL is a direct MP4 link accessible from this TV.</string>
+    <string name="video_err_timeout">Video loading timed out. Check the direct MP4 URL and network connection.</string>
+    <string name="video_err_no_picture">No video picture detected; stopped looping. Use an H.264 MP4 direct link or switch to Quiz mode.</string>
+    <string name="video_err_playback">Cannot play video (error %1$d/%2$d). Check the direct video URL or switch to Quiz mode.</string>
+    <string name="video_btn_claim">Finish &amp; Claim Watch Time</string>
+    <string name="video_err_local_only">Local-Only privacy edition only allows playing local or LAN educational videos.</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">Screen Time Guard</string>
+    <string name="notif_channel_alert">Study Alerts</string>
+    <string name="notif_fg_title">StudyOnTV · Screen Time Guard Active</string>
+    <string name="notif_fg_text">Tap to open study tasks</string>
+    <string name="notif_cap_title">Screen time guard is not active yet</string>
+    <string name="notif_cap_text">Overlay permission is missing; timing and locks will not work. Tap to enable.</string>
+    <string name="notif_overlay_revoked_title">Overlay permission missing; locks may have stopped</string>
+    <string name="notif_overlay_revoked_text">Screen time limit may be bypassed. Tap to re-grant overlay permission.</string>
+    <string name="notif_a11y_lost_title">Accessibility service off; locks may have stopped</string>
+    <string name="notif_a11y_lost_text">Screen time limit may be bypassed. Tap to re-enable Accessibility.</string>
+    <string name="notif_fallback_title">Time to study</string>
+    <string name="notif_fallback_text">Could not pop up study screen (%1$s). Tap here to start.</string>
+    <string name="uninstall_disable_warning">Disabling this allows StudyOnTV to be uninstalled and stops screen time management. Please confirm you are a parent.</string>
+    <string name="uninstall_add_explanation">When enabled, kids cannot uninstall StudyOnTV directly. Parents must disable it here first to uninstall.</string>
+    <string name="bridge_prompt_quiz_unlock">Enter parent password to temporarily unlock for %1$d minutes</string>
+    <string name="bridge_prompt_settings_unlock">Enter admin password to temporarily allow System Settings for 2 minutes</string>
 </resources>

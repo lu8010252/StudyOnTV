@@ -60,20 +60,10 @@ object TvUi {
         if (stroke > 0) setStroke(dp(context, stroke), strokeColor)
     }
 
-    /** 选中时放大 + 浮起（电视）；手机上只改变底色 */
-    private fun lift(view: View, scale: Float) {
-        if (scale == 1f) return
-        val tv = DeviceBridge.isTv(view.context)
-        view.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
-            if (tv) v.animate().scaleX(if (focused) scale else 1f).scaleY(if (focused) scale else 1f)
-                .translationZ(if (focused) dp(v.context, 10).toFloat() else 0f).setDuration(160).start()
-        }
-    }
-
     private fun focusable(context: Context, normal: Int, radius: Int): StateListDrawable {
         val p = palette(context)
         return StateListDrawable().apply {
-            // 选中：底色几乎不变 + 柔和浅灰描边（不反色），配合 lift() 的放大
+            // 选中：底色微亮 + 柔和浅灰描边（不放大，避免滚动容器内边缘被裁切）
             addState(intArrayOf(android.R.attr.state_focused), shape(context, p.focusBg, radius, 2, if (p === DARK) 0xB8E5E5E5.toInt() else 0x801E1E1E.toInt()))
             addState(intArrayOf(android.R.attr.state_pressed), shape(context, p.surface2, radius, 2, p.text2))
             addState(intArrayOf(), shape(context, normal, radius))
@@ -105,7 +95,6 @@ object TvUi {
             background = shape(context, if (primary) p.text else p.surface2, 14)
             setTextColor(if (primary) p.bg else p.text)
         }
-        lift(this, 1.06f)
         setOnClickListener { action() }
     }
 

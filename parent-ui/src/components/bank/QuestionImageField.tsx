@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useState, type RefObject } from 'react';
 import { ImagePlus, Link2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,15 +34,15 @@ export default function QuestionImageField({
     const u = urlInput.trim();
     if (!u) return;
     if (!/^(\/api\/media\/.+|https?:\/\/.+)/.test(u)) {
-      toast.error('请输入 http://、https:// 或 /api/media/ 开头的图片地址');
+      toast.error(t('bank.t242'));
       return;
     }
     if (images.length >= maxImages) {
-      toast.error(`每道题最多支持 ${maxImages} 张配图`);
+      toast.error(t('bank.t186', { p1: maxImages }));
       return;
     }
     if (images.includes(u)) {
-      toast.info('这张图片已在列表中');
+      toast.info(t('bank.t243'));
       return;
     }
     onAddUrl(u);
@@ -61,7 +62,7 @@ export default function QuestionImageField({
   return (
     <UiField onDragOver={e => e.preventDefault()} onDrop={handleDrop}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="text-sm font-medium">题目配图（可选，最多 {maxImages} 张）</label>
+        <label className="text-sm font-medium">{t('bank.t244')} {maxImages} {t('bank.t245')}</label>
         <div className="flex items-center gap-1.5">
           <input
             ref={fileRef}
@@ -83,7 +84,7 @@ export default function QuestionImageField({
             onClick={() => fileRef.current?.click()}
           >
             <Upload className="size-3.5" />
-            {uploading ? '压缩中…' : '上传图片'}
+            {uploading ? t('bank.t246') : t('bank.t247')}
           </Button>
           <Button
             type="button"
@@ -92,9 +93,7 @@ export default function QuestionImageField({
             disabled={images.length >= maxImages}
             onClick={() => setShowUrlInput(v => !v)}
           >
-            <Link2 className="size-3.5" />
-            图片链接
-          </Button>
+            <Link2 className="size-3.5" />{t('bank.t248')}</Button>
         </div>
       </div>
       {showUrlInput && (
@@ -110,19 +109,19 @@ export default function QuestionImageField({
               }
             }}
           />
-          <Button type="button" size="sm" onClick={addUrl}>添加</Button>
+          <Button type="button" size="sm" onClick={addUrl}>{t('common.t012')}</Button>
         </div>
       )}
       {images.length > 0 ? (
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {images.map((src, i) => (
             <div key={i} className="group relative overflow-hidden rounded-md border bg-muted/30">
-              <img src={resolveMediaUrl(src)} alt={`配图 ${i + 1}`} className="h-24 w-full object-contain p-1" />
+              <img src={resolveMediaUrl(src)} alt={t('bank.t249', { p1: i + 1 })} className="h-24 w-full object-contain p-1" />
               <div className="flex items-center justify-between border-t bg-background/90 px-2 py-0.5 text-[11px] text-muted-foreground">
                 <span>{formatImageHint(src)}</span>
                 <button
                   type="button"
-                  aria-label={`移除第 ${i + 1} 张配图`}
+                  aria-label={t('bank.t250', { p1: i + 1 })}
                   className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => onRemove(i)}
                 >
@@ -138,9 +137,7 @@ export default function QuestionImageField({
           onClick={() => fileRef.current?.click()}
           className="mt-1 flex w-full items-center justify-center gap-2 rounded-md border border-dashed py-3 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
         >
-          <ImagePlus className="size-4" />
-          点击上传、拖拽图片到此处，或在题干框按 Ctrl+V 粘贴截图（自动压缩）
-        </button>
+          <ImagePlus className="size-4" />{t('bank.t251')}</button>
       )}
     </UiField>
   );

@@ -291,6 +291,22 @@ class LearningEngine(
     }
 
     @Synchronized
+    fun deleteQuestions(ids: List<String>, expectedChild: String? = null): Int {
+        requireActiveChild(expectedChild)
+        return deleteQuestionsImpl(ids)
+    }
+
+    @Synchronized
+    fun setQuestionsEnabled(ids: List<String>, enabled: Boolean, expectedChild: String? = null): Int {
+        requireActiveChild(expectedChild)
+        return setQuestionsEnabledImpl(ids, enabled)
+    }
+
+    private fun requireActiveChild(expectedChild: String?) {
+        require(expectedChild == null || expectedChild == store.activeChild()) { "正在使用的孩子已切换，请重新筛选题目" }
+    }
+
+    @Synchronized
     fun flushUsage() {
         if (pendingUsageMs <= 0) return
         store.logEvent("usage", JSONObject().put("milliseconds", pendingUsageMs))

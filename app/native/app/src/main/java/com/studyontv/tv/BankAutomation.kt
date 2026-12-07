@@ -120,7 +120,7 @@ object BankAutomation {
         val accuracy = input.optInt("masteryAccuracy", 90)
         require(minimum in 1..500 && batch in 1..20 && attempts in 1..100 && accuracy in 50..100) { "自动题库参数超出范围" }
         val topic = input.optString("topic").trim()
-        require(topic.length <= 2000 && (!input.optBoolean("autoAi") || topic.isNotBlank())) { "自动补题需要填写出题范围" }
+        require(topic.length <= 2000) { "出题范围不能超过 2000 个字" }
         val types = input.optJSONArray("types")?.let { array ->
             (0 until array.length()).map { array.optString(it) }.filter { it in QUESTION_TYPES }.distinct()
         }

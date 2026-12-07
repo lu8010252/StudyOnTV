@@ -54,7 +54,8 @@ function computePreviewStudy(){
 export async function previewApi(path:string,method:string,body:any){
  const route=path.split('?')[0];
  const study=computePreviewStudy();
- if(route==='/api/state')return structuredClone({config,learning,study,questions:questions.length,repetition:{studied:8,due:study.dueCount},children,activeChild:children.find(c=>c.active)?.id||''});
+ const activeChild=children.find(c=>c.active)?.id||'';
+ if(route==='/api/state')return structuredClone({config,learning,study,today:{answered:study.todayAnswered},questions:questions.length,repetition:{studied:8,due:study.dueCount},children,activeChild});
  if(route==='/api/apps')return{items:[
   {package:'com.android.systemui.screensaver',name:'系统屏保'},
   {package:'com.example.onlineclass',name:'网课 · 数学同步'},
@@ -88,19 +89,23 @@ export async function previewApi(path:string,method:string,body:any){
   const query=new URLSearchParams(path.split('?')[1]||'');
   const keyword=(query.get('search')||'').trim().toLowerCase();
   const all=query.get('all')==='1'||query.get('enabledOnly')==='false';
-  let list=questions.filter(q=>(all||q.enabled!==false)
+  const mastered=query.get('answerStatus')==='mastered';
+  const wrong=!mastered&&query.get('wrong')==='1';
+  const childQuestions=activeChild===''?questions:questions.map(q=>({...q,stats:undefined}));
+  let list=childQuestions.filter(q=>(all||q.enabled!==false)
    &&(!keyword||(q.q+' '+q.tip+' '+(q.a||[]).join(' ')+' '+(q.subject||'')+' '+(q.level||'')).toLowerCase().includes(keyword))
    &&(!query.get('bank')||(q.bank||'默认题库')===query.get('bank'))
    &&(!query.get('type')||(q.type||'single')===query.get('type'))
    &&(!query.get('subject')||(q.subject||'')===query.get('subject'))
    &&(!query.get('level')||(q.level||'')===query.get('level'))
    &&(!query.get('difficulty')||String(q.difficulty||2)===query.get('difficulty'))
-   &&(query.get('wrong')!=='1'||q.stats?.lastCorrect===false));
+   &&(!wrong||q.stats?.lastCorrect===false)
+   &&(!mastered||(q.stats?.answered>0&&q.stats?.lastCorrect===true)));
   const sort=query.get('sort')||'random';
   if(sort==='diff')list=[...list].sort((a:any,b:any)=>(b.difficulty||2)-(a.difficulty||2));
   else if(sort==='type')list=[...list].sort((a:any,b:any)=>String(a.type).localeCompare(String(b.type))||(b.difficulty||2)-(a.difficulty||2));
   const offset=Number(query.get('offset')||0),limit=Number(query.get('limit')||500);
-  return structuredClone({items:list.slice(offset,offset+limit),total:list.length,offset,limit});
+  return structuredClone({items:list.slice(offset,offset+limit),total:list.length,offset,limit,activeChild});
  }
  if(route==='/api/questions/meta'){
   const banks=[...new Set(questions.map((q:any)=>q.bank||'默认题库'))].sort();

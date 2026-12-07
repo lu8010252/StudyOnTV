@@ -76,14 +76,35 @@ internal fun GateService.checkForegroundImpl() {
     val monitoring = canOverlay || WatchAccessibilityService.connected || Foreground.hasUsageAccess(this)
     // #17 次要项：新装机一个监控权限都没有时，不能一声不响（连续 5 分钟才提示一次）
     trackCapabilityImpl(monitoring, now)
-    // 自家 Activity（学习页 / 家长设置 / 引导页）在前台时不计时也不拦截。
-    val ownForeground = Foreground.hasResumedActivity()
-    val pkg = Foreground.current(this)
+    // 自家 Activity（学习页 / 家长设置 / 引导页）在前台时不计时也不拦截；
+    // 但手机/平板上若检测到抖音等第三方画中画或厂商小窗正浮在学习页或桌面上方，仍需计入时长并用无障碍高层覆盖遮挡。
+    val rawOwnForeground = Foreground.hasResumedActivity()
+    val rawPkg = Foreground.current(this)
+    // 不计时白名单：系统屏保、网课 App 在前台时既不扣时长，也不弹题 / 静音。
+    whitelistNow = WatchWhitelist.of(DeviceRuntime.store.config())
+    val rawMobileHome = !rawOwnForeground && rawPkg != null && !DeviceBridge.isTv(this) &&
+        (rawPkg == launcherPackage() || Foreground.isLauncher(rawPkg)) && !launcherPlaying(rawPkg)
+    val floatingPkg = if (!DeviceBridge.isTv(this) && awake && WatchAccessibilityService.connected) {
+        val anchorPkg = when {
+            rawOwnForeground && Foreground.learningActivity() != null -> packageName
+            rawMobileHome -> rawPkg
+            else -> null
+        }
+        anchorPkg?.let { anchor ->
+            WatchAccessibilityService.floatingExternalPackage(this, anchor) { candidate ->
+                Foreground.isTransient(candidate) ||
+                    Foreground.isInputMethod(this, candidate) ||
+                    SystemSettingsGuard.isVendorSecurityCenter(candidate) ||
+                    exempt(candidate, includeLauncher = true)
+            }
+        }
+    } else null
+    val floatingCoexist = floatingPkg != null
+    val ownForeground = rawOwnForeground && !floatingCoexist
+    val pkg = floatingPkg ?: rawPkg
     foregroundPackage = pkg
     ownActivityForeground = ownForeground
     monitoringNow = monitoring
-    // 不计时白名单：系统屏保、网课 App 在前台时既不扣时长，也不弹题 / 静音。
-    whitelistNow = WatchWhitelist.of(DeviceRuntime.store.config())
     val whitelistedNow = pkg != null && whitelistNow.contains(pkg)
     // 记住孩子正在用的应用，解锁后用它「回到原画面」（issue #68 / #74）；
     // 门卫在屏上时不覆写，避免孩子按 Home 让底层切回桌面后冲掉原视频应用。
@@ -134,7 +155,7 @@ internal fun GateService.checkForegroundImpl() {
     }
     // #162：无障碍按键过滤只在学习页真的要拦 Home / 任务键时打开，避免影响厂商系统音量条
     try { WatchAccessibilityService.setHomeFilter(LearningNavigation.shouldBlockHome()) } catch (_: Exception) { }
-    val snapshot = "reason=$gateReason free=$free awake=$awake screen=$screenOn inter=$interactive lock=$locked disp=$dispOn monitoring=$monitoring own=$ownForeground pkg=$pkg cls=${pkg?.let { Foreground.currentClass(it) }} active=$active gate=${GateService.hasGate()} overlay=$canOverlay mute=${MediaPause.active} failures=$gateFailures"
+    val snapshot = "reason=$gateReason free=$free awake=$awake screen=$screenOn inter=$interactive lock=$locked disp=$dispOn monitoring=$monitoring own=$ownForeground pkg=$pkg cls=${pkg?.let { Foreground.currentClass(it) }} active=$active gate=${GateService.hasGate()} overlay=$canOverlay mute=${MediaPause.active} failures=$gateFailures${if (floatingCoexist) " float=true" else ""}"
     if (snapshot != lastDiag) { lastDiag = snapshot; Diag.info("Gate", snapshot) }
     if (now - lastTelemetryCheckAt >= 1_800_000L) {
         lastTelemetryCheckAt = now
@@ -142,7 +163,7 @@ internal fun GateService.checkForegroundImpl() {
         Updater.check(this) { }
     }
     val state = GateTickState(now, free, awake, screenOn, monitoring, canOverlay, ownForeground, pkg,
-        gateExpectedNow, gateReason, settingsBlocked, active, protecting)
+        gateExpectedNow, gateReason, settingsBlocked, active, protecting, floatingCoexist)
     ensureGateVisibleImpl(state)
     // #110：静音必须由「真的弹出来了」背书——弹窗失败或被收起后立刻解除静音
     if (MediaPause.active && !muteBackedByVisibleGateImpl()) releaseMuteWithoutGateImpl("foreground")
@@ -215,7 +236,7 @@ internal fun GateService.ensureGateVisibleImpl(state: GateTickState) {
         lastGateError = ""
         lastGateErrorAt = -1L
     }
-    if (Foreground.learningActivity() != null) {
+    if (Foreground.learningActivity() != null && !state.floatingCoexist) {
         if (gateFailures > 0) Diag.info("Gate", "gate 已由全屏学习页展示，重置 $gateFailures 次失败记录")
         gateFailures = 0
         lastGateError = ""
@@ -229,7 +250,7 @@ internal fun GateService.ensureGateVisibleImpl(state: GateTickState) {
     }
     val shouldShow = (protecting || settingsBlocked) && gateReason.isNotEmpty()
     val forcedFullscreen = DeviceRuntime.store.config().optBoolean("forceFullscreenGate", false)
-    val preferFullscreen = GatePresentation.preferFullscreen(
+    val preferFullscreen = !state.floatingCoexist && GatePresentation.preferFullscreen(
         forcedFullscreen, OverlayAccess.probeOnly(this), MediaPause.lastPauseHadAudio)
     when (GatePresentation.fullscreenDecision(preferFullscreen, shouldShow, now, lastGate, lastFullscreenAt)) {
         GatePresentation.FullscreenDecision.WAIT_COOLDOWN -> return
@@ -247,9 +268,11 @@ internal fun GateService.ensureGateVisibleImpl(state: GateTickState) {
     val delay = if (gateFailures > 0) GatePresentation.failureRetryDelayMs(gateFailures) else GatePresentation.VISIBLE_RETRY_MS
     if (now - lastGate <= delay) return
     lastGate = now
-    // SDK < 26 老盒子悬浮 WebView 易黑屏，优先走全屏 Activity；其余按无障碍覆盖层 → 悬浮 WebView
+    // SDK < 26 老盒子悬浮 WebView 易黑屏，优先走全屏 Activity；其余按无障碍覆盖层 → 悬浮 WebView。
+    // 当学习页已在底层且检测到画中画/厂商小窗同屏时，只用无障碍最高层覆盖（避免与学习页 setHideOverlayWindows 冲突）。
     val shown = try {
         if (Build.VERSION.SDK_INT < 26) false
+        else if (state.floatingCoexist && Foreground.learningActivity() != null) WatchAccessibilityService.showGate(gateReason)
         else if (canOverlay) WatchAccessibilityService.showGate(gateReason) || overlay.show(gateReason)
         else WatchAccessibilityService.showGate(gateReason)
     } catch (e: Exception) {
@@ -267,11 +290,11 @@ internal fun GateService.ensureGateVisibleImpl(state: GateTickState) {
         overlayError = overlay.lastError.ifEmpty { "kind=${overlay.lastErrorKind}" },
         api = Build.VERSION.SDK_INT)
     Diag.warn("Gate", "cannot show gate attempt=$gateFailures reason=$gateReason retry=${GatePresentation.failureRetryDelayMs(gateFailures)}ms $lastGateError")
-    if (MediaPause.active) {
+    if (MediaPause.active && Foreground.learningActivity() == null) {
         Diag.warn("Audio", "gate not shown → release mute (owners=${MediaPause.ownerCount})")
         MediaPause.releaseAll(this)
     }
-    fallbackToActivityImpl(now, gateReason)
+    if (Foreground.learningActivity() == null) fallbackToActivityImpl(now, gateReason)
 }
 
 /** 主动改用全屏学习页展示 Gate（#122 海信 VIDAA）。 */

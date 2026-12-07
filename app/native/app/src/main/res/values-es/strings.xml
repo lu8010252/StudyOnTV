@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · TV</string>
+    <string name="navigation_unavailable">No disponible en este momento</string>
+    <string name="accessibility_label">Control de tiempo de pantalla StudyOnTV</string>
+    <string name="notification_listener_label">StudyOnTV · Recuperación en segundo plano (No lee notificaciones)</string>
+    <string name="accessibility_desc">Gestiona el tiempo de pantalla en TV, móviles y tabletas, muestra tareas de estudio al agotarse el tiempo y filtra las teclas Inicio/Recientes en pantallas de estudio bloqueadas. Solo supervisa cambios de app y teclas; nunca lee el contenido de la pantalla.</string>
+
+    <!-- Common -->
+    <string name="common_back">Atrás</string>
+    <string name="common_cancel">Cancelar</string>
+    <string name="common_retry">Reintentar</string>
+    <string name="common_no_thanks">Ahora no</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">Ocurrió un fallo en la ejecución anterior</string>
+    <string name="crash_dialog_message">¿Permitir subir el informe de fallo para ayudar a resolver problemas?\n\nIncluye: traza de pila, modelo de dispositivo, versión de Android, versión de la app\nExcluye: preguntas, contraseña de administrador, registros de estudio, IP local\n\nLos registros se suben al servidor del desarrollador y pueden desactivarse en cualquier momento en Ajustes → Informes de fallo.</string>
+    <string name="crash_dialog_agree">Aceptar y subir</string>
+    <string name="crash_toast_uploading">Subiendo registro de fallo, ¡gracias!</string>
+    <string name="crash_toast_recorded">Consentimiento guardado. Configura la URL de subida en Ajustes para activarlo.</string>
+    <string name="webview_missing_title">Falta System WebView en este dispositivo</string>
+    <string name="webview_missing_pair_title">No se puede abrir la página de conexión integrada (falta System WebView)</string>
+    <string name="webview_missing_body">El firmware recortado de este dispositivo no incluye Android System WebView y no puede mostrar páginas integradas.\n\nCómo solucionarlo:\n1. Instala \"Android System WebView\" desde la tienda de apps del TV o por USB y pulsa Reintentar;\n2. El panel de administración parental sigue funcionando: abre la URL local desde el navegador del móvil.</string>
+    <string name="webview_missing_lan_hint">\n\nURL del panel parental: %1$s/admin</string>
+    <string name="webview_retry_btn">Reintentar carga</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">Gestión del tiempo de pantalla</string>
+    <string name="onboard_title">Concede unos permisos,\nmuestra estudio automático al acabarse el tiempo</string>
+    <string name="onboard_subtitle">Todos los ajustes se pueden cambiar luego en Ajustes de padres. Solo se requiere Mostrar sobre otras apps para empezar; otros permisos mejoran la precisión.</string>
+    <string name="onboard_btn_finish_parent">Listo, abrir Ajustes de padres</string>
+    <string name="onboard_btn_start_study">Empezar a estudiar primero</string>
+    <string name="onboard_btn_study_only">Solo cuestionarios y tarjetas (sin permisos)</string>
+    <string name="onboard_section_perms">Permisos</string>
+    <string name="onboard_perm_overlay_title">Mostrar sobre otras apps</string>
+    <string name="onboard_perm_overlay_desc">Muestra la pantalla de estudio sobre otras apps cuando se acabe el tiempo</string>
+    <string name="onboard_perm_a11y_title">Servicio de accesibilidad</string>
+    <string name="onboard_perm_a11y_desc_tv">Detecta cambios de app al instante (no compatible en algunos TV)</string>
+    <string name="onboard_perm_a11y_desc_mobile">Detecta cambios de app al instante</string>
+    <string name="onboard_perm_notify_access_title">Acceso a notificaciones</string>
+    <string name="onboard_perm_notify_access_desc">Ayuda a recuperarse tras limpiezas del sistema; nunca lee el contenido</string>
+    <string name="onboard_perm_usage_title">Acceso a datos de uso</string>
+    <string name="onboard_perm_usage_desc">Solo mide el tiempo usado en otras apps</string>
+    <string name="onboard_perm_battery_title">Ejecución en segundo plano</string>
+    <string name="onboard_perm_battery_desc">Desactiva la optimización de batería para evitar cierres en segundo plano</string>
+    <string name="onboard_perm_uninstall_title">Protección contra desinstalación</string>
+    <string name="onboard_perm_uninstall_desc">Evita que los niños borren la app directamente; los padres pueden desactivarla cuando quieran</string>
+    <string name="onboard_perm_uninstall_unsupported">Este dispositivo no admite Administrador de dispositivos para protección contra desinstalación</string>
+    <string name="onboard_perm_notify_title">Notificaciones</string>
+    <string name="onboard_perm_notify_desc">Muestra la notificación continua «Control de tiempo de pantalla activo»</string>
+    <string name="onboard_open_sys_settings_title">Abrir Ajustes del sistema</string>
+    <string name="onboard_open_sys_settings_desc">Abre los ajustes completos del sistema si los menús de permisos están ocultos</string>
+    <string name="onboard_battery_hint_tv">Algunos TV no tienen «Optimización de batería»; activa Inicio automático en el Gestor de apps del sistema.</string>
+    <string name="onboard_battery_hint_mobile">Algunos móviles también requieren activar «Inicio automático» o «Actividad en segundo plano» en Ajustes del sistema.</string>
+    <string name="onboard_toast_open_settings">Por favor, ajusta los permisos en Ajustes del sistema</string>
+    <string name="onboard_toast_no_sys_settings">No se encontró la pantalla de ajustes del sistema; concede los permisos por ADB desde un ordenador</string>
+    <string name="onboard_toast_no_notify_settings">No hay página de «Acceso a notificaciones» en este dispositivo. Actívalo por ADB:\n%1$s</string>
+    <string name="onboard_toast_service_not_started">El servicio en segundo plano aún no ha iniciado; puedes seguir estudiando</string>
+    <string name="onboard_status_on">Activado</string>
+    <string name="onboard_status_off">Desactivado</string>
+    <string name="onboard_status_enable">Activar</string>
+    <string name="onboard_mode_study_only_title">Modo solo estudio</string>
+    <string name="onboard_mode_study_only_desc">Toca Listo o Empezar a estudiar para reactivar el control de tiempo de pantalla</string>
+    <string name="onboard_mode_ready_title">Listo</string>
+    <string name="onboard_mode_ready_desc">La pantalla de estudio aparecerá automáticamente con medición precisa</string>
+    <string name="onboard_mode_basic_title">Listo básico</string>
+    <string name="onboard_mode_basic_desc">Mide el tiempo de pantalla encendida tras salir de la pantalla de estudio</string>
+    <string name="onboard_mode_usage_only_title">Puede medir el uso</string>
+    <string name="onboard_mode_usage_only_desc">Activa el permiso Mostrar sobre otras apps para mostrar el estudio al acabarse el tiempo</string>
+    <string name="onboard_mode_not_ready_title">Aún no activado</string>
+    <string name="onboard_mode_not_ready_desc">Activa al menos Mostrar sobre otras apps</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">Cambiar contraseña de administrador</string>
+    <string name="parent_title_set_pwd">Establecer contraseña de administrador</string>
+    <string name="parent_title_verify">Verificación de padres</string>
+    <string name="parent_desc_set_pwd">Establece una contraseña de 6–64 caracteres. Necesaria para conectar, abrir el panel o llamar a las API.</string>
+    <string name="parent_desc_verify">Ingresa tu contraseña de administrador</string>
+    <string name="parent_hint_new_pwd">Nueva contraseña</string>
+    <string name="parent_hint_pwd">Contraseña de administrador</string>
+    <string name="parent_hint_confirm_pwd">Repite la contraseña</string>
+    <string name="parent_err_pwd_mismatch">La contraseña debe tener 6–64 caracteres y coincidir en ambos campos</string>
+    <string name="parent_btn_verifying">Verificando…</string>
+    <string name="parent_btn_save_pwd">Guardar contraseña</string>
+    <string name="parent_btn_verify_open">Verificar y abrir página de conexión</string>
+    <string name="parent_err_wrong_pwd">Contraseña incorrecta. Tras 5 intentos fallidos, espera 1 minuto.</string>
+    <string name="parent_btn_back_quiz">Volver al cuestionario</string>
+    <string name="parent_setup_tip_tv">Más adelante, pulsa Arriba en el control remoto 5 veces seguidas arriba de la pantalla de estudio para reabrir este acceso.</string>
+    <string name="parent_setup_tip_mobile">Más adelante, toca 5 veces el título superior izquierdo en la pantalla de estudio para reabrir este acceso.</string>
+    <string name="parent_no_file_picker">No hay selector de archivos disponible en este dispositivo. Abre el panel en el navegador del móvil u ordenador para importar.</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">Nueva versión descargada</string>
+    <string name="update_found_title">Nueva versión disponible</string>
+    <string name="update_current_version">Actual v%1$s</string>
+    <string name="update_force_suffix"> · Actualización obligatoria para continuar</string>
+    <string name="update_release_notes">Novedades</string>
+    <string name="update_btn_now">Actualizar ahora</string>
+    <string name="update_btn_install_now">Instalar ahora</string>
+    <string name="update_btn_later">Más tarde</string>
+    <string name="update_btn_manual">Descarga manual</string>
+    <string name="update_btn_retry_install">Reintentar instalación</string>
+    <string name="update_btn_allow_install">Permitir instalar apps</string>
+    <string name="update_btn_installing">Instalando…</string>
+    <string name="update_status_pre_ready">El instalador está descargado. Actualizar conserva todas las preguntas y ajustes.</string>
+    <string name="update_status_default">Actualizar mantiene intactas todas tus preguntas y ajustes.</string>
+    <string name="update_status_no_browser">No hay navegador en este dispositivo. Visita %1$s en un móvil u ordenador.</string>
+    <string name="update_status_install_err">%1$s. Toca \"Actualizar ahora\" para reintentar o usa \"Descarga manual\".</string>
+    <string name="update_status_need_perm">Este sistema bloquea las autoactualizaciones por defecto. Permite primero a StudyOnTV instalar apps.</string>
+    <string name="update_status_waiting_system">Esperando a que el sistema termine la instalación…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">Cargando video educativo…</string>
+    <string name="video_expired">Tarea de video actualizada; reinicia por favor</string>
+    <string name="video_remaining">Video educativo · Quedan %1$d s</string>
+    <string name="video_done_ready">¡Completado! Ya puedes reclamar tu tiempo de pantalla</string>
+    <string name="video_task_error">Error en la tarea de video</string>
+    <string name="video_err_audio_only">Se escucha audio sin video: este TV quizá no soporte este códec. Usa un enlace directo MP4 H.264 o cambia al modo Cuestionario.</string>
+    <string name="video_err_not_started">El video no comenzó a reproducirse. Comprueba que la URL sea un enlace directo MP4 accesible desde este TV.</string>
+    <string name="video_err_timeout">Se agotó el tiempo de carga del video. Comprueba la URL directa MP4 y la conexión de red.</string>
+    <string name="video_err_no_picture">No se detectó imagen de video; se detuvo el bucle. Usa un enlace directo MP4 H.264 o cambia al modo Cuestionario.</string>
+    <string name="video_err_playback">No se puede reproducir el video (error %1$d/%2$d). Comprueba la URL directa del video o cambia al modo Cuestionario.</string>
+    <string name="video_btn_claim">Terminar y reclamar tiempo</string>
+    <string name="video_err_local_only">La edición de privacidad local solo permite reproducir videos educativos locales o de la red LAN.</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">Control de tiempo de pantalla</string>
+    <string name="notif_channel_alert">Alertas de estudio</string>
+    <string name="notif_fg_title">StudyOnTV · Control de tiempo activo</string>
+    <string name="notif_fg_text">Toca para abrir las tareas de estudio</string>
+    <string name="notif_cap_title">El control de tiempo aún no está activo</string>
+    <string name="notif_cap_text">Falta el permiso Mostrar sobre otras apps; el conteo y el bloqueo no funcionarán. Toca para activarlo.</string>
+    <string name="notif_overlay_revoked_title">Falta permiso de superposición; el bloqueo pudo detenerse</string>
+    <string name="notif_overlay_revoked_text">El límite de tiempo podría omitirse. Toca para volver a conceder el permiso.</string>
+    <string name="notif_a11y_lost_title">Servicio de accesibilidad apagado; el bloqueo pudo detenerse</string>
+    <string name="notif_a11y_lost_text">El límite de tiempo podría omitirse. Toca para reactivar la Accesibilidad.</string>
+    <string name="notif_fallback_title">Hora de estudiar</string>
+    <string name="notif_fallback_text">No se pudo mostrar la pantalla de estudio (%1$s). Toca aquí para empezar.</string>
+    <string name="uninstall_disable_warning">Desactivar esto permite desinstalar StudyOnTV y detiene el control de tiempo de pantalla. Confirma que eres padre o madre.</string>
+    <string name="uninstall_add_explanation">Al activarse, los niños no pueden desinstalar StudyOnTV directamente. Los padres deben desactivarlo aquí primero.</string>
+    <string name="bridge_prompt_quiz_unlock">Ingresa la contraseña de padres para desbloquear temporalmente por %1$d minutos</string>
+    <string name="bridge_prompt_settings_unlock">Ingresa la contraseña de administrador para permitir Ajustes del sistema durante 2 minutos</string>
+</resources>

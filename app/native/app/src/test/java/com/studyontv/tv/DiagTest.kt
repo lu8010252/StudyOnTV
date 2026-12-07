@@ -81,4 +81,45 @@ class DiagTest {
         assertFalse(ioFail)
         assertEquals("crash-summary-3", rewritten)
     }
+
+    @Test
+    fun resolveCrashVersionPrefersHeaderThenLogsThenUpgradeFallback() {
+        assertEquals(
+            "0.5.20" to 67,
+            Diag.resolveCrashVersion(
+                summary = "version=0.5.20 (67)\njava.lang.RuntimeException: boom",
+                logLines = listOf("12-05 21:35:19.201 I/App main: start version=0.6.0 (68)"),
+                fallbackName = "0.6.0",
+                fallbackCode = 68
+            )
+        )
+
+        assertEquals(
+            "0.5.0" to 47,
+            Diag.resolveCrashVersion(
+                summary = "android.app.RemoteServiceException: timeout",
+                logLines = listOf(
+                    "12-05 08:00:01.000 I/App main: start version=0.5.0 (47) sdk=30",
+                    "12-05 08:05:51.541 E/Crash main: uncaught: RemoteServiceException",
+                    "12-05 21:35:19.201 I/App main: start version=0.6.0 (68) sdk=30",
+                    "12-05 21:35:19.224 I/App main: 上次进程随版本更新结束（47→68），不计入清理次数"
+                ),
+                fallbackName = "0.6.0",
+                fallbackCode = 68
+            )
+        )
+
+        assertEquals(
+            "build-47" to 47,
+            Diag.resolveCrashVersion(
+                summary = "android.app.RemoteServiceException: timeout",
+                logLines = listOf(
+                    "11-30 23:56:55.215 I/App main: start version=0.5.18 (65) sdk=30",
+                    "11-30 23:56:55.221 I/App main: 上次进程随版本更新结束（47→65），不计入清理次数"
+                ),
+                fallbackName = "0.5.18",
+                fallbackCode = 65
+            )
+        )
+    }
 }

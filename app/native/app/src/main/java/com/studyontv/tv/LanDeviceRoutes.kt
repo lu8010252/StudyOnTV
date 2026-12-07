@@ -139,6 +139,7 @@ internal fun LanServer.registerDeviceRoutes() {
         val clock = store.clockReading()
         json(ctx, 200, JSONObject().put("name", Prefs.deviceName(context))
             .put("version", BuildConfig.VERSION_NAME).put("flavor", BuildConfig.FLAVOR).put("localOnly", LocalOnlyGuard.enabled).put("ip", localIp() ?: "").put("port", boundPort)
+            .put("language", Prefs.language(context)).put("locale", AppLocale.effectiveCode(context))
             .put("uninstallProtected", UninstallGuard.active(context)).put("deviceOwner", UninstallGuard.owner(context))
             .put("launcherHidden", LauncherIcon.hidden(context)).put("desktop", DesktopMode.state(context)).put("autostart", Watchdog.report(context)).put("monitor", GateService.diagnostics(context))
             // 家长在别的时区时，面板要能看出「设备现在几点」到底按哪个时区算

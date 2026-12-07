@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import {
   ArrowLeftRight,
   Bookmark,
@@ -66,7 +67,7 @@ export default function PeerDeviceCard({
             checked={checked}
             onCheckedChange={() => onToggleSelect(peer.host)}
             className="mt-1"
-            aria-label={`勾选同步目标 ${peer.name}`}
+            aria-label={t('devices.t032', { p1: peer.name })}
           />
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -77,14 +78,10 @@ export default function PeerDeviceCard({
                 <Badge variant="outline" className="text-[11px]">
                   {peer.isTv ? (
                     <>
-                      <Tv className="mr-1 size-3" />
-                      电视
-                    </>
+                      <Tv className="mr-1 size-3" />{t('devices.t033')}</>
                   ) : (
                     <>
-                      <Smartphone className="mr-1 size-3" />
-                      手机/平板
-                    </>
+                      <Smartphone className="mr-1 size-3" />{t('devices.t034')}</>
                   )}
                 </Badge>
               )}
@@ -93,25 +90,19 @@ export default function PeerDeviceCard({
                   variant="secondary"
                   className="bg-emerald-50 text-[11px] text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
                 >
-                  <Wifi className="mr-1 size-3" />
-                  在线
-                </Badge>
+                  <Wifi className="mr-1 size-3" />{t('devices.t035')}</Badge>
               ) : (
                 <Badge variant="secondary" className="text-[11px] text-muted-foreground">
-                  <WifiOff className="mr-1 size-3" />
-                  未探测到
-                </Badge>
+                  <WifiOff className="mr-1 size-3" />{t('devices.t036')}</Badge>
               )}
               {peer.saved && (
-                <Badge variant="outline" className="text-[11px] text-muted-foreground">
-                  已收藏
-                </Badge>
+                <Badge variant="outline" className="text-[11px] text-muted-foreground">{t('devices.t037')}</Badge>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span className="font-mono">{peer.host}</span>
               {peer.version && <span>v{peer.version}</span>}
-              {typeof peer.questions === 'number' && <span>{peer.questions} 道题</span>}
+              {typeof peer.questions === 'number' && <span>{peer.questions} {t('devices.t038')}</span>}
             </div>
           </div>
         </div>
@@ -119,9 +110,7 @@ export default function PeerDeviceCard({
         {checked && customPwdExpanded && (
           <div className="rounded-md border bg-muted/30 p-2.5">
             <Field>
-              <FieldLabel htmlFor={`pwd-${peer.host}`} className="text-xs">
-                该台设备单独管理密码（可选，优先于统一密码）
-              </FieldLabel>
+              <FieldLabel htmlFor={`pwd-${peer.host}`} className="text-xs">{t('devices.t039')}</FieldLabel>
               <InputGroup className="h-8 bg-background">
                 <InputGroupAddon>
                   <KeyRound className="size-3.5" />
@@ -130,14 +119,14 @@ export default function PeerDeviceCard({
                   id={`pwd-${peer.host}`}
                   type={pwdVisible ? 'text' : 'password'}
                   autoComplete="off"
-                  placeholder="留空则使用下方统一密码"
+                  placeholder={t('devices.t040')}
                   value={password}
                   onChange={e => onPasswordChange(peer.host, e.target.value)}
                 />
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton
                     size="icon-xs"
-                    aria-label={pwdVisible ? '隐藏密码' : '显示密码'}
+                    aria-label={pwdVisible ? t('devices.t019') : t('devices.t020')}
                     onClick={() => onTogglePwdVisible(peer.host)}
                   >
                     {pwdVisible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
@@ -150,19 +139,15 @@ export default function PeerDeviceCard({
 
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           <Button size="sm" variant="default" className="h-8" onClick={() => onSwitchHost(peer.host, peer.name)}>
-            <ArrowLeftRight className="size-3.5" />
-            切换管理
-          </Button>
+            <ArrowLeftRight className="size-3.5" />{t('devices.t041')}</Button>
           <Button
             size="sm"
             variant="outline"
             className="h-8"
-            title="在新标签页打开该设备后台"
+            title={t('devices.t042')}
             onClick={() => onOpenInNewTab(peer)}
           >
-            <ExternalLink className="size-3.5" />
-            新窗口
-          </Button>
+            <ExternalLink className="size-3.5" />{t('devices.t043')}</Button>
           {checked && !customPwdExpanded && (
             <Button
               size="sm"
@@ -170,9 +155,7 @@ export default function PeerDeviceCard({
               className="h-8 text-xs text-muted-foreground"
               onClick={() => onExpandCustomPwd(peer.host)}
             >
-              <KeyRound className="size-3.5" />
-              单独密码
-            </Button>
+              <KeyRound className="size-3.5" />{t('devices.t028')}</Button>
           )}
           {!peer.online && (
             <Button
@@ -182,9 +165,7 @@ export default function PeerDeviceCard({
               disabled={probing}
               onClick={() => onReprobe(peer)}
             >
-              {probing ? <LoaderCircle className="size-3.5 animate-spin" /> : <Radar className="size-3.5" />}
-              探测
-            </Button>
+              {probing ? <LoaderCircle className="size-3.5 animate-spin" /> : <Radar className="size-3.5" />}{t('devices.t044')}</Button>
           )}
           <div className="ms-auto flex items-center gap-1">
             {peer.discovered ? (
@@ -192,8 +173,8 @@ export default function PeerDeviceCard({
                 size="icon"
                 variant="ghost"
                 className="size-8 text-muted-foreground"
-                title={peer.saved ? '取消收藏' : '收藏此设备'}
-                aria-label={peer.saved ? '取消收藏' : '收藏此设备'}
+                title={peer.saved ? t('devices.t045') : t('devices.t046')}
+                aria-label={peer.saved ? t('devices.t045') : t('devices.t046')}
                 onClick={() => onToggleSave(peer)}
               >
                 {peer.saved ? <BookmarkCheck className="size-4 text-primary" /> : <Bookmark className="size-4" />}
@@ -203,8 +184,8 @@ export default function PeerDeviceCard({
                 size="icon"
                 variant="ghost"
                 className="size-8 text-muted-foreground hover:text-destructive"
-                title="移除收藏"
-                aria-label="移除收藏"
+                title={t('devices.t047')}
+                aria-label={t('devices.t047')}
                 onClick={() => onRemoveSaved(peer)}
               >
                 <Trash2 className="size-4" />

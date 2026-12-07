@@ -1,18 +1,14 @@
+import { t } from '@/i18n';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   LoaderCircle,
   MonitorSmartphone,
-  Plus,
-  Radar,
-  RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { SectionHeading } from '@/components/ui/section-heading';
 import { api, getHost } from './api';
 import AddPeerDialog from './components/devices/AddPeerDialog';
 import BatchSyncSection from './components/devices/BatchSyncSection';
@@ -77,7 +73,7 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
       (device?.ip && device?.port ? `${device.ip}:${device.port}` : '') ||
       getHost();
     return {
-      name: apiSelf?.name || device?.name || '当前设备',
+      name: apiSelf?.name || device?.name || t('devices.t029'),
       host,
       version: apiSelf?.version || device?.version || '',
       isTv: typeof apiSelf?.isTv === 'boolean' ? apiSelf.isTv : device?.flavor === 'tv',
@@ -104,7 +100,7 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
   const toggleSavePeer = (peer: MergedPeer) => {
     if (peer.saved) {
       persistSaved(removeSavedPeer(savedPeers, peer.host));
-      toast.success(`已取消收藏 ${peer.name}`);
+      toast.success(t('devices.t048', { p1: peer.name }));
     } else {
       persistSaved(
         upsertSavedPeer(savedPeers, {
@@ -115,14 +111,14 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
           questions: peer.questions,
         }),
       );
-      toast.success(`已收藏 ${peer.name}`);
+      toast.success(t('devices.t049', { p1: peer.name }));
     }
   };
 
   const handleRemoveSaved = (peer: MergedPeer) => {
     persistSaved(removeSavedPeer(savedPeers, peer.host));
     setSelectedHosts(prev => prev.filter(h => h !== peer.host));
-    toast.success(`已移除 ${peer.name}`);
+    toast.success(t('devices.t050', { p1: peer.name }));
   };
 
   const rescanMutation = useMutation({
@@ -130,10 +126,10 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
     onSuccess: data => {
       queryClient.setQueryData(['peers', sessionId], data);
       const count = Array.isArray(data?.peers) ? data.peers.length : 0;
-      toast.success(count > 0 ? `扫描完成，发现 ${count} 台局域网设备` : '扫描完成，暂未发现其他在线设备');
+      toast.success(count > 0 ? t('devices.t051', { p1: count }) : t('devices.t052'));
     },
     onError: (err: any) => {
-      toast.error(err?.message || '扫描局域网设备失败');
+      toast.error(err?.message || t('devices.t053'));
     },
   });
 
@@ -141,14 +137,14 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
     mutationFn: async (rawHost: string) => {
       const normalized = normalizePeerHost(rawHost);
       if (!isValidPeerHostInput(normalized)) {
-        throw new Error('请输入有效的设备地址，如 192.168.1.20:8099、100.64.x.x 或 https://tv.example.com');
+        throw new Error(t('devices.t054'));
       }
       if (normalized.toLowerCase() === normalizePeerHost(selfInfo.host).toLowerCase()) {
-        throw new Error('这是当前正在管理的设备，无需重复添加');
+        throw new Error(t('devices.t055'));
       }
       const res = await api('/api/peers/probe', 'POST', { host: normalized });
       if (res?.ok === false || res?.online === false || res?.peer?.online === false) {
-        throw new Error(res?.message || '目标设备离线或无法连接，请确认已打开「题了个题」且网络可达');
+        throw new Error(res?.message || t('devices.t056'));
       }
       return { res, normalized };
     },
@@ -167,10 +163,10 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
       setAddOpen(false);
       setAddHostInput('');
       setAddError('');
-      toast.success(`已连接并收藏「${probed.name}」`);
+      toast.success(t('devices.t057', { p1: probed.name }));
     },
     onError: (err: any) => {
-      setAddError(err?.message || '无法探测该设备，请确认地址正确且处于同一局域网');
+      setAddError(err?.message || t('devices.t058'));
     },
   });
 
@@ -180,7 +176,7 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
     try {
       const res = await api('/api/peers/probe', 'POST', { host: peer.host });
       if (res?.ok === false || res?.online === false || res?.peer?.online === false) {
-        throw new Error(res?.message || `未能连接到 ${peer.host}`);
+        throw new Error(res?.message || t('devices.t059', { p1: peer.host }));
       }
       const probed = extractProbedPeer(res, peer.host);
       setProbedMap(prev => ({ ...prev, [probed.host.toLowerCase()]: probed }));
@@ -195,9 +191,9 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
           }),
         );
       }
-      toast.success(`「${probed.name}」在线`);
+      toast.success(t('devices.t060', { p1: probed.name }));
     } catch (err: any) {
-      toast.error(err?.message || `未能连接到 ${peer.host}`);
+      toast.error(err?.message || t('devices.t059', { p1: peer.host }));
     } finally {
       setProbingHost(null);
     }
@@ -221,14 +217,14 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
 
   const syncMutation = useMutation({
     mutationFn: async () => {
-      if (!validSelectedHosts.length) throw new Error('请先勾选至少 1 台目标设备');
-      if (!scopes.length) throw new Error('请先勾选至少 1 项同步内容');
+      if (!validSelectedHosts.length) throw new Error(t('devices.t061'));
+      if (!scopes.length) throw new Error(t('devices.t062'));
       const fallbackPwd = defaultPassword.trim();
       const missingPwdHosts = validSelectedHosts.filter(
         host => !(perHostPasswords[host] || '').trim() && !fallbackPwd,
       );
       if (missingPwdHosts.length > 0) {
-        throw new Error('请输入目标设备的管理密码（多台相同时填写统一管理密码即可，不同时可为单台点「单独密码」）');
+        throw new Error(t('devices.t063'));
       }
       const targets = validSelectedHosts.map(host => ({
         host,
@@ -243,12 +239,12 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
       setSyncResults(results);
       const okCount = results.filter(r => r.ok).length;
       const failCount = results.length - okCount;
-      if (results.length === 0) toast.success(data?.message || '同步请求已完成');
-      else if (failCount === 0) toast.success(`已成功同步到全部 ${okCount} 台设备`);
-      else if (okCount === 0) toast.error(`同步失败（${failCount} 台设备未完成），请查看下方明细`);
-      else toast.warning(`部分完成：${okCount} 台成功，${failCount} 台失败`);
+      if (results.length === 0) toast.success(data?.message || t('devices.t064'));
+      else if (failCount === 0) toast.success(t('devices.t065', { p1: okCount }));
+      else if (okCount === 0) toast.error(t('devices.t066', { p1: failCount }));
+      else toast.warning(t('devices.t067', { p1: okCount, p2: failCount }));
     },
-    onError: (err: any) => toast.error(err?.message || '批量同步失败'),
+    onError: (err: any) => toast.error(err?.message || t('devices.t068')),
   });
 
   const handleOpenInNewTab = (peer: MergedPeer) => {
@@ -268,16 +264,12 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
         }}
       />
 
-      <section className="space-y-2.5">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <SectionHeading
-            icon={Radar}
-            title="其他设备"
-            description="同 Wi-Fi 自动发现与手动收藏的设备。"
-          />
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <p className="text-xs font-medium text-muted-foreground">{t('devices.t069')}</p>
           {peers.length > 0 && (
-            <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={toggleSelectAll}>
-              {allSelected ? '取消全选' : `全选 (${peers.length} 台)`}
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={toggleSelectAll}>
+              {allSelected ? t('devices.t070') : t('devices.t071', { p1: peers.length })}
             </Button>
           )}
         </div>
@@ -285,41 +277,19 @@ export default function DevicesPage({ sessionId, device, questionCount, onSwitch
         {peersQuery.isError && (
           <Alert variant="destructive">
             <AlertCircle className="size-4" />
-            <AlertDescription>
-              扫描失败：{(peersQuery.error as any)?.message || '请检查网络'}，也可直接点「添加设备」。
+            <AlertDescription>{t('devices.t072')}{(peersQuery.error as any)?.message || t('devices.t073')}
             </AlertDescription>
           </Alert>
         )}
 
         {peersQuery.isLoading && peers.length === 0 ? (
-          <Card className="shadow-xs">
-            <CardContent className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" />
-              正在扫描设备…
-            </CardContent>
-          </Card>
+          <div className="flex items-center justify-center gap-2 rounded-2xl bg-card py-10 text-sm text-muted-foreground dark:border dark:border-border">
+            <LoaderCircle className="size-4 animate-spin" />{t('devices.t074')}</div>
         ) : peers.length === 0 ? (
-          <Card className="border-dashed shadow-xs">
-            <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-              <MonitorSmartphone className="size-9 text-muted-foreground/70" />
-              <div className="space-y-1">
-                <p className="text-sm font-medium">暂未发现其他设备</p>
-                <p className="max-w-md text-xs text-muted-foreground">
-                  请确认设备已打开「题了个题」；跨网段或未搜到可点「添加设备」。
-                </p>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2 pt-1">
-                <Button variant="outline" size="sm" onClick={() => rescanMutation.mutate()} disabled={rescanMutation.isPending}>
-                  <RefreshCw className="size-4" />
-                  重新扫描
-                </Button>
-                <Button size="sm" onClick={() => setAddOpen(true)}>
-                  <Plus className="size-4" />
-                  添加设备
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex flex-col items-center gap-2 rounded-2xl bg-card py-9 text-center dark:border dark:border-border">
+            <MonitorSmartphone className="size-8 text-muted-foreground/60" />
+            <p className="text-sm font-medium text-muted-foreground">{t('devices.t075')}</p>
+          </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {peers.map(peer => (

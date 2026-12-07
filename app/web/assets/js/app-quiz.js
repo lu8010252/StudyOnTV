@@ -3,6 +3,7 @@
   var app = window.SOTVApp;
   var $ = app.$;
   var state = app.state;
+  var T = function (k, p) { return window.SOTV_T ? window.SOTV_T(k, p) : k; };
 
   function buildStartPayload(arg) {
     if (!arg) return {};
@@ -32,10 +33,12 @@
     app.request('/api/quiz/start', payload, function (error, result) {
       state.busy = false;
       if (error) {
-        app.show('quiz'); $('qText').textContent = error;
+        app.show('quiz');
+        ($('qBody') || $('qText')).textContent = error;
+        if ($('readAloudBtn')) $('readAloudBtn').style.display = 'none';
         $('qOptions').className = 'options solo';
-        $('qOptions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">重试</button>' +
-          (app.isHubAvailable() ? '<button class="btn btn-ghost focusable" data-action="back-hub">返回学习中心</button>' : '');
+        $('qOptions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">' + T('common.retry') + '</button>';
+        if (app.isHubAvailable()) app.setTopNav(T('common.backHub'), 'back-hub');
         app.focusDefault();
         return;
       }
@@ -44,7 +47,7 @@
       if (result.study) state.study = result.study;
       app.pill();
       if (result.wrongEmpty) {
-        app.toast('太棒了！当前错题已全部清零 🎉');
+        app.toast(T('quiz.wrongEmptyToast'));
         app.loadState(function () {
           if (app.isHubAvailable()) app.renderHub();
         });
@@ -52,7 +55,7 @@
         return;
       }
       if (result.dueEmpty) {
-        app.toast('今日到期复习题已全部完成 🎉');
+        app.toast(T('quiz.dueEmptyToast'));
         app.loadState(function () {
           if (app.isHubAvailable()) app.renderHub();
         });
@@ -61,16 +64,16 @@
       }
       if (result.videoLesson) {
         state.lockReason = state.learning.reason; state.wasFree = !!state.learning.free;
-        app.show('lock'); app.icon($('lockIcon'), 'pencil'); $('lockTitle').textContent = '公益视频学习';
-        $('lockDesc').textContent = '完成 ' + Math.ceil(result.videoLesson.remainingSeconds / 60) + ' 分钟观看后领取使用时间';
-        $('lockNote').textContent = '播放暂停时不累计，拖动进度不能跳过学习时长';
-        $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="watch-lesson">开始观看</button>';
+        app.show('lock'); app.icon($('lockIcon'), 'pencil'); $('lockTitle').textContent = T('quiz.videoTitle');
+        $('lockDesc').textContent = T('quiz.videoDesc', { minutes: Math.ceil(result.videoLesson.remainingSeconds / 60) });
+        $('lockNote').textContent = T('quiz.videoNote');
+        $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="watch-lesson">' + T('quiz.videoStart') + '</button>';
         app.focusDefault(); return;
       }
       if (result.chooseLevel) {
         state.lockReason = state.learning.reason; state.wasFree = !!state.learning.free;
-        app.show('lock'); app.icon($('lockIcon'), 'pencil'); $('lockTitle').textContent = '选择你的年级';
-        $('lockDesc').textContent = '完成这一轮后可以重新选择'; $('lockNote').textContent = ''; $('lockActions').innerHTML = '';
+        app.show('lock'); app.icon($('lockIcon'), 'pencil'); $('lockTitle').textContent = T('quiz.chooseLevelTitle');
+        $('lockDesc').textContent = T('quiz.chooseLevelDesc'); $('lockNote').textContent = ''; $('lockActions').innerHTML = '';
         result.chooseLevel.forEach(function (value) {
           var button = document.createElement('button');
           button.className = 'btn btn-primary focusable';
@@ -115,18 +118,18 @@
       }
       if (result.watching && !payload.focus) {
         state.lockReason = '';
-        app.show('lock'); $('lockTitle').textContent = '已解锁使用时间';
+        app.show('lock'); $('lockTitle').textContent = T('quiz.unlockedTitle');
         var watchSeconds = (state.learning.remainingSeconds || 0) + (state.learning.freeQuotaSeconds || 0);
-        $('lockDesc').textContent = '还可以使用 ' + Math.ceil(watchSeconds / 60) + ' 分钟';
+        $('lockDesc').textContent = T('quiz.unlockedDesc', { minutes: Math.ceil(watchSeconds / 60) });
         app.icon($('lockIcon'), 'check'); $('lockNote').textContent = '';
-        $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="home">返回桌面</button>' +
-          '<button class="btn btn-ghost focusable" data-action="start-study" data-focus="quiz">继续练题</button>';
+        $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="home">' + T('common.backHome') + '</button>' +
+          '<button class="btn btn-ghost focusable" data-action="start-study" data-focus="quiz">' + T('quiz.continuePractice') + '</button>';
         app.focusDefault(); return;
       }
       if (!result.question) {
         if (result.quizEmpty) return quizEmpty(result.quizEmptyMessage);
         if (app.isHubAvailable()) { app.renderHub(); return; }
-        return quizEmpty('暂无可用题目，请先在家长端添加或启用题目');
+        return quizEmpty(T('quiz.emptyDefault'));
       }
       state.round = result;
       app.show('quiz'); renderQuestion();
@@ -137,10 +140,11 @@
   function quizEmpty(message) {
     state.round = null; state.busy = false; app.clearRound();
     app.show('quiz');
-    $('qText').textContent = message || '题库为空，请由家长添加题目';
+    ($('qBody') || $('qText')).textContent = message || T('quiz.emptyPrompt');
+    if ($('readAloudBtn')) $('readAloudBtn').style.display = 'none';
     $('qOptions').className = 'options solo';
-    $('qOptions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">重试</button>' +
-      (app.isHubAvailable() ? '<button class="btn btn-ghost focusable" data-action="back-hub">返回学习中心</button>' : '');
+    $('qOptions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">' + T('common.retry') + '</button>';
+    if (app.isHubAvailable()) app.setTopNav(T('common.backHub'), 'back-hub');
     app.focusDefault();
   }
 
@@ -158,15 +162,16 @@
     if (window._pendingInput) { state.draft = { nonce: round.nonce, text: window._pendingInput.text || '', drawing: window._pendingInput.drawing || '' }; window._pendingInput = null; }
     else if (!state.draft || state.draft.nonce !== round.nonce) state.draft = { nonce: round.nonce, text: '', drawing: '' };
     state.selected = [];
-    if (window.SOTV_RICH) window.SOTV_RICH($('qText'), item.q);
-    else $('qText').textContent = item.q;
+    var qBody = $('qBody') || $('qText');
+    if (window.SOTV_RICH) window.SOTV_RICH(qBody, item.q);
+    else qBody.textContent = item.q;
     $('qIndex').textContent = round.mode === 'count' ? round.correct || 0 : round.mode === 'streak' ? round.streak : round.mode === 'practice' ? round.answered + 1 : Math.min(round.answered + 1, round.target);
-    $('qTotal').textContent = round.mode === 'practice' ? '题' : '/ ' + round.target;
-    $('qMode').textContent = (round.extra ? '加练任务' : round.focus === 'wrong' ? '错题闯关' : round.focus === 'due' ? '记忆复习' : round.mode === 'streak' ? '连续答对' : round.mode === 'count' ? '答对指定题数' : round.mode === 'practice' ? '自由练习' : '本组任务') + ' · ' + renderStars(item.difficulty);
-    $('qPool').textContent = round.extraPool > 0 ? '加练池还剩 ' + round.extraPool + ' 题' : '';
-    $('qDots').textContent = round.mode === 'streak' ? '连续答对 ' + round.streak + ' 题' : '';
-    var backHubBtn = $('quizBackHubBtn');
-    if (backHubBtn) backHubBtn.style.display = app.isHubAvailable() ? '' : 'none';
+    $('qTotal').textContent = round.mode === 'practice' ? T('quiz.unitQuestion') : '/ ' + round.target;
+    $('qMode').textContent = round.extra ? T('quiz.extraMode') : '';
+    $('qPool').textContent = round.extraPool > 0 ? T('quiz.extraPoolLeft', { count: round.extraPool }) : '';
+    $('qDots').textContent = round.mode === 'streak' ? T('quiz.streakCount', { count: round.streak }) : '';
+    if (app.isHubAvailable()) app.setTopNav(T('common.backHub'), 'back-hub');
+    else app.setTopNav('', '');
     var qLength = app.speakable(item.q).length;
     $('qText').className = 'question' + (qLength > 120 ? ' longer' : qLength > 56 ? ' long' : '');
     if (item.listen) {
@@ -184,40 +189,73 @@
     options.className = 'options' + (optionCount > 4 ? ' many' : '') + (optionCount === 1 ? ' solo' : '') +
       (longest > 26 ? ' wordy' : '') + (app.supportsGrid() ? '' : ' no-grid');
     if (item.type === 'text' || item.type === 'subjective') {
+      if (state.draft && state.draft._qid !== item.id) {
+        state.draft._qid = item.id;
+        state.draft.handwriteOpen = false;
+        if (app.resetInlineHandwrite) app.resetInlineHandwrite();
+      }
       var input = document.createElement('textarea'); input.id = 'writtenAnswer'; input.className = 'written-answer';
-      input.placeholder = item.type === 'subjective' ? '写下您的思路和答案…' : '请输入答案'; input.maxLength = 10000; input.autocomplete = 'off'; input.rows = 4;
+      input.placeholder = item.type === 'subjective' ? T('quiz.placeholderSubjective') : T('quiz.placeholderText'); input.maxLength = 10000; input.autocomplete = 'off'; input.rows = 4;
       input.value = state.draft.text;
       input.oninput = function () { state.draft.text = input.value; };
       if (app.isTv()) {
         // 遥控器无法直接在网页输入框里打字：按 OK 打开原生输入框（可调出系统输入法 / 语音）
         input.readOnly = true; input.className += ' focusable'; input.setAttribute('data-action', 'type-answer');
-        input.placeholder = '按 OK 键输入答案';
+        input.placeholder = T('quiz.placeholderTvOk');
+      } else if (state.draft.handwriteOpen) {
+        input.style.display = 'none';
       }
       options.appendChild(input);
       if (app.isTv()) {
         // 已有草稿时 placeholder 不显示，操作方法必须常驻可见
         var hint = document.createElement('div'); hint.className = 'tv-input-hint';
-        hint.textContent = '▶  遥控器 OK 键打开键盘输入';
+        hint.textContent = T('quiz.tvInputHint');
         options.appendChild(hint);
-      }
-      var tools = document.createElement('div'); tools.className = 'input-tools';
-      if (app.isTv()) {
-        // 电视端只有原生层真的支持语音才给按钮，文案直接说明按 OK 会做什么
+        var tvActions = document.createElement('div'); tvActions.className = 'answer-actions';
         if (app.canVoice()) {
           var voiceBtn = document.createElement('button'); voiceBtn.className = 'btn btn-ghost focusable';
-          voiceBtn.setAttribute('data-action', 'voice'); voiceBtn.textContent = '按 OK 语音作答';
-          tools.appendChild(voiceBtn);
+          voiceBtn.setAttribute('data-action', 'voice'); voiceBtn.textContent = T('quiz.tvVoiceBtn');
+          tvActions.appendChild(voiceBtn);
         }
+        addSubmit(tvActions, T('quiz.submitBtn'));
+        options.appendChild(tvActions);
       } else {
-        tools.innerHTML = '<button class="btn btn-ghost focusable" data-action="voice">语音输入 / 重录</button>' +
-          '<button class="btn btn-ghost focusable" data-action="handwrite">手写作答</button>';
+        var hwBox = document.createElement('div');
+        hwBox.id = 'inlineHandwriteBox';
+        hwBox.className = 'inline-handwrite';
+        hwBox.style.display = state.draft.handwriteOpen ? '' : 'none';
+        hwBox.innerHTML = '<div class="inline-hw-bar"><span class="inline-hw-title">' + T('quiz.hwTitle') + '</span>' +
+          '<div class="inline-hw-tools"><button type="button" class="inline-hw-btn focusable" data-action="hw-undo">' + T('quiz.hwUndo') + '</button>' +
+          '<button type="button" class="inline-hw-btn focusable" data-action="hw-clear">' + T('quiz.hwClear') + '</button></div></div>' +
+          '<canvas id="inlineHandwriteCanvas" class="inline-hw-canvas"></canvas>';
+        options.appendChild(hwBox);
+        var preview = document.createElement('img');
+        preview.id = 'inlineDrawingPreview';
+        preview.className = 'drawing-preview';
+        preview.alt = T('quiz.hwPreviewAlt');
+        if (state.draft.drawing && !state.draft.handwriteOpen) preview.src = state.draft.drawing;
+        else preview.style.display = 'none';
+        options.appendChild(preview);
+        var actions = document.createElement('div'); actions.className = 'answer-actions';
+        var inlineVoice = document.createElement('button');
+        inlineVoice.id = 'voiceInputBtn';
+        inlineVoice.className = 'btn btn-ghost focusable';
+        inlineVoice.setAttribute('data-action', 'voice');
+        inlineVoice.textContent = T('quiz.voiceInput');
+        actions.appendChild(inlineVoice);
+        var hwToggle = document.createElement('button');
+        hwToggle.id = 'handwriteToggleBtn';
+        hwToggle.className = 'btn btn-ghost focusable';
+        hwToggle.setAttribute('data-action', 'handwrite');
+        hwToggle.textContent = state.draft.handwriteOpen ? T('quiz.textInput') : T('quiz.handwriteInput');
+        actions.appendChild(hwToggle);
+        addSubmit(actions, T('quiz.submitBtn'));
+        options.appendChild(actions);
+        if (state.draft.handwriteOpen && app.bindHandwriteCanvas) {
+          app.bindHandwriteCanvas();
+          window.setTimeout(app.redrawInlineHandwrite, 0);
+        }
       }
-      if (tools.childNodes.length) options.appendChild(tools);
-      if (state.draft.drawing) {
-        var image = document.createElement('img'); image.className = 'drawing-preview'; image.src = state.draft.drawing; options.appendChild(image);
-        var clear = document.createElement('button'); clear.className = 'btn btn-ghost focusable'; clear.setAttribute('data-action', 'clear-drawing'); clear.textContent = '清除手写'; options.appendChild(clear);
-      }
-      addSubmit(options, '提交答案');
     } else {
       item.a.forEach(function (value, index) {
         var button = document.createElement('button'); button.className = 'option focusable';
@@ -227,7 +265,7 @@
         button.appendChild(letter); button.appendChild(body); options.appendChild(button);
         var optImg = Array.isArray(item.optionImages) ? item.optionImages[index] : '';
         if (optImg && app.MEDIA_SRC_RE.test(optImg)) {
-          var img = document.createElement('img'); img.className = 'opt-image'; img.src = optImg; img.alt = '选项 ' + String.fromCharCode(65 + index);
+          var img = document.createElement('img'); img.className = 'opt-image'; img.src = optImg; img.alt = T('common.optionLabel', { letter: String.fromCharCode(65 + index) });
           img.onload = function () { window.setTimeout(fitQuiz, 0); };
           body.appendChild(img);
         }
@@ -237,7 +275,7 @@
           if (window.SOTV_RICH) window.SOTV_RICH(label, value); else label.textContent = value;
         }
       });
-      if (item.type === 'multiple') addSubmit(options, '确认所选答案');
+      if (item.type === 'multiple') addSubmit(options, T('quiz.confirmMultiBtn'));
       if (window.SOTV_MATH) window.SOTV_MATH(options);
     }
     // 「朗读」固定放在页脚，不再混进选项区，避免遥控器在选项之间误选
@@ -279,7 +317,7 @@
     list.forEach(function (src) {
       if (app.MEDIA_SRC_RE.test(src)) {
         var image = document.createElement('img');
-        image.src = src; image.alt = '题目配图';
+        image.src = src; image.alt = T('common.questionMediaAlt');
         image.className = 'question-media-image' + (list.length > 1 ? ' is-multi' : '');
         image.onload = function () { window.setTimeout(fitQuiz, 0); };
         box.appendChild(image);

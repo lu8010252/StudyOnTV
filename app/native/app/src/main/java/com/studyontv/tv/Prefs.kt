@@ -25,6 +25,10 @@ object Prefs {
         sp(c).getString("device_name", android.os.Build.MODEL ?: "客厅电视") ?: "客厅电视"
     fun setDeviceName(c: Context, v: String) = sp(c).edit().putString("device_name", v).apply()
 
+    /** 界面语言设置：`"system"` 跟随系统，或 12 种支持语言之一；需在 Activity.attachBaseContext 读取故落盘到 SharedPreferences */
+    fun language(c: Context): String = AppLocale.normalizeSetting(sp(c).getString("ui_language", AppLocale.SYSTEM))
+    fun setLanguage(c: Context, v: String) = sp(c).edit().putString("ui_language", AppLocale.normalizeSetting(v)).apply()
+
     @Synchronized
     fun deviceId(c: Context): String {
         val p = sp(c)
@@ -53,6 +57,16 @@ object Prefs {
     /** 最近一次安装失败的原因（系统 PackageInstaller 返回的原文），装成功后会清空 */
     fun updateInstallError(c: Context): String = sp(c).getString("update_install_error", "") ?: ""
     fun setUpdateInstallError(c: Context, v: String) = sp(c).edit().putString("update_install_error", v).apply()
+
+    /**
+     * 在线安装状态快照（JSON）。安装交接后本应用常被小米等系统直接杀掉，
+     * 只放内存会让面板在重启后误以为「从未安装过」；落盘后重启可继续显示「等待确认 / 安装未完成」。
+     */
+    fun installSnapshot(c: Context): String = sp(c).getString("update_install_snapshot", "") ?: ""
+    // 交接安装后进程可能几十毫秒内就被系统杀掉，这里必须用 commit 同步落盘，apply 的异步写可能来不及。
+    fun setInstallSnapshot(c: Context, v: String) {
+        sp(c).edit().putString("update_install_snapshot", v).commit()
+    }
 
     /** 是否在发现新版本时后台自动静默预下载更新包（默认开启，EU Local-Only 恒为 false） */
     fun autoDownloadUpdate(c: Context): Boolean = sp(c).getBoolean("auto_download_update", true)

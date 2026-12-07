@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 export type HistoryDay = {
   label?: string;
   watch?: number | string;
@@ -26,29 +27,29 @@ export function formatDuration(minutes: number) {
     const hours = minutes / 60;
     return {
       value: String(hours >= 10 ? Math.round(hours) : Math.round(hours * 10) / 10),
-      unit: '小时',
+      unit: t('records.t059'),
     };
   }
-  return { value: String(Math.round(minutes)), unit: '分钟' };
+  return { value: String(Math.round(minutes)), unit: t('common.t024') };
 }
 
 export function eventLabel(event: EventItem) {
   const payload = event.payload || {};
-  if (event.type === 'answer') return payload.correct ? '答题正确' : '答题错误';
+  if (event.type === 'answer') return payload.correct ? t('records.t060') : t('records.t061');
   const labels: Record<string, string> = {
-    quiz: '完成任务',
-    quiz_pass: `解锁 ${payload.minutes || 0} 分钟`,
-    extra_added: `加练池增加 ${payload.count || 0} 题`,
-    review_submitted: '提交作答，等待批改',
-    review_graded: `作答评分 ${payload.score || 0} 分`,
-    question_added: '新增题目',
+    quiz: t('records.t062'),
+    quiz_pass: t('records.t063', { p1: payload.minutes || 0 }),
+    extra_added: t('records.t064', { p1: payload.count || 0 }),
+    review_submitted: t('records.t065'),
+    review_graded: t('records.t066', { p1: payload.score || 0 }),
+    question_added: t('bank.t200'),
   };
-  return labels[event.type || ''] || event.type || '学习动态';
+  return labels[event.type || ''] || event.type || t('records.t067');
 }
 
 export function formatEventTime(value: unknown) {
   const timestamp = Number(value);
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return '时间未知';
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return t('records.t068');
   return new Date(timestamp).toLocaleString('zh-CN', {
     month: 'numeric',
     day: 'numeric',

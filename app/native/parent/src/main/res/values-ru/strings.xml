@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV Родитель</string>
+    <string name="brand_short">StudyOnTV</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Отмена</string>
+    <string name="common_back">Назад</string>
+    <string name="common_retry">Повторить</string>
+    <string name="common_refresh">Обновить</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">Язык</string>
+    <string name="lang_dialog_title">Язык приложения</string>
+    <string name="lang_follow_system">Как в системе</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">Добавить устройство</string>
+    <string name="home_section_devices">Устройства</string>
+    <string name="home_no_wifi">Нет подключения к Wi-Fi</string>
+    <string name="home_scanning">Поиск устройств…</string>
+    <string name="home_online_count">%1$d в сети</string>
+    <string name="home_total_count">Всего %1$d</string>
+    <string name="home_empty_title">Устройства пока не найдены</string>
+    <string name="home_manual_ip_btn">Ввести IP вручную</string>
+    <string name="home_badge_online">В сети</string>
+    <string name="home_badge_offline">Не в сети</string>
+    <string name="home_badge_pinned">Закреплено</string>
+    <string name="home_type_tv">ТВ</string>
+    <string name="home_type_mobile">Планшет / Телефон</string>
+    <string name="home_questions_count">%1$d вопр.</string>
+    <string name="home_manual_dialog_title">Добавить устройство</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP или домен, напр. 192.168.1.88</string>
+    <string name="home_manual_connect">Подключиться</string>
+    <string name="home_manual_err_local">Поддерживаются только локальные IP-адреса (LAN)</string>
+    <string name="home_manual_err_any">Введите корректный IP-адрес или домен</string>
+    <string name="home_connecting">Подключение к %1$s…</string>
+    <string name="home_connected">Подключено к «%1$s»</string>
+    <string name="home_connect_failed">Не удаётся подключиться к %1$s. Убедитесь, что StudyOnTV открыто на устройстве.</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">Копировать URL</string>
+    <string name="console_offline_title">Нет связи с «%1$s»</string>
+    <string name="console_offline_desc">Убедитесь, что StudyOnTV открыто на устройстве и подключено к сети</string>
+    <string name="console_fix_perms">Исправить разрешения</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">Беспроводная настройка</string>
+    <string name="adb_section_target">Целевое устройство</string>
+    <string name="adb_section_action">Действие</string>
+    <string name="adb_guide_title">Как включить отладку на устройстве</string>
+    <string name="adb_ip_label">IP устройства</string>
+    <string name="adb_ip_hint">напр. 192.168.31.66</string>
+    <string name="adb_scan_btn">Найти устройства</string>
+    <string name="adb_mode_install">Установить и выдать разрешения</string>
+    <string name="adb_mode_fix">Только исправить разрешения</string>
+    <string name="adb_version_label">Версия</string>
+    <string name="adb_src_tv">Для ТВ / приставки</string>
+    <string name="adb_src_mobile">Для телефона / планшета</string>
+    <string name="adb_src_local">Локальный APK-файл…</string>
+    <string name="adb_local_selected">Выбран: %1$s</string>
+    <string name="adb_btn_start_install">Начать установку</string>
+    <string name="adb_btn_start_fix">Начать исправление</string>
+    <string name="adb_btn_running">Выполняется…</string>
+    <string name="adb_progress_title">Ход выполнения</string>
+    <string name="adb_approval_banner">Нажмите «Всегда разрешать» на экране устройства</string>
+    <string name="adb_open_console">Открыть панель управления</string>
+    <string name="adb_candidate_not_installed"> · Не установлено</string>
+    <string name="adb_toast_filled">Подставлено: %1$s</string>
+    <string name="adb_state_running">Выполняется</string>
+    <string name="adb_state_ok">Готово</string>
+    <string name="adb_state_warn">Внимание</string>
+    <string name="adb_state_fail">Ошибка</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">Новая версия v%1$s</string>
+    <string name="updater_current_and_notes">Текущая v%1$s\n\n%2$s\n\nПри обновлении все сохранённые устройства останутся.</string>
+    <string name="updater_default_notes">Улучшения интерфейса и исправление ошибок</string>
+    <string name="updater_btn_download_pgyer">Скачать (Pgyer)</string>
+    <string name="updater_btn_download">Скачать</string>
+    <string name="updater_btn_later">Позже</string>
+    <string name="updater_btn_details">Подробнее</string>
+    <string name="updater_btn_dismiss">Скрыть</string>
+    <string name="updater_badge_available">Обновление</string>
+    <string name="updater_keep_devices">При обновлении все сохранённые устройства сохранятся</string>
+    <string name="updater_no_browser_copied">Браузер не найден; ссылка для скачивания скопирована</string>
+</resources>

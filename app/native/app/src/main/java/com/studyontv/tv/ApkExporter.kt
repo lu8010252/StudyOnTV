@@ -26,7 +26,10 @@ object ApkExporter {
 
     const val MIME_APK = "application/vnd.android.package-archive"
 
-    /** Android 10 起写 MediaStore.Downloads 免存储权限；更老的系统返回 null，调用方退回私有 provider。 */
+    /**
+     * Android 10 起写 MediaStore.Downloads 免存储权限；更老的系统返回 false，
+     * 调用方改用 PackageInstaller 会话（见 [ApkInstaller.usesSessionInstall]）。
+     */
     internal fun supportsPublicDownloads(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= Build.VERSION_CODES.Q
 
     /**

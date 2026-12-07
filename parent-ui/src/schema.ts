@@ -15,8 +15,8 @@ export const exemptWindowSchema=z.object({id:z.string().default(''),name:z.strin
 export type TimePoint=z.infer<typeof timePointSchema>;
 export type ExemptWindow=z.infer<typeof exemptWindowSchema>;
 /** 时区可选项（值 = IANA 名称），与 Android 端 DeviceClock.ZONES 保持一致；空 = 跟随设备 */
-export const zoneOptions:[string,string][]=[['','跟随设备'],['UTC','UTC'],['Asia/Shanghai','中国 · 北京时间'],['Asia/Hong_Kong','香港'],['Asia/Taipei','台北'],['Asia/Tokyo','日本'],['Asia/Seoul','韩国'],['Asia/Singapore','新加坡'],['Asia/Dubai','迪拜'],['Europe/London','英国'],['Europe/Paris','法国 / 中欧'],['Europe/Berlin','德国'],['Europe/Moscow','莫斯科'],['America/New_York','美东'],['America/Chicago','美国中部'],['America/Denver','美国山地'],['America/Los_Angeles','美西'],['America/Sao_Paulo','圣保罗'],['Australia/Sydney','悉尼'],['Pacific/Auckland','奥克兰']];
-const zoneIds=zoneOptions.map(([value])=>value);
+export const zoneOptions:[string,string][]=[['','跟随设备'],['UTC','UTC'],['Asia/Shanghai','中国 · 北京时间'],['Asia/Tokyo','日本'],['Asia/Seoul','韩国'],['Asia/Singapore','新加坡'],['Asia/Dubai','迪拜'],['Europe/London','英国'],['Europe/Paris','法国 / 中欧'],['Europe/Berlin','德国'],['Europe/Moscow','莫斯科'],['America/New_York','美东'],['America/Chicago','美国中部'],['America/Denver','美国山地'],['America/Los_Angeles','美西'],['America/Sao_Paulo','圣保罗'],['Australia/Sydney','悉尼'],['Pacific/Auckland','奥克兰']];
+const zoneIds=[...zoneOptions.map(([value])=>value),'Asia/Hong_Kong','Asia/Taipei'];
 export const ruleSchema=z.object({
  supervisionEnabled:z.boolean().default(true),
  memorizeFirst:z.boolean().default(false),

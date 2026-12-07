@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · TV</string>
+    <string name="navigation_unavailable">現在利用できません</string>
+    <string name="accessibility_label">StudyOnTV 視聴時間ガード</string>
+    <string name="notification_listener_label">StudyOnTV · バックグラウンド復旧（通知内容は読み取りません）</string>
+    <string name="accessibility_desc">テレビ・スマホ・タブレットの視聴時間を管理し、制限時間に達すると学習タスクを表示し、ロック中の学習画面でホーム/履歴キーを制御します。アプリの切り替えとキー操作のみを監視し、画面内容は一切読み取りません。</string>
+
+    <!-- Common -->
+    <string name="common_back">戻る</string>
+    <string name="common_cancel">キャンセル</string>
+    <string name="common_retry">再試行</string>
+    <string name="common_no_thanks">後で</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">前回の実行中にクラッシュが発生しました</string>
+    <string name="crash_dialog_message">不具合修正のため、クラッシュレポートの送信を許可しますか？\n\n含まれる情報：スタックトレース、端末モデル、Android バージョン、アプリバージョン\n含まれない情報：問題データ、管理パスワード、学習記録、LAN IP\n\nログは開発者サーバーへ送信されます。「設定 → 診断ログ」からいつでも無効にできます。</string>
+    <string name="crash_dialog_agree">同意して送信</string>
+    <string name="crash_toast_uploading">クラッシュログを送信中です。ご協力ありがとうございます。</string>
+    <string name="crash_toast_recorded">同意設定を保存しました。設定画面で送信先 URL を設定すると有効になります。</string>
+    <string name="webview_missing_title">この端末にはシステム WebView がありません</string>
+    <string name="webview_missing_pair_title">内蔵の接続ページを開けません（システム WebView 不足）</string>
+    <string name="webview_missing_body">この端末のカスタマイズファームウェアには Android System WebView が含まれていないため、内蔵画面を表示できません。\n\n対処方法：\n1. テレビのアプリストアまたは USB から「Android System WebView」をインストールして「再試行」を押してください。\n2. 保護者管理パネルはそのまま利用できます。スマホのブラウザから LAN URL を開いてください。</string>
+    <string name="webview_missing_lan_hint">\n\n保護者管理 URL：%1$s/admin</string>
+    <string name="webview_retry_btn">再読み込み</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">視聴時間管理</string>
+    <string name="onboard_title">いくつかの権限を許可すると、\n時間切れで自動的に学習画面を表示します</string>
+    <string name="onboard_subtitle">設定は後から「保護者設定」でいつでも変更できます。開始に必要なのは「他のアプリの上に重ねて表示」のみで、他の権限を許可すると計測精度が上がります。</string>
+    <string name="onboard_btn_finish_parent">完了して保護者設定へ</string>
+    <string name="onboard_btn_start_study">先に学習を始める</string>
+    <string name="onboard_btn_study_only">クイズ・フラッシュカードのみ（権限不要）</string>
+    <string name="onboard_section_perms">権限設定</string>
+    <string name="onboard_perm_overlay_title">他のアプリの上に重ねて表示</string>
+    <string name="onboard_perm_overlay_desc">時間切れになったとき、他のアプリの上に学習画面を表示します</string>
+    <string name="onboard_perm_a11y_title">ユーザー補助サービス</string>
+    <string name="onboard_perm_a11y_desc_tv">アプリの切り替えを素早く検知します（一部テレビは非対応）</string>
+    <string name="onboard_perm_a11y_desc_mobile">アプリの切り替えを素早く検知します</string>
+    <string name="onboard_perm_notify_access_title">通知へのアクセス</string>
+    <string name="onboard_perm_notify_access_desc">システムによる終了後の自動復旧に役立ちます（通知内容は読み取りません）</string>
+    <string name="onboard_perm_usage_title">使用状況へのアクセス</string>
+    <string name="onboard_perm_usage_desc">他のアプリの利用時間のみを計測します</string>
+    <string name="onboard_perm_battery_title">バックグラウンド実行</string>
+    <string name="onboard_perm_battery_desc">バッテリー最適化を無効にしてバックグラウンド終了を防ぎます</string>
+    <string name="onboard_perm_uninstall_title">アンインストール防止</string>
+    <string name="onboard_perm_uninstall_desc">お子さまが誤ってアプリを削除するのを防ぎます（保護者はいつでも解除可能）</string>
+    <string name="onboard_perm_uninstall_unsupported">この端末はアンインストール防止用のデバイス管理機能に対応していません</string>
+    <string name="onboard_perm_notify_title">通知の表示</string>
+    <string name="onboard_perm_notify_desc">「視聴時間ガード稼働中」の常駐通知を表示します</string>
+    <string name="onboard_open_sys_settings_title">システム設定を開く</string>
+    <string name="onboard_open_sys_settings_desc">権限メニューが見つからない場合は端末の設定画面を開きます</string>
+    <string name="onboard_battery_hint_tv">一部のテレビには「バッテリー最適化」がありません。システムのアプリ管理で「自動起動」を許可してください。</string>
+    <string name="onboard_battery_hint_mobile">一部のスマホでは、システム設定で「自動起動」または「バックグラウンド実行」の許可も必要です。</string>
+    <string name="onboard_toast_open_settings">システム設定で権限を調整してください</string>
+    <string name="onboard_toast_no_sys_settings">この端末ではシステム設定画面を開けません。PC から ADB で権限を付与してください</string>
+    <string name="onboard_toast_no_notify_settings">この端末には「通知へのアクセス」画面がありません。ADB で有効にしてください：\n%1$s</string>
+    <string name="onboard_toast_service_not_started">バックグラウンドサービスはまだ起動していませんが、そのまま学習を続けられます</string>
+    <string name="onboard_status_on">有効</string>
+    <string name="onboard_status_off">オフ</string>
+    <string name="onboard_status_enable">有効にする</string>
+    <string name="onboard_mode_study_only_title">学習専用モード</string>
+    <string name="onboard_mode_study_only_desc">「完了」または「先に学習を始める」を押すと時間管理を再開できます</string>
+    <string name="onboard_mode_ready_title">準備完了</string>
+    <string name="onboard_mode_ready_desc">正確な時間計測とともに学習画面が自動で表示されます</string>
+    <string name="onboard_mode_basic_title">基本モードで動作中</string>
+    <string name="onboard_mode_basic_desc">学習画面を離れた後の画面オン時間を計測します</string>
+    <string name="onboard_mode_usage_only_title">利用時間の計測が可能</string>
+    <string name="onboard_mode_usage_only_desc">時間切れで学習画面を表示するには「他のアプリの上に重ねて表示」を有効にしてください</string>
+    <string name="onboard_mode_not_ready_title">未設定</string>
+    <string name="onboard_mode_not_ready_desc">少なくとも「他のアプリの上に重ねて表示」を有効にしてください</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">管理パスワードを変更</string>
+    <string name="parent_title_set_pwd">管理パスワードを設定</string>
+    <string name="parent_title_verify">保護者認証</string>
+    <string name="parent_desc_set_pwd">6〜64文字のパスワードを設定してください。接続、管理パネル、API 呼び出しに必要です。</string>
+    <string name="parent_desc_verify">管理パスワードを入力してください</string>
+    <string name="parent_hint_new_pwd">新しいパスワード</string>
+    <string name="parent_hint_pwd">管理パスワード</string>
+    <string name="parent_hint_confirm_pwd">パスワードを再入力</string>
+    <string name="parent_err_pwd_mismatch">パスワードは6〜64文字で、両方の入力を一致させてください</string>
+    <string name="parent_btn_verifying">確認中…</string>
+    <string name="parent_btn_save_pwd">パスワードを保存</string>
+    <string name="parent_btn_verify_open">認証して接続ページを開く</string>
+    <string name="parent_err_wrong_pwd">パスワードが違います。5回連続で間違えると1分間待機となります。</string>
+    <string name="parent_btn_back_quiz">クイズに戻る</string>
+    <string name="parent_setup_tip_tv">次回からは、学習画面の一番上でリモコンの「上」を5回素早く押すとこの画面を開けます。</string>
+    <string name="parent_setup_tip_mobile">次回からは、学習画面左上のタイトルを5回タップするとこの画面を開けます。</string>
+    <string name="parent_no_file_picker">この端末にはファイル選択機能がありません。スマホまたは PC のブラウザで管理パネルを開いてインポートしてください。</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">新しいバージョンをダウンロード済みです</string>
+    <string name="update_found_title">新しいバージョンがあります</string>
+    <string name="update_current_version">現在 v%1$s</string>
+    <string name="update_force_suffix"> · 続行するにはアップデートが必要です</string>
+    <string name="update_release_notes">更新内容</string>
+    <string name="update_btn_now">今すぐ更新</string>
+    <string name="update_btn_install_now">今すぐインストール</string>
+    <string name="update_btn_later">後で</string>
+    <string name="update_btn_manual">手動ダウンロード</string>
+    <string name="update_btn_retry_install">インストールを再試行</string>
+    <string name="update_btn_allow_install">アプリのインストールを許可</string>
+    <string name="update_btn_installing">インストール中…</string>
+    <string name="update_status_pre_ready">インストーラーをダウンロード済みです。更新しても問題集や設定はそのまま残ります。</string>
+    <string name="update_status_default">更新しても問題集や設定はすべて保持されます。</string>
+    <string name="update_status_no_browser">この端末にブラウザがありません。スマホまたは PC で %1$s を開いてください。</string>
+    <string name="update_status_install_err">%1$s。「今すぐ更新」で再試行するか、「手動ダウンロード」をご利用ください。</string>
+    <string name="update_status_need_perm">このシステムでは自動更新が制限されています。先に StudyOnTV にアプリのインストールを許可してください。</string>
+    <string name="update_status_waiting_system">システムがインストールを完了するのを待っています…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">学習動画を読み込み中…</string>
+    <string name="video_expired">動画タスクが更新されました。最初からやり直してください</string>
+    <string name="video_remaining">学習動画 · 残り %1$d 秒</string>
+    <string name="video_done_ready">完了しました！視聴時間を受け取れます</string>
+    <string name="video_task_error">動画タスクエラー</string>
+    <string name="video_err_audio_only">音声のみで映像が再生されません：このテレビは該当コーデックに非対応の可能性があります。H.264 MP4 の直接リンクを使用するか、クイズモードに切り替えてください。</string>
+    <string name="video_err_not_started">動画の再生が開始されませんでした。URL がテレビからアクセス可能な MP4 直接リンクか確認してください。</string>
+    <string name="video_err_timeout">動画の読み込みがタイムアウトしました。MP4 直接リンクとネットワーク接続を確認してください。</string>
+    <string name="video_err_no_picture">映像が検出されなかったためループを停止しました。H.264 MP4 の直接リンクを使用するか、クイズモードに切り替えてください。</string>
+    <string name="video_err_playback">動画を再生できません（エラー %1$d/%2$d）。動画 URL を確認するか、クイズモードに切り替えてください。</string>
+    <string name="video_btn_claim">完了して視聴時間を受け取る</string>
+    <string name="video_err_local_only">ローカル完結プライバシー版では、端末内または LAN 上の学習動画のみ再生できます。</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">視聴時間ガード</string>
+    <string name="notif_channel_alert">学習アラート</string>
+    <string name="notif_fg_title">StudyOnTV · 視聴時間ガード稼働中</string>
+    <string name="notif_fg_text">タップして学習タスクを開く</string>
+    <string name="notif_cap_title">視聴時間ガードがまだ有効ではありません</string>
+    <string name="notif_cap_text">重ねて表示の権限がないため、計測やロックが動作しません。タップして有効にしてください。</string>
+    <string name="notif_overlay_revoked_title">重ねて表示の権限がオフになっています</string>
+    <string name="notif_overlay_revoked_text">時間制限が回避される可能性があります。タップして権限を再度許可してください。</string>
+    <string name="notif_a11y_lost_title">ユーザー補助サービスがオフになっています</string>
+    <string name="notif_a11y_lost_text">時間制限が回避される可能性があります。タップしてユーザー補助を再度有効にしてください。</string>
+    <string name="notif_fallback_title">学習の時間です</string>
+    <string name="notif_fallback_text">学習画面を自動で開けませんでした（%1$s）。ここをタップして開始してください。</string>
+    <string name="uninstall_disable_warning">無効にすると StudyOnTV をアンインストールできるようになり、視聴時間管理が停止します。保護者ご本人であることを確認してください。</string>
+    <string name="uninstall_add_explanation">有効にすると、お子さまが直接 StudyOnTV をアンインストールできなくなります。削除するには保護者がここで先に無効化する必要があります。</string>
+    <string name="bridge_prompt_quiz_unlock">管理パスワードを入力して %1$d 分間一時ロック解除する</string>
+    <string name="bridge_prompt_settings_unlock">管理パスワードを入力してシステム設定を2分間一時許可する</string>
+</resources>

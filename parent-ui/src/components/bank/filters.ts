@@ -6,14 +6,14 @@ export type Filter = {
  star:string;
  subject:string;
  level:string;
- wrong:string;
+ answerStatus:string;
  sort:string;
  showAll:boolean;
 };
 
 export const PAGE_SIZE=50;
 
-export const defaultFilter:Filter={search:'',bank:'all',type:'all',star:'all',subject:'all',level:'all',wrong:'all',sort:'default',showAll:false};
+export const defaultFilter:Filter={search:'',bank:'all',type:'all',star:'all',subject:'all',level:'all',answerStatus:'all',sort:'default',showAll:false};
 
 export type FilterAction={type:'set';key:keyof Filter;value:string|boolean}|{type:'reset'};
 
@@ -37,19 +37,20 @@ export function buildQuery(filter:Filter,page:number,search:string){
  if(filter.star!=='all')params.set('difficulty',filter.star);
  if(filter.subject!=='all')params.set('subject',filter.subject);
  if(filter.level!=='all')params.set('level',filter.level);
- if(filter.wrong!=='all')params.set('wrong','1');
+ if(filter.answerStatus==='wrong')params.set('wrong','1');
+ if(filter.answerStatus==='mastered')params.set('answerStatus','mastered');
  return params.toString();
 }
 
 export function activeFilterCount(filter:Filter){
- return [filter.search,filter.bank,filter.type,filter.star,filter.subject,filter.level,filter.wrong]
+ return [filter.search,filter.bank,filter.type,filter.star,filter.subject,filter.level,filter.answerStatus]
   .filter(value=>value!==''&&value!=='all').length+(filter.showAll?1:0)+(filter.sort!=='default'?1:0);
 }
 
 export function extraFilterCount(filter:Filter){
- return [filter.subject,filter.level,filter.wrong].filter(value=>value!=='all').length+(filter.sort!=='default'?1:0);
+ return [filter.subject,filter.level,filter.answerStatus].filter(value=>value!=='all').length+(filter.sort!=='default'?1:0);
 }
 
 export function hasFilters(filter:Filter){
- return !!filter.search||filter.bank!=='all'||filter.type!=='all'||filter.star!=='all'||filter.subject!=='all'||filter.level!=='all'||filter.wrong!=='all'||filter.showAll||filter.sort!=='default';
+ return !!filter.search||filter.bank!=='all'||filter.type!=='all'||filter.star!=='all'||filter.subject!=='all'||filter.level!=='all'||filter.answerStatus!=='all'||filter.showAll||filter.sort!=='default';
 }

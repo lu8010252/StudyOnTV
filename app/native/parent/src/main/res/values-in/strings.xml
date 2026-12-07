@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV Orang Tua</string>
+    <string name="brand_short">StudyOnTV</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Batal</string>
+    <string name="common_back">Kembali</string>
+    <string name="common_retry">Coba Lagi</string>
+    <string name="common_refresh">Segarkan</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">Bahasa</string>
+    <string name="lang_dialog_title">Bahasa Aplikasi</string>
+    <string name="lang_follow_system">Ikuti Sistem</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">Tambah Perangkat</string>
+    <string name="home_section_devices">Perangkat</string>
+    <string name="home_no_wifi">Tidak terhubung ke Wi-Fi</string>
+    <string name="home_scanning">Mencari perangkat…</string>
+    <string name="home_online_count">%1$d online</string>
+    <string name="home_total_count">%1$d total</string>
+    <string name="home_empty_title">Belum ada perangkat ditemukan</string>
+    <string name="home_manual_ip_btn">Masukkan IP Secara Manual</string>
+    <string name="home_badge_online">Online</string>
+    <string name="home_badge_offline">Offline</string>
+    <string name="home_badge_pinned">Disematkan</string>
+    <string name="home_type_tv">TV</string>
+    <string name="home_type_mobile">Tablet / Ponsel</string>
+    <string name="home_questions_count">%1$d soal</string>
+    <string name="home_manual_dialog_title">Tambah Perangkat</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP atau domain, mis. 192.168.1.88</string>
+    <string name="home_manual_connect">Hubungkan</string>
+    <string name="home_manual_err_local">Hanya alamat IP jaringan lokal (LAN) yang didukung</string>
+    <string name="home_manual_err_any">Masukkan alamat IP atau domain yang valid</string>
+    <string name="home_connecting">Menghubungkan ke %1$s…</string>
+    <string name="home_connected">Terhubung ke \"%1$s\"</string>
+    <string name="home_connect_failed">Tidak dapat menjangkau %1$s. Pastikan StudyOnTV sedang terbuka di perangkat.</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">Salin URL</string>
+    <string name="console_offline_title">Tidak dapat menjangkau \"%1$s\"</string>
+    <string name="console_offline_desc">Pastikan StudyOnTV terbuka di perangkat dan terhubung ke jaringan</string>
+    <string name="console_fix_perms">Perbaiki Izin</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">Pengaturan Nirkabel</string>
+    <string name="adb_section_target">Perangkat Target</string>
+    <string name="adb_section_action">Tindakan</string>
+    <string name="adb_guide_title">Cara Mengaktifkan Debugging Perangkat</string>
+    <string name="adb_ip_label">IP Perangkat</string>
+    <string name="adb_ip_hint">mis. 192.168.31.66</string>
+    <string name="adb_scan_btn">Pindai Perangkat</string>
+    <string name="adb_mode_install">Instal &amp; Berikan Izin</string>
+    <string name="adb_mode_fix">Perbaiki Izin Saja</string>
+    <string name="adb_version_label">Edisi</string>
+    <string name="adb_src_tv">Edisi TV / TV Box</string>
+    <string name="adb_src_mobile">Edisi Ponsel / Tablet</string>
+    <string name="adb_src_local">File APK Lokal…</string>
+    <string name="adb_local_selected">Dipilih: %1$s</string>
+    <string name="adb_btn_start_install">Mulai Instalasi</string>
+    <string name="adb_btn_start_fix">Mulai Perbaikan</string>
+    <string name="adb_btn_running">Sedang Berjalan…</string>
+    <string name="adb_progress_title">Progres</string>
+    <string name="adb_approval_banner">Ketuk \"Selalu izinkan\" di layar perangkat</string>
+    <string name="adb_open_console">Buka Panel Admin</string>
+    <string name="adb_candidate_not_installed"> · Belum terinstal</string>
+    <string name="adb_toast_filled">Diisi %1$s</string>
+    <string name="adb_state_running">Berjalan</string>
+    <string name="adb_state_ok">Selesai</string>
+    <string name="adb_state_warn">Pemberitahuan</string>
+    <string name="adb_state_fail">Gagal</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">Versi Baru v%1$s</string>
+    <string name="updater_current_and_notes">Saat ini v%1$s\n\n%2$s\n\nPembaruan tetap menjaga semua perangkat tersimpan.</string>
+    <string name="updater_default_notes">Peningkatan pengalaman dan perbaikan bug</string>
+    <string name="updater_btn_download_pgyer">Unduh (Pgyer)</string>
+    <string name="updater_btn_download">Unduh</string>
+    <string name="updater_btn_later">Nanti</string>
+    <string name="updater_btn_details">Detail</string>
+    <string name="updater_btn_dismiss">Tutup</string>
+    <string name="updater_badge_available">Pembaruan</string>
+    <string name="updater_keep_devices">Pembaruan tetap menjaga semua perangkat tersimpan</string>
+    <string name="updater_no_browser_copied">Browser tidak ditemukan; tautan unduhan disalin</string>
+</resources>

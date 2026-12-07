@@ -1,81 +1,99 @@
 :root {
-  /* 容器用 8px，控件用 4px（见 @theme inline 的 radius 映射） */
-  --radius: 0.5rem;
-  --background: oklch(0.985 0.002 255);
-  --foreground: oklch(0.21 0.012 255);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.012 255);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.012 255);
-  /* 全站唯一强调色：蓝 */
-  --primary: oklch(0.546 0.215 263);
-  --primary-foreground: oklch(0.985 0.002 247);
-  --secondary: oklch(0.965 0.004 255);
-  --secondary-foreground: oklch(0.21 0.012 255);
-  --muted: oklch(0.965 0.004 255);
-  --muted-foreground: oklch(0.52 0.012 255);
-  --accent: oklch(0.955 0.012 255);
-  --accent-foreground: oklch(0.21 0.012 255);
-  --destructive: oklch(0.58 0.21 28);
-  --border: oklch(0.912 0.005 255);
-  --input: oklch(0.912 0.005 255);
-  --ring: oklch(0.546 0.215 263);
-  --chart-1: oklch(0.546 0.215 263);
-  --chart-2: oklch(0.62 0.13 180);
-  --chart-3: oklch(0.72 0.15 70);
-  --chart-4: oklch(0.64 0.11 215);
-  --chart-5: oklch(0.62 0.2 25);
+  /* 现代清爽微冷白底 + 唯一主蓝强调色；使用标准 sRGB 色值兼容老旧 Android/华为 WebView */
+  --radius: 0.625rem;
+  --background: #F7F8FA;
+  --foreground: #161922;
+  --card: #FFFFFF;
+  --card-foreground: #161922;
+  --popover: #FFFFFF;
+  --popover-foreground: #161922;
+  /* 全站唯一强调色：现代钴蓝 */
+  --primary: #2563EB;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F0F2F6;
+  --secondary-foreground: #161922;
+  --muted: #F0F2F6;
+  --muted-foreground: #667085;
+  --accent: #EAECEF;
+  --accent-foreground: #161922;
+  --destructive: #DC2626;
+  --border: #E5E7EB;
+  --input: #E2E5EC;
+  --ring: #2563EB;
+  --floating-surface: rgba(247, 248, 250, 0.9);
+  --floating-border: rgba(15, 23, 42, 0.08);
+  --status-success: #16A34A;
+  --status-warning: #D97706;
 
-  --sidebar: oklch(0.975 0.003 255);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.948 0.01 255);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  --chart-1: #2563EB;
+  --chart-2: #10B981;
+  --chart-3: #F59E0B;
+  --chart-4: #0EA5E9;
+  --chart-5: #EF4444;
+
+  --sidebar: #FAFBFC;
+  --sidebar-foreground: #161922;
+  --sidebar-primary: #2563EB;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EEF1F6;
+  --sidebar-accent-foreground: #161922;
+  --sidebar-border: #E5E7EB;
+  --sidebar-ring: #2563EB;
 }
 
 .dark {
-  --background: oklch(0.18 0.008 255);
-  --foreground: oklch(0.95 0.003 255);
-  --card: oklch(0.215 0.008 255);
-  --card-foreground: oklch(0.95 0.003 255);
-  --popover: oklch(0.215 0.008 255);
-  --popover-foreground: oklch(0.95 0.003 255);
-  /* 深色下用更亮的蓝，文字用深色保证对比度 */
-  --primary: oklch(0.65 0.17 259);
-  --primary-foreground: oklch(0.16 0.012 255);
-  --secondary: oklch(0.255 0.008 255);
-  --secondary-foreground: oklch(0.95 0.003 255);
-  --muted: oklch(0.255 0.008 255);
-  --muted-foreground: oklch(0.72 0.012 255);
-  --accent: oklch(0.265 0.012 255);
-  --accent-foreground: oklch(0.95 0.003 255);
-  --destructive: oklch(0.7 0.18 28);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.72 0.12 259);
-  --chart-1: oklch(0.65 0.17 259);
-  --chart-2: oklch(0.72 0.12 180);
-  --chart-3: oklch(0.78 0.14 70);
-  --chart-4: oklch(0.72 0.1 215);
-  --chart-5: oklch(0.7 0.17 25);
-  --sidebar: oklch(0.2 0.008 255);
-  --sidebar-accent: oklch(0.265 0.01 255);
-  --sidebar-accent-foreground: oklch(0.95 0.003 255);
+  --background: #0F1218;
+  --foreground: #F1F5F9;
+  --card: #171B24;
+  --card-foreground: #F1F5F9;
+  --popover: #171B24;
+  --popover-foreground: #F1F5F9;
+  /* 深色下用更明亮的蓝，文字用深色保证对比度 */
+  --primary: #60A5FA;
+  --primary-foreground: #0F1218;
+  --secondary: #222836;
+  --secondary-foreground: #F1F5F9;
+  --muted: #222836;
+  --muted-foreground: #94A3B8;
+  --accent: #272E3E;
+  --accent-foreground: #F1F5F9;
+  --destructive: #F87171;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.15);
+  --ring: #60A5FA;
+  --floating-surface: rgba(15, 18, 24, 0.88);
+  --floating-border: rgba(255, 255, 255, 0.1);
+  --status-success: #4ADE80;
+  --status-warning: #FBBF24;
+
+  --chart-1: #60A5FA;
+  --chart-2: #34D399;
+  --chart-3: #FBBF24;
+  --chart-4: #38BDF8;
+  --chart-5: #FB7185;
+
+  --sidebar: #131720;
+  --sidebar-foreground: #F1F5F9;
+  --sidebar-primary: #60A5FA;
+  --sidebar-primary-foreground: #0F1218;
+  --sidebar-accent: #222836;
+  --sidebar-accent-foreground: #F1F5F9;
+  --sidebar-border: rgba(255, 255, 255, 0.09);
+  --sidebar-ring: #60A5FA;
 }
 
 @theme inline {
-  --font-sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.45;
 
-  /* 常规控件 4px，容器 8px */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.25rem;
+  /* 统一圆角体系：控件 6–8px，卡片与浮层 10–12px */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
   --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
-  --radius-2xl: var(--radius);
-  --radius-3xl: 0.75rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -94,6 +112,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-floating-surface: var(--floating-surface);
+  --color-floating-border: var(--floating-border);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

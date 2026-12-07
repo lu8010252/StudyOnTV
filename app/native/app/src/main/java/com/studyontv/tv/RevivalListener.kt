@@ -55,6 +55,8 @@ class RevivalListener : NotificationListenerService() {
         super.onListenerConnected()
         connected = true
         log("connected")
+        // 进程被固件 force-stop 后重启常由通知监听率先拉起（#219），顺带触发一次无障碍自愈
+        if (Prefs.onboarded(this)) GuardSync.healThrottled(this)
         startRecovery("listener connected")
     }
 

@@ -6,6 +6,7 @@
 /app/native/.gradle/
 /app/native/.idea/
 /app/native/local.properties
+/.android-sdk/
 *.iml
 
 # 杂项

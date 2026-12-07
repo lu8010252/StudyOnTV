@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useRef, useState } from 'react';
 import { Bold, Code, Eye, Highlighter, ImagePlus, Italic, List, Pencil, Sigma, Underline } from 'lucide-react';
 import { toast } from 'sonner';
@@ -34,16 +35,16 @@ export default function RichStemEditor({
   const hasLatex = /\$|\\[\[(]|\\begin\{/.test(value);
 
   const latexSnippets: Array<{ label: string; before: string; after: string; fallback: string; title: string }> = [
-    { label: '行内 $…$', before: '$', after: '$', fallback: 'x^2 + y^2 = z^2', title: '行内 LaTeX 公式' },
-    { label: '块级 $$…$$', before: '\n$$\n', after: '\n$$\n', fallback: '\\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}', title: '独立居中公式块' },
-    { label: '分数', before: '$\\frac{', after: '}{2}$', fallback: '1', title: '分数 \\frac{a}{b}' },
-    { label: '根号', before: '$\\sqrt{', after: '}$', fallback: 'x', title: '根号 \\sqrt{x}' },
-    { label: '上标', before: '$x^{', after: '}$', fallback: '2', title: '幂/上标' },
-    { label: '下标', before: '$a_{', after: '}$', fallback: 'n', title: '下标' },
-    { label: '×', before: '$\\times$', after: '', fallback: '', title: '乘号 \\times' },
-    { label: '÷', before: '$\\div$', after: '', fallback: '', title: '除号 \\div' },
-    { label: '°', before: '$90^{\\circ}$', after: '', fallback: '', title: '角度符号' },
-    { label: '方程组', before: '$$\n\\begin{cases}\n', after: '\n\\end{cases}\n$$', fallback: 'x + y = 5 \\\\\nx - y = 1', title: '联立方程组' },
+    { label: t('bank.t331'), before: '$', after: '$', fallback: 'x^2 + y^2 = z^2', title: t('bank.t332') },
+    { label: t('bank.t333'), before: '\n$$\n', after: '\n$$\n', fallback: '\\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}', title: t('bank.t334') },
+    { label: t('bank.t335'), before: '$\\frac{', after: '}{2}$', fallback: '1', title: t('bank.t336') },
+    { label: t('bank.t337'), before: '$\\sqrt{', after: '}$', fallback: 'x', title: t('bank.t338') },
+    { label: t('bank.t339'), before: '$x^{', after: '}$', fallback: '2', title: t('bank.t340') },
+    { label: t('bank.t341'), before: '$a_{', after: '}$', fallback: 'n', title: t('bank.t341') },
+    { label: '×', before: '$\\times$', after: '', fallback: '', title: t('bank.t342') },
+    { label: '÷', before: '$\\div$', after: '', fallback: '', title: t('bank.t343') },
+    { label: '°', before: '$90^{\\circ}$', after: '', fallback: '', title: t('bank.t344') },
+    { label: t('bank.t345'), before: '$$\n\\begin{cases}\n', after: '\n\\end{cases}\n$$', fallback: 'x + y = 5 \\\\\nx - y = 1', title: t('bank.t346') },
   ];
 
   function replaceRange(
@@ -95,7 +96,7 @@ export default function RichStemEditor({
     const lineEndIdx = value.indexOf('\n', end);
     const lineEnd = lineEndIdx < 0 ? value.length : lineEndIdx;
     const block = value.slice(lineStart, lineEnd);
-    const lines = (block || '列表项').split('\n').map(l => (l.startsWith(prefix) ? l : prefix + l));
+    const lines = (block || t('bank.t347')).split('\n').map(l => (l.startsWith(prefix) ? l : prefix + l));
     const replaced = lines.join('\n');
     replaceRange(el, lineStart, lineEnd, replaced, lineStart, lineStart + replaced.length);
   }
@@ -105,13 +106,13 @@ export default function RichStemEditor({
     const k = e.key.toLowerCase();
     if (k === 'b') {
       e.preventDefault();
-      wrap('**', '**', '加粗文字');
+      wrap('**', '**', t('bank.t348'));
     } else if (k === 'i') {
       e.preventDefault();
-      wrap('*', '*', '斜体文字');
+      wrap('*', '*', t('bank.t349'));
     } else if (k === 'u') {
       e.preventDefault();
-      wrap('__', '__', '下划线文字');
+      wrap('__', '__', t('bank.t350'));
     }
   }
 
@@ -128,7 +129,7 @@ export default function RichStemEditor({
     if (!canAddImage) {
       if (!e.clipboardData?.getData('text/plain')) {
         e.preventDefault();
-        toast.info('配图数量已达上限或正在上传中');
+        toast.info(t('bank.t351'));
       }
       return;
     }
@@ -141,22 +142,22 @@ export default function RichStemEditor({
       <div className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 px-1.5 py-1">
         {!preview && (
           <>
-            <Button type="button" size="icon" variant="ghost" className="size-7" title="加粗 (Ctrl+B)" aria-label="加粗" onClick={() => wrap('**', '**', '加粗文字')}>
+            <Button type="button" size="icon" variant="ghost" className="size-7" title={t('bank.t352')} aria-label={t('bank.t353')} onClick={() => wrap('**', '**', t('bank.t348'))}>
               <Bold className="size-3.5" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" className="size-7" title="斜体 (Ctrl+I)" aria-label="斜体" onClick={() => wrap('*', '*', '斜体文字')}>
+            <Button type="button" size="icon" variant="ghost" className="size-7" title={t('bank.t354')} aria-label={t('bank.t355')} onClick={() => wrap('*', '*', t('bank.t349'))}>
               <Italic className="size-3.5" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" className="size-7" title="下划线 (Ctrl+U)" aria-label="下划线" onClick={() => wrap('__', '__', '下划线文字')}>
+            <Button type="button" size="icon" variant="ghost" className="size-7" title={t('bank.t356')} aria-label={t('bank.t357')} onClick={() => wrap('__', '__', t('bank.t350'))}>
               <Underline className="size-3.5" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" className="size-7" title="高亮" aria-label="高亮" onClick={() => wrap('==', '==', '重点')}>
+            <Button type="button" size="icon" variant="ghost" className="size-7" title={t('bank.t358')} aria-label={t('bank.t358')} onClick={() => wrap('==', '==', t('bank.t359'))}>
               <Highlighter className="size-3.5" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" className="size-7" title="行内代码" aria-label="行内代码" onClick={() => wrap('`', '`', 'code')}>
+            <Button type="button" size="icon" variant="ghost" className="size-7" title={t('bank.t360')} aria-label={t('bank.t360')} onClick={() => wrap('`', '`', 'code')}>
               <Code className="size-3.5" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" className="size-7" title="无序列表" aria-label="无序列表" onClick={() => insertLinePrefix('- ')}>
+            <Button type="button" size="icon" variant="ghost" className="size-7" title={t('bank.t361')} aria-label={t('bank.t361')} onClick={() => insertLinePrefix('- ')}>
               <List className="size-3.5" />
             </Button>
             <Button
@@ -164,8 +165,8 @@ export default function RichStemEditor({
               size="sm"
               variant={showLatexBar ? 'secondary' : 'ghost'}
               className="h-7 gap-1 px-2 text-xs"
-              title="LaTeX 数学公式模板（支持 $...$ / $$...$$）"
-              aria-label="数学公式"
+              title={t('bank.t362')}
+              aria-label={t('bank.t363')}
               onClick={() => setShowLatexBar(v => !v)}
             >
               <Sigma className="size-3.5" />
@@ -178,12 +179,10 @@ export default function RichStemEditor({
                 variant="ghost"
                 className="h-7 gap-1 px-2 text-xs"
                 disabled={!canAddImage}
-                title="上传或粘贴配图"
+                title={t('bank.t364')}
                 onClick={onPickImages}
               >
-                <ImagePlus className="size-3.5" />
-                配图
-              </Button>
+                <ImagePlus className="size-3.5" />{t('bank.t365')}</Button>
             )}
           </>
         )}
@@ -194,7 +193,7 @@ export default function RichStemEditor({
           className="ms-auto h-7 gap-1 px-2 text-xs"
           onClick={() => setPreview(v => !v)}
         >
-          {preview ? <><Pencil className="size-3.5" />编辑</> : <><Eye className="size-3.5" />预览</>}
+          {preview ? <><Pencil className="size-3.5" />{t('bank.t178')}</> : <><Eye className="size-3.5" />{t('bank.t366')}</>}
         </Button>
       </div>
       {!preview && showLatexBar && (
@@ -219,12 +218,12 @@ export default function RichStemEditor({
           {value.trim() ? (
             <MathText text={value} className="whitespace-pre-wrap" />
           ) : (
-            <p className="text-muted-foreground">暂无内容</p>
+            <p className="text-muted-foreground">{t('bank.t367')}</p>
           )}
           {images.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {images.map((src, i) => (
-                <img key={i} src={resolveMediaUrl(src)} alt={`配图 ${i + 1}`} className="max-h-36 rounded-md border object-contain" />
+                <img key={i} src={resolveMediaUrl(src)} alt={t('bank.t249', { p1: i + 1 })} className="max-h-36 rounded-md border object-contain" />
               ))}
             </div>
           )}
@@ -243,7 +242,7 @@ export default function RichStemEditor({
           />
           {hasLatex && (
             <div className="border-t bg-muted/20 px-3 py-2 text-xs">
-              <div className="mb-1 text-[11px] font-medium text-muted-foreground">LaTeX 实时预览</div>
+              <div className="mb-1 text-[11px] font-medium text-muted-foreground">{t('bank.t368')}</div>
               <MathText text={value} className="whitespace-pre-wrap text-sm leading-6 text-foreground" />
             </div>
           )}

@@ -42,6 +42,8 @@ object KeepAlive {
         .put("notifications", notificationsEnabled(context))
         .put("usbDebugging", usbDebugging(context))
         .put("developerOptions", developerOptions(context))
+        // 无障碍自愈（GuardSync.heal）依赖这个 ADB 一次性授权；面板据此提示家长
+        .put("writeSecureSettings", GuardSync.hasWriteSecureSettings(context))
         .put("sdk", Build.VERSION.SDK_INT)
         .put("manufacturer", Build.MANUFACTURER)
         .put("brand", Build.BRAND)

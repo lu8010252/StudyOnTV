@@ -86,6 +86,63 @@ class DeviceConsoleActivity : Activity() {
         fun saveToken(token: String?) {
             DeviceStore.saveSessionToken(this@DeviceConsoleActivity, deviceId, token.orEmpty())
         }
+
+        @JavascriptInterface
+        fun closeConsole() {
+            runOnUiThread { finish() }
+        }
+
+        @JavascriptInterface
+        fun setNativeTopBarVisible(visible: Boolean) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) views.setTopBarVisible(visible)
+            }
+        }
+
+        @JavascriptInterface
+        fun openAdbFix() {
+            runOnUiThread {
+                startActivity(
+                    Intent(this@DeviceConsoleActivity, AdbWizardActivity::class.java)
+                        .putExtra(AdbWizardActivity.EXTRA_PREFILL_IP, targetHost.ip)
+                        .putExtra(AdbWizardActivity.EXTRA_FIX_ONLY, true)
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun openAdbInstall() {
+            runOnUiThread {
+                startActivity(
+                    Intent(this@DeviceConsoleActivity, AdbWizardActivity::class.java)
+                        .putExtra(AdbWizardActivity.EXTRA_PREFILL_IP, targetHost.ip)
+                        .putExtra(AdbWizardActivity.EXTRA_FIX_ONLY, false)
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun isPinned(): Boolean =
+            DeviceStore.load(this@DeviceConsoleActivity).firstOrNull { it.id == deviceId }?.pinned == true
+
+        @JavascriptInterface
+        fun togglePin(): Boolean {
+            val updated = DeviceStore.togglePin(this@DeviceConsoleActivity, deviceId)
+            return updated.firstOrNull { it.id == deviceId }?.pinned == true
+        }
+
+        @JavascriptInterface
+        fun removeDevice() {
+            runOnUiThread {
+                DeviceStore.remove(this@DeviceConsoleActivity, deviceId)
+                Toast.makeText(this@DeviceConsoleActivity, "已移除设备", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+        }
+    }
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(ParentLocale.wrap(newBase))
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -143,6 +200,17 @@ class DeviceConsoleActivity : Activity() {
         configureWebView()
         ParentDiag.info("Console", "open host=${targetHost.host} device=$deviceName")
         loadAdminHome()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ParentDebugFab.attach(this, { currentRouteLabel() }, { targetHost.host })
+    }
+
+    private fun currentRouteLabel(): String {
+        val url = views.webView.url.orEmpty()
+        val hashIdx = url.indexOf('#')
+        return if (hashIdx >= 0) url.substring(hashIdx).ifBlank { "parent-console" } else "parent-console"
     }
 
     @SuppressLint("SetJavaScriptEnabled")

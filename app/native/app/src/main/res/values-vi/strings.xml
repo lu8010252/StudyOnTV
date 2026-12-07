@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · TV</string>
+    <string name="navigation_unavailable">Hiện không khả dụng</string>
+    <string name="accessibility_label">StudyOnTV Bảo vệ Thời gian Xem</string>
+    <string name="notification_listener_label">StudyOnTV · Khôi phục nền (Không đọc thông báo)</string>
+    <string name="accessibility_desc">Quản lý thời gian sử dụng trên TV, điện thoại và máy tính bảng, hiển thị bài tập khi hết giờ và lọc phím Home/Đa nhiệm trên màn hình khóa học tập. Chỉ theo dõi chuyển đổi ứng dụng và phím bấm; tuyệt đối không đọc nội dung màn hình.</string>
+
+    <!-- Common -->
+    <string name="common_back">Quay lại</string>
+    <string name="common_cancel">Hủy</string>
+    <string name="common_retry">Thử lại</string>
+    <string name="common_no_thanks">Để sau</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">Đã xảy ra sự cố trong lần chạy trước</string>
+    <string name="crash_dialog_message">Cho phép gửi báo cáo sự cố để giúp khắc phục lỗi?\n\nBao gồm: dấu vết ngăn xếp, kiểu thiết bị, phiên bản Android, phiên bản ứng dụng\nKhông bao gồm: câu hỏi, mật khẩu quản trị, lịch sử học tập, IP mạng nội bộ\n\nNhật ký được gửi lên máy chủ nhà phát triển và có thể tắt bất cứ lúc nào trong Cài đặt → Báo cáo sự cố.</string>
+    <string name="crash_dialog_agree">Đồng ý &amp; Gửi</string>
+    <string name="crash_toast_uploading">Đang gửi nhật ký sự cố, cảm ơn bạn!</string>
+    <string name="crash_toast_recorded">Đã lưu đồng ý. Cấu hình URL tải lên trong Cài đặt để kích hoạt.</string>
+    <string name="webview_missing_title">Thiết bị này thiếu System WebView</string>
+    <string name="webview_missing_pair_title">Không thể mở trang kết nối tích hợp (thiếu System WebView)</string>
+    <string name="webview_missing_body">Firmware rút gọn của thiết bị này thiếu Android System WebView nên không thể hiển thị trang tích hợp.\n\nCách khắc phục:\n1. Cài đặt \"Android System WebView\" từ kho ứng dụng TV hoặc qua USB, sau đó bấm Thử lại;\n2. Bảng điều khiển phụ huynh vẫn hoạt động—hãy mở URL mạng nội bộ bằng trình duyệt trên điện thoại.</string>
+    <string name="webview_missing_lan_hint">\n\nURL quản trị phụ huynh: %1$s/admin</string>
+    <string name="webview_retry_btn">Thử tải lại</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">Quản lý thời gian xem</string>
+    <string name="onboard_title">Cấp một vài quyền,\ntự động nhắc học bài khi hết giờ</string>
+    <string name="onboard_subtitle">Mọi cài đặt đều có thể điều chỉnh sau trong Cài đặt phụ huynh. Chỉ cần quyền Hiển thị trên ứng dụng khác để bắt đầu; các quyền khác giúp theo dõi chính xác hơn.</string>
+    <string name="onboard_btn_finish_parent">Xong, Mở Cài đặt phụ huynh</string>
+    <string name="onboard_btn_start_study">Bắt đầu học ngay</string>
+    <string name="onboard_btn_study_only">Chỉ làm bài &amp; Flashcard (Không cần cấp quyền)</string>
+    <string name="onboard_section_perms">Quyền truy cập</string>
+    <string name="onboard_perm_overlay_title">Hiển thị trên ứng dụng khác</string>
+    <string name="onboard_perm_overlay_desc">Hiện màn hình học tập đè lên ứng dụng khác khi hết giờ</string>
+    <string name="onboard_perm_a11y_title">Dịch vụ Trợ năng</string>
+    <string name="onboard_perm_a11y_desc_tv">Phát hiện chuyển đổi ứng dụng kịp thời (một số TV không hỗ trợ)</string>
+    <string name="onboard_perm_a11y_desc_mobile">Phát hiện chuyển đổi ứng dụng kịp thời</string>
+    <string name="onboard_perm_notify_access_title">Quyền truy cập thông báo</string>
+    <string name="onboard_perm_notify_access_desc">Giúp khôi phục sau khi hệ thống dọn nền; không bao giờ đọc nội dung thông báo</string>
+    <string name="onboard_perm_usage_title">Quyền truy cập sử dụng</string>
+    <string name="onboard_perm_usage_desc">Chỉ đo thời gian sử dụng trong các ứng dụng khác</string>
+    <string name="onboard_perm_battery_title">Chạy nền</string>
+    <string name="onboard_perm_battery_desc">Tắt tối ưu hóa pin để tránh bị hệ thống đóng ứng dụng nền</string>
+    <string name="onboard_perm_uninstall_title">Chống gỡ cài đặt</string>
+    <string name="onboard_perm_uninstall_desc">Ngăn trẻ tự ý xóa ứng dụng; phụ huynh có thể tắt bất cứ lúc nào</string>
+    <string name="onboard_perm_uninstall_unsupported">Thiết bị này không hỗ trợ Quản trị viên thiết bị để chống gỡ cài đặt</string>
+    <string name="onboard_perm_notify_title">Thông báo</string>
+    <string name="onboard_perm_notify_desc">Hiển thị thông báo thường trực \"Đang bảo vệ thời gian xem\"</string>
+    <string name="onboard_open_sys_settings_title">Mở Cài đặt hệ thống</string>
+    <string name="onboard_open_sys_settings_desc">Mở toàn bộ cài đặt hệ thống nếu mục cấp quyền bị ẩn</string>
+    <string name="onboard_battery_hint_tv">Một số TV không có mục \"Tối ưu hóa pin\"—hãy bật Tự khởi chạy trong Trình quản lý ứng dụng hệ thống.</string>
+    <string name="onboard_battery_hint_mobile">Một số điện thoại cũng yêu cầu bật \"Tự khởi chạy\" hoặc \"Hoạt động nền\" trong Cài đặt hệ thống.</string>
+    <string name="onboard_toast_open_settings">Vui lòng điều chỉnh quyền trong Cài đặt hệ thống</string>
+    <string name="onboard_toast_no_sys_settings">Không tìm thấy màn hình cài đặt hệ thống trên thiết bị này; hãy cấp quyền qua ADB từ máy tính</string>
+    <string name="onboard_toast_no_notify_settings">Không có trang \"Quyền truy cập thông báo\" trên thiết bị này. Bật qua ADB:\n%1$s</string>
+    <string name="onboard_toast_service_not_started">Dịch vụ nền chưa khởi chạy; bạn vẫn có thể tiếp tục học</string>
+    <string name="onboard_status_on">Đã bật</string>
+    <string name="onboard_status_off">Đang tắt</string>
+    <string name="onboard_status_enable">Bật</string>
+    <string name="onboard_mode_study_only_title">Chế độ Chỉ học</string>
+    <string name="onboard_mode_study_only_desc">Bấm Xong hoặc Bắt đầu học để bật lại quản lý thời gian xem</string>
+    <string name="onboard_mode_ready_title">Sẵn sàng</string>
+    <string name="onboard_mode_ready_desc">Màn hình học tập sẽ tự động hiện lên với thời gian tính chính xác</string>
+    <string name="onboard_mode_basic_title">Sẵn sàng cơ bản</string>
+    <string name="onboard_mode_basic_desc">Tính thời gian bật màn hình sau khi rời khỏi màn hình học tập</string>
+    <string name="onboard_mode_usage_only_title">Có thể theo dõi sử dụng</string>
+    <string name="onboard_mode_usage_only_desc">Bật quyền Hiển thị trên ứng dụng khác để hiện màn hình học tập khi hết giờ</string>
+    <string name="onboard_mode_not_ready_title">Chưa kích hoạt</string>
+    <string name="onboard_mode_not_ready_desc">Cần bật ít nhất quyền Hiển thị trên ứng dụng khác</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">Đổi mật khẩu quản trị</string>
+    <string name="parent_title_set_pwd">Đặt mật khẩu quản trị</string>
+    <string name="parent_title_verify">Xác minh phụ huynh</string>
+    <string name="parent_desc_set_pwd">Đặt mật khẩu 6–64 ký tự. Cần dùng để kết nối, mở bảng quản trị hoặc gọi API.</string>
+    <string name="parent_desc_verify">Nhập mật khẩu quản trị của bạn</string>
+    <string name="parent_hint_new_pwd">Mật khẩu mới</string>
+    <string name="parent_hint_pwd">Mật khẩu quản trị</string>
+    <string name="parent_hint_confirm_pwd">Nhập lại mật khẩu</string>
+    <string name="parent_err_pwd_mismatch">Mật khẩu phải dài 6–64 ký tự và khớp ở cả hai ô</string>
+    <string name="parent_btn_verifying">Đang xác minh…</string>
+    <string name="parent_btn_save_pwd">Lưu mật khẩu</string>
+    <string name="parent_btn_verify_open">Xác minh &amp; Mở trang kết nối</string>
+    <string name="parent_err_wrong_pwd">Sai mật khẩu. Sau 5 lần nhập sai, vui lòng đợi 1 phút.</string>
+    <string name="parent_btn_back_quiz">Quay lại làm bài</string>
+    <string name="parent_setup_tip_tv">Sau này, bấm phím Lên trên điều khiển 5 lần liên tiếp ở đầu màn hình học tập để mở lại mục này.</string>
+    <string name="parent_setup_tip_mobile">Sau này, chạm 5 lần vào tiêu đề góc trên bên trái trên màn hình học tập để mở lại mục này.</string>
+    <string name="parent_no_file_picker">Thiết bị này không có trình chọn tệp. Hãy mở bảng quản trị trên trình duyệt điện thoại hoặc máy tính để nhập.</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">Đã tải xong phiên bản mới</string>
+    <string name="update_found_title">Có phiên bản mới</string>
+    <string name="update_current_version">Hiện tại v%1$s</string>
+    <string name="update_force_suffix"> · Cần cập nhật để tiếp tục</string>
+    <string name="update_release_notes">Có gì mới</string>
+    <string name="update_btn_now">Cập nhật ngay</string>
+    <string name="update_btn_install_now">Cài đặt ngay</string>
+    <string name="update_btn_later">Để sau</string>
+    <string name="update_btn_manual">Tải thủ công</string>
+    <string name="update_btn_retry_install">Thử cài lại</string>
+    <string name="update_btn_allow_install">Cho phép cài ứng dụng</string>
+    <string name="update_btn_installing">Đang cài đặt…</string>
+    <string name="update_status_pre_ready">Đã tải sẵn bộ cài đặt. Cập nhật sẽ giữ nguyên toàn bộ câu hỏi và cài đặt.</string>
+    <string name="update_status_default">Cập nhật sẽ giữ nguyên toàn bộ câu hỏi và cài đặt của bạn.</string>
+    <string name="update_status_no_browser">Thiết bị này không có trình duyệt. Hãy truy cập %1$s trên điện thoại hoặc máy tính.</string>
+    <string name="update_status_install_err">%1$s. Bấm \"Cập nhật ngay\" để thử lại, hoặc chọn \"Tải thủ công\".</string>
+    <string name="update_status_need_perm">Hệ thống mặc định chặn tự cập nhật. Hãy cấp quyền cho StudyOnTV cài đặt ứng dụng trước.</string>
+    <string name="update_status_waiting_system">Đang chờ hệ thống hoàn tất cài đặt…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">Đang tải video giáo dục…</string>
+    <string name="video_expired">Nhiệm vụ video đã cập nhật; vui lòng bắt đầu lại</string>
+    <string name="video_remaining">Video giáo dục · còn %1$d giây</string>
+    <string name="video_done_ready">Hoàn thành! Bạn có thể nhận thời gian xem ngay</string>
+    <string name="video_task_error">Lỗi nhiệm vụ video</string>
+    <string name="video_err_audio_only">Có tiếng nhưng không có hình: TV có thể không hỗ trợ codec này. Hãy dùng link MP4 H.264 trực tiếp hoặc chuyển sang chế độ Làm bài.</string>
+    <string name="video_err_not_started">Video không phát được. Hãy kiểm tra xem URL có phải link MP4 trực tiếp truy cập được từ TV không.</string>
+    <string name="video_err_timeout">Tải video quá thời gian chờ. Hãy kiểm tra URL MP4 trực tiếp và kết nối mạng.</string>
+    <string name="video_err_no_picture">Không phát hiện hình ảnh video; đã dừng phát lặp. Hãy dùng link MP4 H.264 trực tiếp hoặc chuyển sang chế độ Làm bài.</string>
+    <string name="video_err_playback">Không thể phát video (lỗi %1$d/%2$d). Hãy kiểm tra URL video trực tiếp hoặc chuyển sang chế độ Làm bài.</string>
+    <string name="video_btn_claim">Hoàn tất &amp; Nhận thời gian xem</string>
+    <string name="video_err_local_only">Phiên bản bảo mật nội bộ Local-Only chỉ cho phép phát video giáo dục cục bộ hoặc qua mạng LAN.</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">Bảo vệ Thời gian Xem</string>
+    <string name="notif_channel_alert">Nhắc nhở Học tập</string>
+    <string name="notif_fg_title">StudyOnTV · Đang bảo vệ thời gian xem</string>
+    <string name="notif_fg_text">Chạm để mở bài tập</string>
+    <string name="notif_cap_title">Bảo vệ thời gian xem chưa được bật</string>
+    <string name="notif_cap_text">Thiếu quyền hiển thị trên ứng dụng khác; tính giờ và khóa sẽ không hoạt động. Chạm để bật.</string>
+    <string name="notif_overlay_revoked_title">Thiếu quyền hiển thị; khóa có thể đã dừng</string>
+    <string name="notif_overlay_revoked_text">Giới hạn thời gian xem có thể bị vượt qua. Chạm để cấp lại quyền hiển thị.</string>
+    <string name="notif_a11y_lost_title">Dịch vụ trợ năng đã tắt; khóa có thể đã dừng</string>
+    <string name="notif_a11y_lost_text">Giới hạn thời gian xem có thể bị vượt qua. Chạm để bật lại Trợ năng.</string>
+    <string name="notif_fallback_title">Đến giờ học bài</string>
+    <string name="notif_fallback_text">Không thể bật màn hình học tập (%1$s). Chạm vào đây để bắt đầu.</string>
+    <string name="uninstall_disable_warning">Tắt tùy chọn này sẽ cho phép gỡ cài đặt StudyOnTV và dừng quản lý thời gian xem. Vui lòng xác nhận bạn là phụ huynh.</string>
+    <string name="uninstall_add_explanation">Khi bật, trẻ không thể tự gỡ cài đặt StudyOnTV. Phụ huynh cần tắt tại đây trước khi gỡ.</string>
+    <string name="bridge_prompt_quiz_unlock">Nhập mật khẩu phụ huynh để mở khóa tạm thời trong %1$d phút</string>
+    <string name="bridge_prompt_settings_unlock">Nhập mật khẩu quản trị để tạm thời cho phép mở Cài đặt hệ thống trong 2 phút</string>
+</resources>

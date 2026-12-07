@@ -17,6 +17,25 @@ open class MainActivity : Activity() {
     private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
     private val remote = RemoteKeys { startActivity(Intent(this, ParentActivity::class.java)) }
 
+    private fun handleWatchdogRevive(intent: Intent?): Boolean {
+        if (this is GateActivity) return false
+        if (intent?.getBooleanExtra(EXTRA_WATCHDOG_REVIVE, false) != true) return false
+        // 看门狗拉活只负责恢复守护服务，绝不把全屏答题页硬拽到已解锁的视频前面（#207）；
+        // 若确实到了锁屏/答题时间，GateService.refreshNow() 会自行弹锁屏。
+        DeviceRuntime.ensure(this)
+        GateService.ensureRunning(this, "watchdog")
+        GateService.refreshNow()
+        moveTaskToBack(true)
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+        return true
+    }
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 答题页与全屏学习页固定用媒体流响应音量键，避免朗读切备用流时系统转调无障碍/闹钟音量（#209）
@@ -30,7 +49,9 @@ open class MainActivity : Activity() {
         if (!Prefs.onboarded(this)) {
             startActivity(Intent(this, OnboardingActivity::class.java)); finish(); return
         }
+        if (handleWatchdogRevive(intent)) return
         DeviceRuntime.ensure(this)
+        syncHideOverlayWindows()
         checkCrashReport()   // 检测上次崩溃标记，有则弹窗
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // 透明主题的拦截页在安卓 8.0 上不允许设置方向（会直接崩溃），电视本来就是横屏，跳过
@@ -75,14 +96,9 @@ open class MainActivity : Activity() {
         val summary = CrashDetector.readAndClear(this)
         crashDialog?.dismiss()
         crashDialog = AlertDialog.Builder(this)
-            .setTitle("🚨 上次运行时发生了崩溃")
-            .setMessage(
-                "是否允许上传崩溃日志帮助修复问题？\n\n" +
-                "包含：崩溃调用堆栈、设备型号、Android 版本、应用版本号\n" +
-                "不含：题库内容、管理密码、答题记录、局域网 IP\n\n" +
-                "日志将上传至开发者自建服务器，可随时在「设置 → 崩溃报告」关闭。"
-            )
-            .setPositiveButton("同意并上传") { _, _ ->
+            .setTitle(getString(R.string.crash_dialog_title))
+            .setMessage(getString(R.string.crash_dialog_message))
+            .setPositiveButton(getString(R.string.crash_dialog_agree)) { _, _ ->
                 Prefs.setCrashUploadConsent(this, true)
                 Prefs.setCrashUploadConsentAsked(this, true)
                 val endpoint = Prefs.crashEndpoint(this)
@@ -91,12 +107,12 @@ open class MainActivity : Activity() {
                 CrashDetector.writePending(this, summary)
                 if (endpoint.isNotBlank()) {
                     Diag.uploadPendingCrash(this, endpoint, token)
-                    android.widget.Toast.makeText(this, "正在上传崩溃日志，感谢反馈！", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, getString(R.string.crash_toast_uploading), android.widget.Toast.LENGTH_SHORT).show()
                 } else {
-                    android.widget.Toast.makeText(this, "已记录同意，请在设置页填写上传地址后生效。", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this, getString(R.string.crash_toast_recorded), android.widget.Toast.LENGTH_LONG).show()
                 }
             }
-            .setNegativeButton("不了") { _, _ ->
+            .setNegativeButton(getString(R.string.common_no_thanks)) { _, _ ->
                 Prefs.setCrashUploadConsentAsked(this, true)
             }
             .setCancelable(false)
@@ -144,7 +160,7 @@ open class MainActivity : Activity() {
             webReleased = true
             setContentView(WebShell.buildUnavailableView(
                 context = this,
-                title = "当前设备缺少系统 WebView",
+                title = getString(R.string.webview_missing_title),
                 onRetry = { createWeb() },
                 onExit = { finish() }
             ))
@@ -181,6 +197,7 @@ open class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (handleWatchdogRevive(intent)) return
         val reason = intent?.getStringExtra("reason")
         page = if (this is GateActivity && reason != null) gateLearningPage(reason) else "quiz"
         val current = if (!webReleased) web else null
@@ -192,6 +209,7 @@ open class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        InlineVoiceInput.cancel()
         Updater.removeApkReadyListener(onApkReady)
         if (!webReleased) {
             web?.evaluateJavascript("window.SOTV_PAUSE&&SOTV_PAUSE()", null)
@@ -199,8 +217,21 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** Android 12+ 在受控答题期间自动隐藏抖音等第三方 TYPE_APPLICATION_OVERLAY 小窗（不影响无障碍覆盖层） */
+    private fun syncHideOverlayWindows() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
+        val shouldHide = try {
+            val cfg = DeviceRuntime.store.config()
+            cfg.optBoolean("supervisionEnabled", true) && !DeviceRuntime.learning.status().optBoolean("free")
+        } catch (_: Exception) {
+            this is GateActivity
+        }
+        try { window.setHideOverlayWindows(shouldHide) } catch (_: Exception) { }
+    }
+
     override fun onResume() {
         super.onResume()
+        syncHideOverlayWindows()
         if (!webReleased) web?.onResume()
         // 前台重试一次遗留静音恢复（非前台时系统可能拦截音量写入）。
         MediaPause.recover(this)
@@ -228,13 +259,20 @@ open class MainActivity : Activity() {
             }
             return super.dispatchKeyEvent(event)
         }
+        if (DebugCaptureOverlay.handleRemoteKey(this, event)) return true
         // 手机 / 平板把方向键和回车交给网页输入框，仅拦截返回键给 window.TV.back()
         if (!DeviceBridge.isTv(this) && event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         val view = if (!webReleased) web else null
         return remote.handle(view, event) || super.dispatchKeyEvent(event)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (InlineVoiceInput.onPermissionResult(this, requestCode, grantResults)) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onDestroy() {
+        InlineVoiceInput.cancel()
         crashDialog?.dismiss()
         crashDialog = null
         val current = web
@@ -248,6 +286,8 @@ open class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_WATCHDOG_REVIVE = "watchdog_revive"
+
         /** 电源 / 休眠 / 待机键：任何页面都不能拦截，否则电视关不了机（#143） */
         fun isPowerKey(code: Int): Boolean = code == KeyEvent.KEYCODE_POWER || code == KeyEvent.KEYCODE_SLEEP ||
             code == KeyEvent.KEYCODE_SOFT_SLEEP

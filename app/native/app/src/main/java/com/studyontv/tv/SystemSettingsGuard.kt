@@ -134,8 +134,23 @@ object SystemSettingsGuard {
         ) {
             Diag.warn("Guard", "检测到尝试关闭防卸载或卸载本应用，触发设置拦截锁")
             flagTamperAttempt()
+            val serviceAlreadyRunning = GateService.running
             GateService.ensureRunning(context, "tamper_guard")
-            GateService.refreshNow()
+            if (serviceAlreadyRunning) {
+                GateService.refreshNow()
+            } else {
+                // 开机空窗期（#97）：GateService 尚未就绪时直接拉起设置密码锁，不等后台轮询
+                runCatching {
+                    val lockIntent = Intent(context, GateActivity::class.java)
+                        .putExtra("reason", "settings")
+                        .addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                        )
+                    context.startActivity(lockIntent)
+                }
+            }
             true
         } else false
     } catch (_: Throwable) {

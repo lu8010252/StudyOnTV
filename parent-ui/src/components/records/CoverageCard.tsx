@@ -1,9 +1,10 @@
+import { t } from '@/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Target } from 'lucide-react';
 import { api } from '@/api';
 import { MathText } from '@/components/bank/shared';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FieldDescription } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { clampPercent, toNumber } from './record-metrics';
@@ -43,18 +44,13 @@ export default function CoverageCard({ sessionId }: { sessionId: number }) {
   const shown = items.slice(0, 6);
 
   return (
-    <Card className="gap-0 overflow-hidden rounded-md py-0 shadow-sm" aria-labelledby="records-coverage-title">
+    <Card className="gap-0 overflow-hidden rounded-2xl border-0 py-0 shadow-none dark:border" aria-labelledby="records-coverage-title">
       <CardHeader className="border-b border-border/70 px-4 py-3 sm:px-5">
         <CardTitle id="records-coverage-title" className="flex items-center gap-2 text-sm">
-          <Target className="size-4 text-muted-foreground" />
-          答题覆盖
-        </CardTitle>
-        <CardDescription className="col-span-full text-xs">
-          答对一次算覆盖；没答对的题会优先出给孩子，直到整库都答对一遍。
-        </CardDescription>
+          <Target className="size-4 text-muted-foreground" />{t('records.t001')}</CardTitle>
         <CardAction>
           <Badge variant="secondary" className="font-normal tabular-nums">
-            {loading ? '读取中' : `${covered} / ${total} 题`}
+            {loading ? t('records.t002') : t('records.t003', { p1: covered, p2: total })}
           </Badge>
         </CardAction>
       </CardHeader>
@@ -64,12 +60,12 @@ export default function CoverageCard({ sessionId }: { sessionId: number }) {
         ) : coverage.isError ? (
           <div className="flex flex-col items-center gap-2 py-10 text-center">
             <Target className="size-5 text-destructive/70" />
-            <FieldDescription className="text-destructive">无法读取答题覆盖情况</FieldDescription>
+            <FieldDescription className="text-destructive">{t('records.t004')}</FieldDescription>
           </div>
         ) : total === 0 ? (
           <div className="flex flex-col items-center gap-2 py-10 text-center">
             <Target className="size-5 text-muted-foreground/70" />
-            <FieldDescription>题库里还没有启用的题目</FieldDescription>
+            <FieldDescription>{t('records.t005')}</FieldDescription>
           </div>
         ) : (
           <>
@@ -80,13 +76,13 @@ export default function CoverageCard({ sessionId }: { sessionId: number }) {
                   <span className="pb-0.5 text-xs text-muted-foreground">%</span>
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {pending > 0 ? `还差 ${pending} 题答对就全覆盖` : '所有题都答对过了'}
+                  {pending > 0 ? t('records.t006', { p1: pending }) : t('records.t007')}
                 </span>
               </div>
               <div
                 className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted/65"
                 role="img"
-                aria-label={`答题覆盖率 ${percent}%`}
+                aria-label={t('records.t008', { p1: percent })}
               >
                 <span
                   className="block h-full rounded-full bg-primary transition-[width] duration-500"
@@ -97,15 +93,15 @@ export default function CoverageCard({ sessionId }: { sessionId: number }) {
 
             <dl className="grid grid-cols-3 divide-x divide-border/70 rounded-lg border border-border/70">
               {[
-                { label: '已答对', value: covered },
-                { label: '未答对', value: pending },
-                { label: '从未出过', value: untouched },
+                { label: t('records.t009'), value: covered },
+                { label: t('records.t010'), value: pending },
+                { label: t('records.t011'), value: untouched },
               ].map(cell => (
                 <div key={cell.label} className="min-w-0 px-3 py-3">
                   <dt className="truncate text-xs text-muted-foreground">{cell.label}</dt>
                   <dd className="mt-1.5 whitespace-nowrap text-lg font-semibold leading-none tabular-nums">
                     {cell.value}
-                    <span className="ms-0.5 text-[11px] font-normal text-muted-foreground">题</span>
+                    <span className="ms-0.5 text-[11px] font-normal text-muted-foreground">{t('common.t009')}</span>
                   </dd>
                 </div>
               ))}
@@ -113,7 +109,7 @@ export default function CoverageCard({ sessionId }: { sessionId: number }) {
 
             {banks.length > 1 && (
               <div className="space-y-2.5">
-                <p className="text-xs text-muted-foreground">按题库</p>
+                <p className="text-xs text-muted-foreground">{t('records.t012')}</p>
                 {banks.slice(0, 5).map(bank => {
                   const bankTotal = Math.max(0, toNumber(bank.total));
                   const bankCovered = Math.max(0, toNumber(bank.covered));
@@ -141,8 +137,8 @@ export default function CoverageCard({ sessionId }: { sessionId: number }) {
             {shown.length > 0 && (
               <div className="space-y-2">
                 <p className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                  <span>还没答对的题</span>
-                  <span className="shrink-0 tabular-nums">共 {pending} 题</span>
+                  <span>{t('records.t013')}</span>
+                  <span className="shrink-0 tabular-nums">{t('common.t017')} {pending} {t('common.t009')}</span>
                 </p>
                 <ol className="divide-y divide-border/70 rounded-lg border border-border/70">
                   {shown.map((item, index) => (
@@ -151,21 +147,18 @@ export default function CoverageCard({ sessionId }: { sessionId: number }) {
                         {index + 1}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <MathText text={item.q || '（无题干）'} className="truncate text-sm" />
+                        <MathText text={item.q || t('records.t014')} className="truncate text-sm" />
                         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                           {item.bank || '默认题库'}
                           {item.level ? ` · ${item.level}` : ''}
-                          {item.subject ? ` · ${item.subject}` : ''} · 出题 {toNumber(item.presented)} 次 · 作答{' '}
-                          {toNumber(item.answered)} 次
-                        </p>
+                          {item.subject ? ` · ${item.subject}` : ''} {t('bank.t165')} {toNumber(item.presented)} {t('bank.t166')}{' '}
+                          {toNumber(item.answered)} {t('common.t010')}</p>
                       </div>
                     </li>
                   ))}
                 </ol>
                 {pending > shown.length && (
-                  <p className="text-[11px] text-muted-foreground">
-                    还有 {pending - shown.length} 题没答对，可在题库页逐题查看。
-                  </p>
+                  <p className="text-[11px] text-muted-foreground">{t('records.t015')} {pending - shown.length} {t('records.t016')}</p>
                 )}
               </div>
             )}

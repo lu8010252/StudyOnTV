@@ -20,9 +20,10 @@
 
   body {
     @apply min-h-svh w-full bg-background text-foreground;
-    font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
+    letter-spacing: -0.006em;
     font-synthesis: none;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -70,18 +71,19 @@
 
 .brand-icon {
   display: inline-flex;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  color: var(--primary);
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 .brand-icon svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 [data-slot="sidebar-inner"] {
@@ -89,46 +91,44 @@
 }
 
 [data-slot="sidebar-header"] {
-  padding: 12px 12px 8px;
+  padding: 10px 8px 6px;
 }
 
 [data-slot="sidebar-group"] {
-  padding: 6px 0;
+  padding: 6px 8px;
 }
 
 [data-slot="sidebar-group-label"] {
-  padding: 0 12px 6px;
+  padding: 0 8px 6px;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 [data-slot="sidebar-menu"] {
-  gap: 0;
+  gap: 2px;
 }
 
 [data-slot="sidebar-menu-button"] {
-  min-height: 36px;
-  border-radius: 0;
-  padding-inline: 12px;
+  min-height: 34px;
+  border-radius: 6px;
+  padding-inline: 10px;
+  color: var(--muted-foreground);
   font-size: 13px;
-  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 [data-slot="sidebar-menu-button"]:hover {
   background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
 }
 
 [data-slot="sidebar-menu-button"][data-active="true"] {
-  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  background: color-mix(in oklab, var(--primary) 11%, transparent);
   color: var(--primary);
   font-weight: 500;
-  box-shadow: inset 2px 0 0 var(--primary);
-}
-
-[data-slot="sidebar-menu-button"][data-active="true"]:hover {
-  background: color-mix(in oklab, var(--primary) 14%, transparent);
 }
 
 [data-slot="sidebar-menu-button"][data-active="true"] > svg {
@@ -136,11 +136,11 @@
 }
 
 [data-slot="sidebar-footer"] {
-  padding: 8px 12px 12px;
+  padding: 8px;
 }
 
 [data-slot="sidebar-container"] {
-  border-color: var(--border);
+  border-color: var(--sidebar-border);
 }
 
 [data-slot="sidebar"][data-collapsible="icon"] [data-slot="sidebar-header"],
@@ -167,7 +167,7 @@
   min-height: 32px;
   margin: 0 auto !important;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0 !important;
 }
 
@@ -176,16 +176,10 @@
   flex: none;
 }
 
-.dark [data-slot="sidebar-menu-button"][data-active="true"] {
-  background: color-mix(in oklab, var(--primary) 22%, transparent);
-  color: var(--primary);
-  box-shadow: inset 2px 0 0 var(--primary);
-}
-
 .app-header {
-  background: color-mix(in oklab, var(--background) 94%, transparent);
+  background: var(--floating-surface);
   border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(12px);
 }
 
 .app-header-inner {
@@ -200,10 +194,11 @@
   z-index: 40;
   display: flex;
   gap: 0;
-  padding: 0 0 env(safe-area-inset-bottom);
+  padding: 2px 4px calc(2px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
   border-radius: 0;
-  background: var(--background);
+  background: var(--floating-surface);
+  backdrop-filter: blur(12px);
 }
 
 .bottom-nav button {
@@ -213,10 +208,10 @@
   flex-direction: column;
   gap: 2px;
   height: auto;
-  padding: 8px 2px 7px;
-  border-radius: 0;
+  padding: 7px 2px 6px;
+  border-radius: 8px;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
 }
 
@@ -226,8 +221,9 @@
 }
 
 .bottom-nav button[aria-current="page"] {
-  background: color-mix(in oklab, var(--primary) 8%, transparent);
+  background: transparent;
   color: var(--primary);
+  font-weight: 600;
 }
 
 .bottom-nav .badge {

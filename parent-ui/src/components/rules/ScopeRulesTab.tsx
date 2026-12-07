@@ -1,5 +1,5 @@
+import { t } from '@/i18n';
 import type { ReactNode } from 'react';
-import { BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,6 @@ type Props = {
   scopeBanks: string[];
   gradeSubjectMode: boolean;
   setGradeSubjectMode: (value: boolean) => void;
-  statusNode?: ReactNode;
   change: (key: any, value: any) => void;
   toggle: (key: any) => ReactNode;
 };
@@ -34,28 +33,47 @@ export default function ScopeRulesTab({
   scopeBanks,
   gradeSubjectMode,
   setGradeSubjectMode,
-  statusNode,
   change,
   toggle,
 }: Props) {
-  const inScope = (key: any, value: string) => Array.isArray((c as any)[key]) && (c as any)[key].includes(value);
-  const toggleScope = (key: any, value: string) => {
-    const list = Array.isArray((c as any)[key]) ? (c as any)[key] : [];
-    change(key, list.includes(value) ? list.filter((v: string) => v !== value) : [...list, value]);
+  const inScope = (key: 'quizBanks' | 'quizSubjects' | 'quizLevels', value: string) => {
+    const list: string[] = Array.isArray((c as any)[key]) ? (c as any)[key] : [];
+    return list.length === 0 || list.includes(value);
+  };
+  const toggleScope = (
+    key: 'quizBanks' | 'quizSubjects' | 'quizLevels',
+    value: string,
+    allItems: string[],
+  ) => {
+    const list: string[] = Array.isArray((c as any)[key]) ? (c as any)[key] : [];
+    const current = list.length === 0 ? [...allItems] : list;
+    let next: string[];
+    if (current.includes(value)) {
+      next = current.filter(v => v !== value);
+      if (next.length === 0) {
+        toast.message(t('rules.t066'));
+        return;
+      }
+    } else {
+      next = [...current, value];
+    }
+    const isAll = allItems.length > 0 && allItems.every(item => next.includes(item));
+    change(key, isAll ? [] : next);
   };
 
   const gradeSubjects = (c.gradeSubjects || {}) as Record<string, string[]>;
   const gradeSubjectEntries = Object.entries(gradeSubjects);
   const allScopeLevels = Array.from(new Set([...scopeLevels, ...Object.keys(gradeSubjects)]));
   const gradeSubjectSummary = gradeSubjectEntries.length
-    ? `已设置 ${gradeSubjectEntries.length} 个年级：${gradeSubjectEntries
-        .map(([g, subs]) => `${g}（${subs.length ? subs.join('、') : '全部科目'}）`)
-        .join('、')}`
-    : '请勾选下方年级，或点右侧按钮把上面的年级和科目复制进来';
+    ? t('rules.gradeSubjectCount', {
+        p1: gradeSubjectEntries.length,
+        p2: gradeSubjectEntries
+          .map(([g, subs]) => `${g} (${subs.length ? subs.join(', ') : t('common.t014')})`)
+          .join(', '),
+      })
+    : t('rules.t067');
 
   const orderMode = resolveQuestionOrderMode(c);
-  const currentOrderInfo =
-    QUESTION_ORDER_OPTIONS.find(item => item.value === orderMode) || QUESTION_ORDER_OPTIONS[0];
 
   const applyOrderMode = (mode: QuestionOrderMode) => {
     const patch = questionOrderPatch(mode);
@@ -71,18 +89,27 @@ export default function ScopeRulesTab({
     change('gradeSubjects', next);
   };
 
-  const toggleSubjectInGrade = (level: string, subject: string) => {
-    const current = Array.isArray(gradeSubjects[level]) ? gradeSubjects[level] : [];
-    const nextSubs = current.includes(subject)
-      ? current.filter(s => s !== subject)
-      : [...current, subject];
-    change('gradeSubjects', { ...gradeSubjects, [level]: nextSubs });
+  const toggleSubjectInGrade = (level: string, subject: string, allSubs: string[]) => {
+    const raw = Array.isArray(gradeSubjects[level]) ? gradeSubjects[level] : [];
+    const current = raw.length === 0 ? [...allSubs] : raw;
+    let nextSubs: string[];
+    if (current.includes(subject)) {
+      nextSubs = current.filter(s => s !== subject);
+      if (nextSubs.length === 0) {
+        toast.message(t('rules.t068'));
+        return;
+      }
+    } else {
+      nextSubs = [...current, subject];
+    }
+    const isAll = allSubs.length > 0 && allSubs.every(item => nextSubs.includes(item));
+    change('gradeSubjects', { ...gradeSubjects, [level]: isAll ? [] : nextSubs });
   };
 
   const importFromFlatScope = () => {
     const targetLevels = (c.quizLevels?.length ? c.quizLevels : scopeLevels).filter(Boolean);
     if (!targetLevels.length) {
-      toast.error('题库里还没有年级可导入');
+      toast.error(t('rules.t069'));
       return;
     }
     const targetSubjects = (c.quizSubjects || []).filter(Boolean);
@@ -91,41 +118,33 @@ export default function ScopeRulesTab({
       next[lvl] = [...targetSubjects];
     });
     change('gradeSubjects', next);
-    toast.success(`已从当前设置导入 ${targetLevels.length} 个年级`);
+    toast.success(t('rules.t070', { p1: targetLevels.length }));
   };
 
   return (
-    <Panel title="出题范围与顺序" icon={BookOpen} description="都不勾选时默认从全部题目里出题" status={statusNode}>
+    <Panel title={t('rules.t071')}>
       <FieldSet className="gap-0">
         <FieldGroup className={FIELD_GROUP_CLASS}>
-          <Field orientation="responsive" className="py-3.5">
+          <Field orientation="horizontal" className="items-center justify-between py-3.5">
             <FieldContent>
-              <FieldTitle>出题顺序</FieldTitle>
-              <FieldDescription className="text-xs leading-5">
-                {currentOrderInfo.preview}
-                {c.spacedRepetitionEnabled ? '（已开启「到点自动复习」：到复习时间的旧题会优先穿插进来）' : ''}
-              </FieldDescription>
+              <FieldTitle>{t('rules.t072')}</FieldTitle>
             </FieldContent>
             <Choice
-              label="出题顺序"
+              label={t('rules.t072')}
               value={orderMode}
               onChange={v => applyOrderMode(v as QuestionOrderMode)}
-              options={QUESTION_ORDER_OPTIONS.map(item => [item.value, item.label])}
+              options={QUESTION_ORDER_OPTIONS.map(item => [item.value, t(item.label)])}
             />
           </Field>
-          <Field orientation="responsive" className="py-3.5">
+          <Field orientation="horizontal" className="items-center justify-between py-3.5">
             <FieldContent>
-              <FieldTitle>允许孩子自己选年级</FieldTitle>
-              <FieldDescription className="text-xs leading-5">
-                答题开始前可从允许的年级里自选，答题中途不能切换
-              </FieldDescription>
+              <FieldTitle>{t('rules.t051')}</FieldTitle>
             </FieldContent>
             {toggle('childSelectLevel')}
           </Field>
           <Field orientation="responsive" className="py-3.5">
             <FieldContent>
-              <FieldTitle>选择题库</FieldTitle>
-              <FieldDescription className="text-xs leading-5">只从勾选的题库里抽题，不选表示全部</FieldDescription>
+              <FieldTitle>{t('bank.t211')}</FieldTitle>
             </FieldContent>
             <div className="flex min-w-0 flex-wrap gap-2">
               {scopeBanks.length ? (
@@ -134,24 +153,24 @@ export default function ScopeRulesTab({
                     key={v}
                     className="cursor-pointer rounded-lg border border-border/70 px-3 py-2 font-normal transition-colors hover:bg-muted/40 has-data-[state=checked]:border-primary/40 has-data-[state=checked]:bg-primary/5"
                   >
-                    <Checkbox checked={inScope('quizBanks', v)} onCheckedChange={() => toggleScope('quizBanks', v)} />
+                    <Checkbox
+                      checked={inScope('quizBanks', v)}
+                      onCheckedChange={() => toggleScope('quizBanks', v, scopeBanks)}
+                    />
                     <span>{v}</span>
                   </FieldLabel>
                 ))
               ) : (
-                <FieldDescription className="text-xs">题库里还没有题目</FieldDescription>
+                <FieldDescription className="text-xs">{t('rules.t073')}</FieldDescription>
               )}
             </div>
           </Field>
-          <Field orientation="responsive" className="py-3.5">
+          <Field orientation="horizontal" className="items-center justify-between py-3.5">
             <FieldContent>
-              <FieldTitle>不同年级练不同科目</FieldTitle>
-              <FieldDescription className="text-xs leading-5">
-                例如：三年级只练英语，四年级练语数英；关闭则所有年级共用同一组科目
-              </FieldDescription>
+              <FieldTitle>{t('rules.t074')}</FieldTitle>
             </FieldContent>
             <Switch
-              aria-label="不同年级练不同科目"
+              aria-label={t('rules.t074')}
               className="w-8! shrink-0"
               checked={gradeSubjectMode}
               onCheckedChange={checked => {
@@ -174,9 +193,7 @@ export default function ScopeRulesTab({
                       variant="outline"
                       className="h-7 px-2 text-xs"
                       onClick={importFromFlatScope}
-                    >
-                      复制上面的年级和科目
-                    </Button>
+                    >{t('rules.t075')}</Button>
                   )}
                 </div>
                 {allScopeLevels.length ? (
@@ -199,15 +216,12 @@ export default function ScopeRulesTab({
                             </FieldLabel>
                             {enabled && (
                               <Badge variant="secondary" className="text-[11px] font-normal">
-                                {chosenSubs.length ? `已选 ${chosenSubs.length} 科` : '全部科目'}
+                                {chosenSubs.length ? t('rules.t076', { p1: chosenSubs.length }) : t('common.t014')}
                               </Badge>
                             )}
                           </div>
                           {enabled && (
-                            <div className="mt-2.5 space-y-1.5 border-t border-border/50 pt-2.5">
-                              <p className="text-[11px] text-muted-foreground">
-                                选择该年级要练习的科目（不勾选表示该年级全部科目）：
-                              </p>
+                            <div className="mt-2.5 border-t border-border/50 pt-2.5">
                               {levelSubjects.length ? (
                                 <div className="flex flex-wrap gap-2">
                                   {levelSubjects.map(sub => (
@@ -216,17 +230,15 @@ export default function ScopeRulesTab({
                                       className="cursor-pointer rounded-md border border-border/70 bg-background px-2.5 py-1.5 text-xs font-normal transition-colors hover:bg-muted/40 has-data-[state=checked]:border-primary/40 has-data-[state=checked]:bg-primary/10"
                                     >
                                       <Checkbox
-                                        checked={chosenSubs.includes(sub)}
-                                        onCheckedChange={() => toggleSubjectInGrade(lvl, sub)}
+                                        checked={chosenSubs.length === 0 || chosenSubs.includes(sub)}
+                                        onCheckedChange={() => toggleSubjectInGrade(lvl, sub, levelSubjects)}
                                       />
                                       <span>{sub}</span>
                                     </FieldLabel>
                                   ))}
                                 </div>
                               ) : (
-                                <p className="text-xs text-muted-foreground">
-                                  题库里还没有科目，将练习该年级全部题目
-                                </p>
+                                <p className="text-xs text-muted-foreground">{t('rules.t077')}</p>
                               )}
                             </div>
                           )}
@@ -235,7 +247,7 @@ export default function ScopeRulesTab({
                     })}
                   </div>
                 ) : (
-                  <FieldDescription className="text-xs">题库里还没有年级</FieldDescription>
+                  <FieldDescription className="text-xs">{t('rules.t078')}</FieldDescription>
                 )}
               </div>
             </Field>
@@ -243,8 +255,7 @@ export default function ScopeRulesTab({
             <>
               <Field orientation="responsive" className="py-3.5">
                 <FieldContent>
-                  <FieldTitle>科目</FieldTitle>
-                  <FieldDescription className="text-xs leading-5">只从选中的科目抽题</FieldDescription>
+                  <FieldTitle>{t('bank.t046')}</FieldTitle>
                 </FieldContent>
                 <div className="flex min-w-0 flex-wrap gap-2">
                   {scopeSubjects.length ? (
@@ -255,19 +266,19 @@ export default function ScopeRulesTab({
                       >
                         <Checkbox
                           checked={inScope('quizSubjects', v)}
-                          onCheckedChange={() => toggleScope('quizSubjects', v)}
+                          onCheckedChange={() => toggleScope('quizSubjects', v, scopeSubjects)}
                         />
                         <span>{v}</span>
                       </FieldLabel>
                     ))
                   ) : (
-                    <FieldDescription className="text-xs">题库里还没有科目</FieldDescription>
+                    <FieldDescription className="text-xs">{t('rules.t077')}</FieldDescription>
                   )}
                 </div>
               </Field>
               <Field orientation="responsive" className="py-3.5">
                 <FieldContent>
-                  <FieldTitle>年级</FieldTitle>
+                  <FieldTitle>{t('bank.t048')}</FieldTitle>
                 </FieldContent>
                 <div className="flex min-w-0 flex-wrap gap-2">
                   {scopeLevels.length ? (
@@ -278,13 +289,13 @@ export default function ScopeRulesTab({
                       >
                         <Checkbox
                           checked={inScope('quizLevels', v)}
-                          onCheckedChange={() => toggleScope('quizLevels', v)}
+                          onCheckedChange={() => toggleScope('quizLevels', v, scopeLevels)}
                         />
                         <span>{v}</span>
                       </FieldLabel>
                     ))
                   ) : (
-                    <FieldDescription className="text-xs">题库里还没有年级</FieldDescription>
+                    <FieldDescription className="text-xs">{t('rules.t078')}</FieldDescription>
                   )}
                 </div>
               </Field>

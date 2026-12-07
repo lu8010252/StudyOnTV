@@ -16,6 +16,7 @@ object TvProvisioner {
     const val PKG_MOBILE = "com.studyontv.mobile"
     const val MAIN_ACTIVITY_CLASS = "com.studyontv.tv.MainActivity"
     const val A11Y_SERVICE_CLASS = "com.studyontv.tv.WatchAccessibilityService"
+    const val UNINSTALL_GUARD_CLASS = "com.studyontv.tv.UninstallGuard"
     const val REMOTE_TMP_APK = "/data/local/tmp/studyontv-install.apk"
 
     enum class Mode {
@@ -283,6 +284,10 @@ object TvProvisioner {
                     emit(listener, spec.id, spec.title, StepState.OK)
                 }
             }
+
+            // 静默尝试激活系统级防卸载（Device Owner，#97）：无账号设备可直接生效、彻底消除重启抢卸空窗；
+            // 若设备已登录账号或固件限制则静默忽略，不向家长展示额外报错或新增步骤。
+            safeShell(client, "dpm set-device-owner $targetPkg/$UNINSTALL_GUARD_CLASS", 10_000)
 
             // 4. 重启并启动应用（确保部分电视重新读取刚授予的 AppOps），再探测 /api/hello
             emit(listener, "launch", "启动应用", StepState.RUNNING)

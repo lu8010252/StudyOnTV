@@ -29,8 +29,10 @@ android {
         buildConfigField("boolean", "LOCAL_ONLY", localOnly.toString())
         val crashEndpoint = if (localOnly) "" else (localProps.getProperty("CRASH_ENDPOINT") ?: System.getenv("CRASH_ENDPOINT") ?: "")
         val crashToken = if (localOnly) "" else (localProps.getProperty("CRASH_TOKEN") ?: System.getenv("CRASH_TOKEN") ?: "")
+        val debugReceiverUrl = if (localOnly) "" else (localProps.getProperty("DEBUG_RECEIVER_URL") ?: System.getenv("DEBUG_RECEIVER_URL") ?: "")
         buildConfigField("String", "CRASH_ENDPOINT", "\"$crashEndpoint\"")
         buildConfigField("String", "CRASH_TOKEN", "\"$crashToken\"")
+        buildConfigField("String", "DEBUG_RECEIVER_URL", "\"$debugReceiverUrl\"")
     }
 
     signingConfigs {

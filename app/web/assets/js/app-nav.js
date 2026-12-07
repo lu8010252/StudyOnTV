@@ -18,7 +18,9 @@
       var foot = screen.querySelector('.quiz-foot');
       if (foot) list = list.filter(function (el) { return !foot.contains(el); });
     }
-    // 右上角更新提示也要能用遥控器选中
+    // 右上角顶部导航与更新提示也要能用遥控器选中
+    var topNav = $('topNavBtn');
+    if (topNav && topNav.style.display !== 'none') list.push(topNav);
     if ($('updateTip').className.indexOf('show') >= 0) list = list.concat(all('#updateTip .focusable'));
     // 禁用的按钮不进焦点链：听力播完的「播放听力」不能把遥控器焦点吸住
     return list.filter(function (el) { return !el.disabled && (el.offsetWidth > 0 || el.offsetHeight > 0); });
@@ -55,7 +57,20 @@
     }
   }
 
-  function focusDefault() { if (app.isTv()) setFocus(0); }
+  function focusDefault() {
+    if (!app.isTv()) return;
+    // 朗读按钮现位于题干末尾，电视端默认焦点仍落到第一个选项/主操作，避免误落在朗读按钮上
+    if (state.screen === 'quiz') {
+      var list = focusables();
+      var optionsBox = $('qOptions');
+      if (optionsBox) {
+        for (var i = 0; i < list.length; i++) {
+          if (optionsBox.contains(list[i])) { setFocus(i); return; }
+        }
+      }
+    }
+    setFocus(0);
+  }
 
   // 返回 true 表示焦点移动了；false 表示已到边缘（原生层据此判断“在最上方连按 ↑”打开家长入口）
   function move(dir) {
@@ -98,6 +113,7 @@
     if (action === 'submit') app.submit();
     if (action === 'next') app.proceed();
     if (action === 'back-hub') { app.renderHub(); return; }
+    if (action === 'choose-child') { state.chosen = false; app.chooseChild(); return; }
     if (action === 'start-study') {
       app.start({ focus: el.getAttribute('data-focus') || 'quiz', memorizeFirst: el.getAttribute('data-memorize') === '1' });
       return;
@@ -109,8 +125,16 @@
     if (action === 'rate-card') { app.rateCard(el); return; }
     if (action === 'finish-memorize') { app.finishMemorize(); return; }
     if (action === 'review-continue') app.reviewContinue();
-    if (action === 'voice') app.nativeCall('answerVoice', [state.draft ? state.draft.text : '', state.round && state.round.question ? state.round.question.q : '', state.round && state.round.question ? state.round.question.language || '' : '']);
-    if (action === 'handwrite') app.nativeCall('answerInput', [false]);
+    if (action === 'voice') {
+      if (app.isTv()) app.nativeCall('answerVoice', [state.draft ? state.draft.text : '', state.round && state.round.question ? state.round.question.q : '', state.round && state.round.question ? state.round.question.language || '' : '']);
+      else if (app.toggleInlineVoice) app.toggleInlineVoice();
+    }
+    if (action === 'handwrite') {
+      if (app.isTv()) app.nativeCall('answerInput', [false]);
+      else if (app.toggleInlineHandwrite) app.toggleInlineHandwrite();
+    }
+    if (action === 'hw-undo' && app.undoInlineHandwrite) app.undoInlineHandwrite();
+    if (action === 'hw-clear' && app.clearInlineHandwrite) app.clearInlineHandwrite();
     if (action === 'choose-level') app.start(el.getAttribute('data-level'));
     if (action === 'type-answer' && !state.busy) app.nativeCall('answerText', [state.draft ? state.draft.text : '', state.round && state.round.question ? state.round.question.q : '']);
     if (action === 'update-go') { var u = window.currentUpdate; if (u) app.nativeCall('installUpdate', [u.url, u.latest, u.notes || '']); }

@@ -54,7 +54,8 @@ open class DeviceBridge(protected val activity: Activity, private val connection
 
     @JavascriptInterface
     fun deviceInfo(): String = JSONObject().put("platform", if (isTv(activity)) "android-tv" else "android")
-        .put("model", Build.MODEL).put("version", BuildConfig.VERSION_NAME).put("night", TvUi.systemNight(activity)).toString()
+        .put("model", Build.MODEL).put("version", BuildConfig.VERSION_NAME).put("night", TvUi.systemNight(activity))
+        .put("language", Prefs.language(activity)).put("locale", AppLocale.effectiveCode(activity)).toString()
 
     @JavascriptInterface
     fun lanInfo(): String = if (connectionAllowed) DeviceRuntime.connection(activity).toString() else ""
@@ -74,7 +75,7 @@ open class DeviceBridge(protected val activity: Activity, private val connection
     fun askParentPassword() {
         activity.runOnUiThread {
             if (!quizUnlockAllowed()) return@runOnUiThread
-            web?.let { InputSupport.openPassword(activity, it, "输入家长密码，验证后可临时解锁 $QUIZ_UNLOCK_MINUTES 分钟") }
+            web?.let { InputSupport.openPassword(activity, it, activity.getString(R.string.bridge_prompt_quiz_unlock, QUIZ_UNLOCK_MINUTES)) }
         }
     }
 
@@ -107,7 +108,7 @@ open class DeviceBridge(protected val activity: Activity, private val connection
     @JavascriptInterface
     fun askSettingsPassword() {
         activity.runOnUiThread {
-            web?.let { InputSupport.openPassword(activity, it, "输入管理密码，验证后可临时进入系统设置 2 分钟") }
+            web?.let { InputSupport.openPassword(activity, it, activity.getString(R.string.bridge_prompt_settings_unlock)) }
         }
     }
 
@@ -261,6 +262,14 @@ open class DeviceBridge(protected val activity: Activity, private val connection
     fun answerVoice(draft: String, prompt: String, language: String) {
         activity.runOnUiThread { web?.let { InputSupport.openVoice(activity, it, draft, prompt, SpeechReader.recognitionLanguage(language)) } }
     }
+
+    @JavascriptInterface
+    fun toggleInlineVoice(language: String) {
+        activity.runOnUiThread { web?.let { InlineVoiceInput.toggle(activity, it, language) } }
+    }
+
+    @JavascriptInterface
+    fun stopInlineVoice() { InlineVoiceInput.cancel() }
 
     companion object {
         /** 锁定页家长验证后临时解锁的分钟数 */

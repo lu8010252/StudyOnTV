@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">题了个题·家长端</string>
+    <string name="brand_short">题了个题</string>
+
+    <!-- Common -->
+    <string name="common_cancel">取消</string>
+    <string name="common_back">返回</string>
+    <string name="common_retry">重试</string>
+    <string name="common_refresh">刷新</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">语言</string>
+    <string name="lang_dialog_title">应用语言</string>
+    <string name="lang_follow_system">跟随系统</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">添加设备</string>
+    <string name="home_section_devices">设备</string>
+    <string name="home_no_wifi">未连接 Wi-Fi</string>
+    <string name="home_scanning">寻找设备中…</string>
+    <string name="home_online_count">在线 %1$d 台</string>
+    <string name="home_total_count">共 %1$d 台</string>
+    <string name="home_empty_title">暂未找到设备</string>
+    <string name="home_manual_ip_btn">手动输入 IP</string>
+    <string name="home_badge_online">在线</string>
+    <string name="home_badge_offline">离线</string>
+    <string name="home_badge_pinned">置顶</string>
+    <string name="home_type_tv">电视</string>
+    <string name="home_type_mobile">平板/手机</string>
+    <string name="home_questions_count">%1$d 题</string>
+    <string name="home_manual_dialog_title">添加设备</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP 或域名，如 192.168.1.88</string>
+    <string name="home_manual_connect">连接</string>
+    <string name="home_manual_err_local">仅支持局域网 IP</string>
+    <string name="home_manual_err_any">请输入有效 IP 或域名</string>
+    <string name="home_connecting">正在连接 %1$s…</string>
+    <string name="home_connected">已连上「%1$s」</string>
+    <string name="home_connect_failed">连不上 %1$s，请确认设备已打开「题了个题」</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">复制网址</string>
+    <string name="console_offline_title">连不上「%1$s」</string>
+    <string name="console_offline_desc">请确认设备已打开「题了个题」且网络畅通</string>
+    <string name="console_fix_perms">修复权限</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">无线安装</string>
+    <string name="adb_section_target">目标设备</string>
+    <string name="adb_section_action">操作</string>
+    <string name="adb_guide_title">如何开启设备调试</string>
+    <string name="adb_ip_label">设备 IP</string>
+    <string name="adb_ip_hint">如 192.168.31.66</string>
+    <string name="adb_scan_btn">扫描设备</string>
+    <string name="adb_mode_install">安装并配权限</string>
+    <string name="adb_mode_fix">仅修权限</string>
+    <string name="adb_version_label">版本</string>
+    <string name="adb_src_tv">电视 / 盒子版</string>
+    <string name="adb_src_mobile">手机 / 平板版</string>
+    <string name="adb_src_local">本地安装包…</string>
+    <string name="adb_local_selected">已选：%1$s</string>
+    <string name="adb_btn_start_install">开始安装</string>
+    <string name="adb_btn_start_fix">开始修复</string>
+    <string name="adb_btn_running">执行中…</string>
+    <string name="adb_progress_title">进度</string>
+    <string name="adb_approval_banner">请在设备上点「一律允许」</string>
+    <string name="adb_open_console">进入后台</string>
+    <string name="adb_candidate_not_installed"> · 未安装</string>
+    <string name="adb_toast_filled">已填入 %1$s</string>
+    <string name="adb_state_running">进行中</string>
+    <string name="adb_state_ok">完成</string>
+    <string name="adb_state_warn">注意</string>
+    <string name="adb_state_fail">失败</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">新版本 v%1$s</string>
+    <string name="updater_current_and_notes">当前 v%1$s\n\n%2$s\n\n下载后直接覆盖安装，已存设备不会丢失。</string>
+    <string name="updater_default_notes">体验优化与问题修复</string>
+    <string name="updater_btn_download_pgyer">去蒲公英下载</string>
+    <string name="updater_btn_download">去下载</string>
+    <string name="updater_btn_later">稍后</string>
+    <string name="updater_btn_details">详情</string>
+    <string name="updater_btn_dismiss">忽略</string>
+    <string name="updater_badge_available">可更新</string>
+    <string name="updater_keep_devices">覆盖安装不丢已存设备</string>
+    <string name="updater_no_browser_copied">未找到浏览器，已复制下载链接</string>
+</resources>

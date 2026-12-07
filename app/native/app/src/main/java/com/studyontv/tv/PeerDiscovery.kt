@@ -339,6 +339,7 @@ object PeerDiscovery {
      * 即使 18099 监听端口因权限/占用降级，也能通过临时 UDP 端口完成主动扫描。
      */
     fun scan(timeoutMs: Long = 700L): List<PeerInfo> {
+        MdnsDiscovery.refresh()
         val waitMs = timeoutMs.coerceIn(100L, 3000L)
         val discoverBytes = encodeDiscoverPacket()
         val selfBytes = try { buildSelfPacket() } catch (_: Exception) { null }

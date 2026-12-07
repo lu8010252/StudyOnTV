@@ -47,9 +47,20 @@ assert.equal(keepAliveChecks(broken).find(item=>item.id==='listener')?.level,'un
 const tvNoA11y:any={...tv,monitor:{...tv.monitor,usage:true,accessibility:false,accessibilityEnabled:false}};
 const tvNoA11yCheck=keepAliveChecks(tvNoA11y).find(item=>item.id==='accessibility');
 assert.equal(tvNoA11yCheck?.level,'unknown');
-assert.match(tvNoA11yCheck?.detail||'',/可以忽略/);
+assert.match(tvNoA11yCheck?.detail||'',/无障碍自愈/);
 assert.equal(keepAliveSummary(tvNoA11y).level,'unknown');
 assert.equal(keepAliveChecks({...broken,flavor:'tv'}).find(item=>item.id==='accessibility')?.level,'unknown');
+
+// #222：无障碍断开时显示自愈授权状态；未授权要给出 ADB 命令
+assert.equal(keepAliveChecks(healthy).some(item=>item.id==='guard'),false);
+const tvNoA11yNoWss:any={...tvNoA11y,keepalive:{...tvNoA11y.keepalive,writeSecureSettings:false}};
+const guardItem=keepAliveChecks(tvNoA11yNoWss).find(item=>item.id==='guard');
+assert.equal(guardItem?.level,'unknown');
+assert.match(guardItem?.detail||'',/WRITE_SECURE_SETTINGS/);
+const tvNoA11yWss:any={...tvNoA11y,keepalive:{...tvNoA11y.keepalive,writeSecureSettings:true}};
+assert.equal(keepAliveChecks(tvNoA11yWss).find(item=>item.id==='guard')?.level,'ok');
+// 手机/平板版无障碍未开时已有系统设置引导，不展示带电视包名的 ADB 自愈命令
+assert.equal(keepAliveChecks(broken).some(item=>item.id==='guard'),false);
 
 const stale:any={...healthy,monitor:{...healthy.monitor,lastTickSeconds:42}};
 assert.match(keepAliveChecks(stale).find(item=>item.id==='service')?.detail||'',/42/);

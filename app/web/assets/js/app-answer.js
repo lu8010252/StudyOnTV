@@ -5,9 +5,10 @@
   var all = app.all;
   var state = app.state;
   var rt = app.rt;
+  var T = function (k, p) { return window.SOTV_T ? window.SOTV_T(k, p) : k; };
 
-  var PRAISE = ['太棒了！', '答对啦！', '完全正确！', '真厉害！', '好样的，继续保持！', '漂亮！你越来越熟练了'];
-  var ENCOURAGE = ['没关系，记住正确答案就好', '差一点点，下一题加油！', '错误也是学习的一部分', '别灰心，再接再厉！'];
+  function defaultPraise() { return [T('feedback.praise1'), T('feedback.praise2'), T('feedback.praise3'), T('feedback.praise4'), T('feedback.praise5'), T('feedback.praise6')]; }
+  function defaultEncourage() { return [T('feedback.encourage1'), T('feedback.encourage2'), T('feedback.encourage3'), T('feedback.encourage4')]; }
 
   function phrase(list, fallback) {
     var pool = (list && list.length ? list : fallback).filter(function (v) { return v && String(v).trim(); });
@@ -33,8 +34,8 @@
     if (state.busy || !state.round || app.questionInputBlocked()) return;
     var round = state.round, item = round.question, written = $('writtenAnswer');
     // 必听题：一次都没播过不让提交，避免不看听力直接猜
-    if (item.listenRequired && item.listen && app.listenLeft(item) === app.listenCap(item)) { app.toast('请先播放听力再作答'); return; }
-    if (written ? (!written.value.trim() && !state.draft.drawing) : !state.selected.length) { app.toast('请先填写或选择答案'); return; }
+    if (item.listenRequired && item.listen && app.listenLeft(item) === app.listenCap(item)) { app.toast(T('quiz.listenRequiredToast')); return; }
+    if (written ? (!written.value.trim() && !state.draft.drawing) : !state.selected.length) { app.toast(T('quiz.fillRequiredToast')); return; }
     state.busy = true;
     app.request('/api/quiz/answer', { roundId: round.id, nonce: round.nonce, selections: state.selected, text: written ? written.value : '', drawing: state.draft ? state.draft.drawing : '' }, function (error, result) {
       if (error) {
@@ -43,7 +44,7 @@
           app.clearRound();
           state.round = null;
           hideFeedback();
-          app.toast('题目已更新，正在加载最新题目');
+          app.toast(T('quiz.questionUpdatedToast'));
           app.start(state.lastStartOpts);
           return;
         }
@@ -79,10 +80,10 @@
   function showFeedback(result, item, written) {
     app.clearNextTimer(); state.feedbackAutoAt = null;
     var box = $('qFeedback'), c = state.config, right = !!result.correct;
-    var title = right ? phrase(c.praisePhrases, PRAISE) : phrase(c.encouragePhrases, ENCOURAGE);
+    var title = right ? phrase(c.praisePhrases, defaultPraise()) : phrase(c.encouragePhrases, defaultEncourage());
     var streakCount = (result.next && result.next.streak) || result.streak || 0;
-    if (right && streakCount >= 3) title = '🔥 连续答对 ' + streakCount + ' 题！' + title;
-    if (result.repeatedQuestion) title += ' · 当前范围只有这一题，继续练习';
+    if (right && streakCount >= 3) title = T('feedback.streakPrefix', { count: streakCount, title: title });
+    if (result.repeatedQuestion) title += T('feedback.repeatedSuffix');
     var answer = '';
     if (!right) {
       if (written) answer = result.answerText;
@@ -92,13 +93,13 @@
     $('fbIcon').textContent = right ? '✓' : '!';
     $('fbTitle').textContent = title;
     if (answer) {
-      if (window.SOTV_RICH) window.SOTV_RICH($('fbAnswer'), '正确答案：' + answer);
-      else $('fbAnswer').textContent = '正确答案：' + answer;
+      if (window.SOTV_RICH) window.SOTV_RICH($('fbAnswer'), T('feedback.answerPrefix') + answer);
+      else $('fbAnswer').textContent = T('feedback.answerPrefix') + answer;
     } else {
       $('fbAnswer').innerHTML = '';
     }
-    if (window.SOTV_RICH && result.tip) window.SOTV_RICH($('fbTip'), '解析：' + result.tip);
-    else $('fbTip').textContent = result.tip ? '解析：' + result.tip : '';
+    if (window.SOTV_RICH && result.tip) window.SOTV_RICH($('fbTip'), T('feedback.tipPrefix') + result.tip);
+    else $('fbTip').textContent = result.tip ? T('feedback.tipPrefix') + result.tip : '';
     // 作答后自动朗读：按朗读范围读正确答案，并且只要有解析就统一朗读解析
     if (state.speech && state.speech.autoRead) {
       var fbParts = [];
@@ -115,7 +116,7 @@
     if (fbRead) fbRead.style.display = app.canRead() ? '' : 'none';
     var go = $('fbNext');
     state.feedbackUntil = Date.now() + ((result.status && result.status.feedbackSeconds) || 0) * 1000;
-    go.textContent = result.finished ? '查看结果' : '继续';
+    go.textContent = result.finished ? T('feedback.viewResult') : T('common.continue');
     updateFeedbackClock();
     go.className = 'btn ' + (right ? 'btn-primary' : 'btn-danger') + ' focusable';
     // 选项已经作答，焦点留在“继续”上（反馈层展开时跳过被遮挡的页脚按钮）
@@ -139,7 +140,7 @@
     if (!state.feedback) return;
     var seconds = Math.max(0, Math.ceil(((state.feedbackUntil || 0) - Date.now()) / 1000)), go = $('fbNext');
     go.disabled = seconds > 0;
-    go.textContent = seconds > 0 ? '查看解析 · ' + seconds + ' 秒' : state.feedback.finished ? '查看结果' : '继续';
+    go.textContent = seconds > 0 ? T('feedback.reviewWait', { seconds: seconds }) : state.feedback.finished ? T('feedback.viewResult') : T('common.continue');
     if (seconds === 0 && state.feedbackAutoAt != null && Date.now() >= state.feedbackAutoAt &&
         state.screen === 'quiz' && !rt.pagePaused && !document.hidden) proceed();
   }
@@ -171,38 +172,38 @@
         app.loadState();
         app.show('lock');
         app.icon($('lockIcon'), 'check');
-        $('lockTitle').textContent = result.passed === false ? '本组练习结束' : '本组闯关完成 🎉';
+        $('lockTitle').textContent = result.passed === false ? T('feedback.roundEnded') : T('feedback.roundCompleted');
         $('lockDesc').textContent = result.passed === false
-          ? '错题已自动加入复习本，先背一遍解析再挑战更容易拿满分！'
-          : (prevRound && prevRound.focus === 'wrong' ? '错题巩固完成！坚持复习就不容易再错啦' : '干得漂亮！你的记忆掌握度又提升了一截');
+          ? T('feedback.roundFailedDesc')
+          : (prevRound && prevRound.focus === 'wrong' ? T('feedback.wrongClearedDesc') : T('feedback.roundPassedDesc'));
         $('lockNote').textContent = '';
         var againFocus = (prevRound && prevRound.focus) || 'quiz';
         var againMem = prevRound && prevRound.focus === 'wrong' ? ' data-memorize="1"' : '';
-        $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="back-hub">返回学习中心</button>' +
-          '<button class="btn btn-ghost focusable" data-action="start-study" data-focus="' + againFocus + '"' + againMem + '>再来一组</button>' +
-          '<button class="btn btn-ghost focusable" data-action="home">返回桌面</button>';
+        $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="back-hub">' + T('common.backHub') + '</button>' +
+          '<button class="btn btn-ghost focusable" data-action="start-study" data-focus="' + againFocus + '"' + againMem + '>' + T('card.anotherRound') + '</button>' +
+          '<button class="btn btn-ghost focusable" data-action="home">' + T('common.backHome') + '</button>';
         app.focusDefault();
         return;
       }
       if (result.passed) {
-        if (result.status && result.status.reason) { app.lock(result.status.reason); app.toast('奖励已保存，达到可用时段后使用'); return; }
+        if (result.status && result.status.reason) { app.lock(result.status.reason); app.toast(T('feedback.rewardSavedToast')); return; }
         var reward = Math.round((result.rewardMinutes || 0) * 10) / 10;
         state.lockReason = '';
-        app.show('lock'); $('lockTitle').textContent = '任务完成'; app.icon($('lockIcon'), 'check');
-        $('lockDesc').textContent = reward > 0 ? '已解锁 ' + reward + ' 分钟' : '今天的时间额度已经领满，先使用已有的时间吧';
+        app.show('lock'); $('lockTitle').textContent = T('feedback.taskDoneTitle'); app.icon($('lockIcon'), 'check');
+        $('lockDesc').textContent = reward > 0 ? T('feedback.unlockedMinutes', { minutes: reward }) : T('feedback.quotaFullDesc');
         var pb = result.status && result.status.points;
         $('lockNote').textContent = pb && pb.enabled && pb.balance >= 0 ? '星星屋积分 ' + pb.balance + '（今天已得 ' + pb.today + '）' : '';
-        $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="resume">开始使用</button>';
+        $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="resume">' + T('feedback.startUsing') + '</button>';
         app.focusDefault();
         // 解锁后回到解题前正在看的应用，不要跳回桌面（#68 / #74）
         rt.resumeTimer = window.setTimeout(function () {
           rt.resumeTimer = null;
           if (state.screen === 'lock' && !state.lockReason) app.nativeCall('resumePrevious');
         }, 2500);
-      } else { app.toast('本组未通过，再试一组'); app.start(state.lastStartOpts); }
+      } else { app.toast(T('feedback.roundNotPassedToast')); app.start(state.lastStartOpts); }
     } else if (result.next) {
       state.round = result.next; app.renderQuestion();
-      if (result.repeatedQuestion) app.toast('当前范围只有这一题，继续练习');
+      if (result.repeatedQuestion) app.toast(T('feedback.repeatedToast'));
     }
     else app.quizEmpty(result.quizEmptyMessage);
   }
@@ -210,21 +211,21 @@
   function reviewed(result) {
     state.awaiting = false; state.reviewed = true; state.review = result;
     app.show('lock'); app.icon($('lockIcon'), result.result.correct ? 'check' : 'pencil');
-    $('lockTitle').textContent = '批改完成 · ' + result.score + ' 分';
-    $('lockDesc').textContent = result.feedback || '已保存本次批改结果';
-    $('lockNote').textContent = result.result.correct ? '本题通过' : '查看反馈后继续练习';
-    $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="review-continue">' + (result.result.finished && result.result.passed && !app.isPureStudyMode() ? '继续使用' : '继续答题') + '</button>';
+    $('lockTitle').textContent = T('review.gradedTitle', { score: result.score });
+    $('lockDesc').textContent = result.feedback || T('review.gradedSaved');
+    $('lockNote').textContent = result.result.correct ? T('review.passed') : T('review.continueAfterFeedback');
+    $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="review-continue">' + (result.result.finished && result.result.passed && !app.isPureStudyMode() ? T('review.continueUsing') : T('review.continueQuiz')) + '</button>';
     if (window.SOTV_MATH) window.SOTV_MATH($('lockDesc'));
     app.focusDefault();
   }
 
   function pending(id) {
     state.awaiting = true; state.reviewed = false;
-    app.show('lock'); app.icon($('lockIcon'), 'check'); $('lockTitle').textContent = '答案已保存';
-    $('lockDesc').textContent = '等待家长或 AI 批改，通过后继续任务';
+    app.show('lock'); app.icon($('lockIcon'), 'check'); $('lockTitle').textContent = T('review.savedTitle');
+    $('lockDesc').textContent = T('review.pendingDesc');
     $('lockNote').textContent = '';
-    $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">查看批改结果</button><button class="btn btn-ghost focusable" data-action="skip-review">先跳过这题</button>' +
-      (app.isHubAvailable() ? '<button class="btn btn-ghost focusable" data-action="back-hub">返回学习中心</button>' : '');
+    $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">' + T('review.checkResult') + '</button><button class="btn btn-ghost focusable" data-action="skip-review">' + T('review.skip') + '</button>' +
+      (app.isHubAvailable() ? '<button class="btn btn-ghost focusable" data-action="back-hub">' + T('common.backHub') + '</button>' : '');
     app.focusDefault();
   }
 
@@ -259,7 +260,7 @@
     var feedback = state.feedback;
     if (readItem && readItem.listen) {
       if (!feedback) {
-        if (!app.playListen(readItem)) app.toast('这道题的听力已经播放完 ' + app.listenCap(readItem) + ' 次');
+        if (!app.playListen(readItem)) app.toast(T('quiz.listenExhausted', { cap: app.listenCap(readItem) }));
         return;
       }
       var listenParts = [];

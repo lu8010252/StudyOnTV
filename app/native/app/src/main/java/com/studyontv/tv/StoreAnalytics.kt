@@ -174,8 +174,10 @@ internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObj
             if (lastCorrect == 0) wrongCount++
 
             val isMastered = hasProgress && intervalDays >= 21
-            if (!hasProgress) {
+            if (!hasProgress && answered == 0) {
                 unseen++
+            } else if (!hasProgress) {
+                learning++
             } else {
                 when {
                     intervalDays <= 1L -> learning++

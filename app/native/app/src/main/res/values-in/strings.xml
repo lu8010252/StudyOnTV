@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · TV</string>
+    <string name="navigation_unavailable">Sedang tidak tersedia</string>
+    <string name="accessibility_label">Penjaga Waktu Layar StudyOnTV</string>
+    <string name="notification_listener_label">StudyOnTV · Pemulihan Latar Belakang (Tidak membaca notifikasi)</string>
+    <string name="accessibility_desc">Mengelola waktu layar di TV, ponsel, dan tablet, menampilkan tugas belajar saat waktu habis, serta memfilter tombol Beranda/Terbaru pada layar belajar terkunci. Hanya memantau perpindahan aplikasi dan tombol; tidak pernah membaca isi layar.</string>
+
+    <!-- Common -->
+    <string name="common_back">Kembali</string>
+    <string name="common_cancel">Batal</string>
+    <string name="common_retry">Coba Lagi</string>
+    <string name="common_no_thanks">Lain kali</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">Terjadi crash pada sesi sebelumnya</string>
+    <string name="crash_dialog_message">Izinkan mengunggah laporan crash untuk membantu perbaikan?\n\nTermasuk: jejak error, model perangkat, versi Android, versi aplikasi\nTidak termasuk: soal, kata sandi admin, riwayat belajar, IP LAN\n\nLog diunggah ke server pengembang dan dapat dinonaktifkan kapan saja di Pengaturan → Laporan Crash.</string>
+    <string name="crash_dialog_agree">Setuju &amp; Unggah</string>
+    <string name="crash_toast_uploading">Mengunggah log crash, terima kasih!</string>
+    <string name="crash_toast_recorded">Persetujuan disimpan. Atur URL unggahan di Pengaturan untuk mengaktifkan.</string>
+    <string name="webview_missing_title">System WebView tidak tersedia di perangkat ini</string>
+    <string name="webview_missing_pair_title">Tidak dapat membuka halaman koneksi bawaan (System WebView hilang)</string>
+    <string name="webview_missing_body">Firmware perangkat ini tidak memiliki Android System WebView sehingga tidak dapat menampilkan halaman bawaan.\n\nCara memperbaiki:\n1. Instal \"Android System WebView\" dari toko aplikasi TV atau melalui USB, lalu ketuk Coba Lagi;\n2. Panel admin orang tua tetap berfungsi—buka URL LAN dari browser ponsel.</string>
+    <string name="webview_missing_lan_hint">\n\nURL admin orang tua: %1$s/admin</string>
+    <string name="webview_retry_btn">Coba Muat Ulang</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">Pengelolaan Waktu Layar</string>
+    <string name="onboard_title">Berikan beberapa izin,\nmunculkan tugas belajar otomatis saat waktu habis</string>
+    <string name="onboard_subtitle">Semua pengaturan dapat diubah nanti di Pengaturan Orang Tua. Hanya izin Tampil di Atas Aplikasi Lain yang wajib untuk memulai; izin lain meningkatkan akurasi.</string>
+    <string name="onboard_btn_finish_parent">Selesai, Buka Pengaturan Orang Tua</string>
+    <string name="onboard_btn_start_study">Mulai Belajar Dulu</string>
+    <string name="onboard_btn_study_only">Kuis &amp; Flashcard Saja (Tanpa izin)</string>
+    <string name="onboard_section_perms">Izin</string>
+    <string name="onboard_perm_overlay_title">Tampil di Atas Aplikasi Lain</string>
+    <string name="onboard_perm_overlay_desc">Tampilkan layar belajar di atas aplikasi lain saat waktu habis</string>
+    <string name="onboard_perm_a11y_title">Layanan Aksesibilitas</string>
+    <string name="onboard_perm_a11y_desc_tv">Mendeteksi perpindahan aplikasi dengan cepat (tidak didukung di sebagian TV)</string>
+    <string name="onboard_perm_a11y_desc_mobile">Mendeteksi perpindahan aplikasi dengan cepat</string>
+    <string name="onboard_perm_notify_access_title">Akses Notifikasi</string>
+    <string name="onboard_perm_notify_access_desc">Membantu pemulihan setelah pembersihan sistem; tidak pernah membaca isi notifikasi</string>
+    <string name="onboard_perm_usage_title">Akses Penggunaan</string>
+    <string name="onboard_perm_usage_desc">Hanya mengukur waktu yang dihabiskan di aplikasi lain</string>
+    <string name="onboard_perm_battery_title">Berjalan di Latar Belakang</string>
+    <string name="onboard_perm_battery_desc">Nonaktifkan pengoptimalan baterai agar tidak dihentikan sistem</string>
+    <string name="onboard_perm_uninstall_title">Perlindungan Hapus Instalasi</string>
+    <string name="onboard_perm_uninstall_desc">Mencegah anak menghapus aplikasi langsung; orang tua dapat menonaktifkan kapan saja</string>
+    <string name="onboard_perm_uninstall_unsupported">Perangkat ini tidak mendukung Admin Perangkat untuk perlindungan hapus instalasi</string>
+    <string name="onboard_perm_notify_title">Notifikasi</string>
+    <string name="onboard_perm_notify_desc">Tampilkan notifikasi aktif \"Penjaga waktu layar aktif\"</string>
+    <string name="onboard_open_sys_settings_title">Buka Pengaturan Sistem</string>
+    <string name="onboard_open_sys_settings_desc">Buka pengaturan sistem lengkap jika menu izin tersembunyi</string>
+    <string name="onboard_battery_hint_tv">Sebagian TV tidak memiliki \"Pengoptimalan baterai\"—aktifkan Mulai Otomatis di Pengelola Aplikasi Sistem.</string>
+    <string name="onboard_battery_hint_mobile">Sebagian ponsel juga memerlukan pengaktifan \"Mulai otomatis\" atau \"Aktivitas latar belakang\" di Pengaturan Sistem.</string>
+    <string name="onboard_toast_open_settings">Silakan atur izin di Pengaturan Sistem</string>
+    <string name="onboard_toast_no_sys_settings">Halaman pengaturan sistem tidak ditemukan di perangkat ini; berikan izin melalui ADB dari komputer</string>
+    <string name="onboard_toast_no_notify_settings">Halaman \"Akses Notifikasi\" tidak ada di perangkat ini. Aktifkan via ADB:\n%1$s</string>
+    <string name="onboard_toast_service_not_started">Layanan latar belakang belum berjalan; Anda tetap dapat melanjutkan belajar</string>
+    <string name="onboard_status_on">Aktif</string>
+    <string name="onboard_status_off">Mati</string>
+    <string name="onboard_status_enable">Aktifkan</string>
+    <string name="onboard_mode_study_only_title">Mode Belajar Saja</string>
+    <string name="onboard_mode_study_only_desc">Ketuk Selesai atau Mulai Belajar untuk mengaktifkan kembali pengelolaan waktu layar</string>
+    <string name="onboard_mode_ready_title">Siap</string>
+    <string name="onboard_mode_ready_desc">Layar belajar akan muncul otomatis dengan penghitungan waktu yang akurat</string>
+    <string name="onboard_mode_basic_title">Siap Dasar</string>
+    <string name="onboard_mode_basic_desc">Melacak waktu layar menyala setelah meninggalkan layar belajar</string>
+    <string name="onboard_mode_usage_only_title">Dapat Melacak Penggunaan</string>
+    <string name="onboard_mode_usage_only_desc">Aktifkan izin Tampil di Atas Aplikasi Lain agar layar belajar muncul saat waktu habis</string>
+    <string name="onboard_mode_not_ready_title">Belum Diaktifkan</string>
+    <string name="onboard_mode_not_ready_desc">Aktifkan minimal izin Tampil di Atas Aplikasi Lain</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">Ubah Kata Sandi Admin</string>
+    <string name="parent_title_set_pwd">Atur Kata Sandi Admin</string>
+    <string name="parent_title_verify">Verifikasi Orang Tua</string>
+    <string name="parent_desc_set_pwd">Buat kata sandi 6–64 karakter. Diperlukan untuk menghubungkan perangkat, membuka panel admin, atau memanggil API.</string>
+    <string name="parent_desc_verify">Masukkan kata sandi admin Anda</string>
+    <string name="parent_hint_new_pwd">Kata sandi baru</string>
+    <string name="parent_hint_pwd">Kata sandi admin</string>
+    <string name="parent_hint_confirm_pwd">Masukkan ulang kata sandi</string>
+    <string name="parent_err_pwd_mismatch">Kata sandi harus 6–64 karakter dan sama di kedua kolom</string>
+    <string name="parent_btn_verifying">Memverifikasi…</string>
+    <string name="parent_btn_save_pwd">Simpan Kata Sandi</string>
+    <string name="parent_btn_verify_open">Verifikasi &amp; Buka Halaman Koneksi</string>
+    <string name="parent_err_wrong_pwd">Kata sandi salah. Setelah 5 kali gagal, tunggu 1 menit.</string>
+    <string name="parent_btn_back_quiz">Kembali ke Kuis</string>
+    <string name="parent_setup_tip_tv">Nanti, tekan tombol Atas di remote 5 kali dengan cepat di bagian atas layar belajar untuk membuka kembali menu ini.</string>
+    <string name="parent_setup_tip_mobile">Nanti, ketuk judul di kiri atas 5 kali pada layar belajar untuk membuka kembali menu ini.</string>
+    <string name="parent_no_file_picker">Pemilih file tidak tersedia di perangkat ini. Buka panel admin dari browser ponsel atau komputer untuk mengimpor.</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">Versi Baru Telah Diunduh</string>
+    <string name="update_found_title">Versi Baru Tersedia</string>
+    <string name="update_current_version">Saat ini v%1$s</string>
+    <string name="update_force_suffix"> · Wajib diperbarui untuk melanjutkan</string>
+    <string name="update_release_notes">Yang Baru</string>
+    <string name="update_btn_now">Perbarui Sekarang</string>
+    <string name="update_btn_install_now">Instal Sekarang</string>
+    <string name="update_btn_later">Nanti</string>
+    <string name="update_btn_manual">Unduh Manual</string>
+    <string name="update_btn_retry_install">Coba Instal Lagi</string>
+    <string name="update_btn_allow_install">Izinkan Instalasi Aplikasi</string>
+    <string name="update_btn_installing">Menginstal…</string>
+    <string name="update_status_pre_ready">Pemasang sudah diunduh. Pembaruan tetap menjaga semua soal dan pengaturan.</string>
+    <string name="update_status_default">Pembaruan tetap menjaga semua soal dan pengaturan Anda.</string>
+    <string name="update_status_no_browser">Tidak ada browser di perangkat ini. Buka %1$s dari ponsel atau komputer.</string>
+    <string name="update_status_install_err">%1$s. Ketuk \"Perbarui Sekarang\" untuk mencoba lagi, atau gunakan \"Unduh Manual\".</string>
+    <string name="update_status_need_perm">Sistem ini memblokir pembaruan mandiri secara default. Izinkan StudyOnTV menginstal aplikasi terlebih dahulu.</string>
+    <string name="update_status_waiting_system">Menunggu sistem menyelesaikan instalasi…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">Memuat video edukasi…</string>
+    <string name="video_expired">Tugas video diperbarui; silakan mulai ulang</string>
+    <string name="video_remaining">Video Edukasi · tersisa %1$d dtk</string>
+    <string name="video_done_ready">Selesai! Anda dapat mengklaim waktu menonton sekarang</string>
+    <string name="video_task_error">Kesalahan tugas video</string>
+    <string name="video_err_audio_only">Audio berputar tanpa gambar: TV ini mungkin tidak mendukung codec tersebut. Gunakan tautan langsung MP4 H.264 atau beralih ke mode Kuis.</string>
+    <string name="video_err_not_started">Video tidak mulai diputar. Pastikan URL adalah tautan langsung MP4 yang dapat diakses dari TV ini.</string>
+    <string name="video_err_timeout">Waktu pemuatan video habis. Periksa URL langsung MP4 dan koneksi jaringan.</string>
+    <string name="video_err_no_picture">Gambar video tidak terdeteksi; pemutaran dihentikan. Gunakan tautan langsung MP4 H.264 atau beralih ke mode Kuis.</string>
+    <string name="video_err_playback">Tidak dapat memutar video (kesalahan %1$d/%2$d). Periksa URL video langsung atau beralih ke mode Kuis.</string>
+    <string name="video_btn_claim">Selesai &amp; Klaim Waktu Menonton</string>
+    <string name="video_err_local_only">Edisi privasi Local-Only hanya mengizinkan pemutaran video edukasi lokal atau LAN.</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">Penjaga Waktu Layar</string>
+    <string name="notif_channel_alert">Pengingat Belajar</string>
+    <string name="notif_fg_title">StudyOnTV · Penjaga Waktu Layar Aktif</string>
+    <string name="notif_fg_text">Ketuk untuk membuka tugas belajar</string>
+    <string name="notif_cap_title">Penjaga waktu layar belum aktif</string>
+    <string name="notif_cap_text">Izin Tampil di Atas Aplikasi Lain belum diberikan; penghitung waktu dan kunci tidak akan berfungsi. Ketuk untuk mengaktifkan.</string>
+    <string name="notif_overlay_revoked_title">Izin Tampil di Atas Aplikasi Lain hilang; kunci mungkin berhenti</string>
+    <string name="notif_overlay_revoked_text">Batas waktu layar berisiko dilewati. Ketuk untuk memberikan kembali izin overlay.</string>
+    <string name="notif_a11y_lost_title">Layanan aksesibilitas mati; kunci mungkin berhenti</string>
+    <string name="notif_a11y_lost_text">Batas waktu layar berisiko dilewati. Ketuk untuk mengaktifkan kembali Aksesibilitas.</string>
+    <string name="notif_fallback_title">Waktunya belajar</string>
+    <string name="notif_fallback_text">Tidak dapat memunculkan layar belajar (%1$s). Ketuk di sini untuk memulai.</string>
+    <string name="uninstall_disable_warning">Menonaktifkan ini memungkinkan StudyOnTV dihapus dan menghentikan pengelolaan waktu layar. Pastikan Anda adalah orang tua.</string>
+    <string name="uninstall_add_explanation">Jika aktif, anak tidak dapat menghapus StudyOnTV secara langsung. Orang tua harus menonaktifkannya di sini terlebih dahulu.</string>
+    <string name="bridge_prompt_quiz_unlock">Masukkan kata sandi orang tua untuk membuka kunci sementara selama %1$d menit</string>
+    <string name="bridge_prompt_settings_unlock">Masukkan kata sandi admin untuk mengizinkan Pengaturan Sistem sementara selama 2 menit</string>
+</resources>

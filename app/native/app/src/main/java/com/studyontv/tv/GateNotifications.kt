@@ -11,11 +11,12 @@ import android.os.SystemClock
 
 /** 尽早进入前台服务：Android 8+ 要求 startForegroundService 后 5 秒内必须调用 startForeground，绝不能放在数据库初始化后面（#166） */
 internal fun GateService.enterForegroundNotification() {
+    val loc = AppLocale.wrap(this)
     val channelId = "sotv_gate"
     if (Build.VERSION.SDK_INT >= 26 && !foregroundChannelCreated) {
         runCatching {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            manager?.createNotificationChannel(NotificationChannel(channelId, "使用时间管理", NotificationManager.IMPORTANCE_LOW))
+            manager?.createNotificationChannel(NotificationChannel(channelId, loc.getString(R.string.notif_channel_guard), NotificationManager.IMPORTANCE_LOW))
             foregroundChannelCreated = true
         }
     }
@@ -24,7 +25,7 @@ internal fun GateService.enterForegroundNotification() {
     }.getOrNull()
     val notification = runCatching {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
-        builder.setContentTitle("题了个题 · 使用时间管理中").setContentText("点击打开学习任务")
+        builder.setContentTitle(loc.getString(R.string.notif_fg_title)).setContentText(loc.getString(R.string.notif_fg_text))
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .apply { if (pi != null) setContentIntent(pi) }
             .setOngoing(true).build()
@@ -60,15 +61,16 @@ internal fun GateService.trackCapabilityImpl(monitoring: Boolean, now: Long) {
     capabilityMissingNotified = true
     Diag.warn("Gate", "no capability: 悬浮窗/无障碍/使用情况访问全部缺失 → 计时与拦截都不会生效，已提示家长")
     try {
+        val loc = AppLocale.wrap(this)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "sotv_gate_alert"
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
-            NotificationChannel(channelId, "学习提醒", NotificationManager.IMPORTANCE_HIGH))
+            NotificationChannel(channelId, loc.getString(R.string.notif_channel_alert), NotificationManager.IMPORTANCE_HIGH))
         val pi = PendingIntent.getActivity(this, 6, Intent(this, OnboardingActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
-        manager.notify(1006, builder.setContentTitle("使用时间管理还没生效")
-            .setContentText("缺少悬浮窗权限，计时和答题拦截都不会生效，请点此开启")
+        manager.notify(1006, builder.setContentTitle(loc.getString(R.string.notif_cap_title))
+            .setContentText(loc.getString(R.string.notif_cap_text))
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentIntent(pi)
             .setAutoCancel(true).setOnlyAlertOnce(true).build())
     } catch (e: Exception) { Diag.error("Gate", "cannot notify missing capability", e) }
@@ -96,15 +98,16 @@ internal fun GateService.checkOverlayPermissionImpl() {
             Diag.warn("Gate", "overlay permission was revoked by system")
             BuglyInit.reportPermissionLost("SYSTEM_ALERT_WINDOW", "revoked by system firmware")
             try {
+                val loc = AppLocale.wrap(this)
                 val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 val channelId = "sotv_gate_alert"
                 if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
-                    NotificationChannel(channelId, "学习提醒", NotificationManager.IMPORTANCE_HIGH))
+                    NotificationChannel(channelId, loc.getString(R.string.notif_channel_alert), NotificationManager.IMPORTANCE_HIGH))
                 val pi = PendingIntent.getActivity(this, 2, Intent(this, OnboardingActivity::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
-                manager.notify(1003, builder.setContentTitle("悬浮窗权限缺失，答题拦截可能已停止")
-                    .setContentText("孩子可能已绕过时间限制，请点此重新授权悬浮窗")
+                manager.notify(1003, builder.setContentTitle(loc.getString(R.string.notif_overlay_revoked_title))
+                    .setContentText(loc.getString(R.string.notif_overlay_revoked_text))
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentIntent(pi)
                     .setAutoCancel(true).setOnlyAlertOnce(true).build())
             } catch (e: Exception) { Diag.error("Gate", "cannot notify overlay revoked", e) }
@@ -114,7 +117,8 @@ internal fun GateService.checkOverlayPermissionImpl() {
 
 internal fun GateService.checkAccessibilityLostImpl() {
     val now = SystemClock.elapsedRealtime()
-    if (lastAccessibilityCheckAt >= 0 && now - lastAccessibilityCheckAt < 60_000L) return
+    // 5 秒检测一次：丢失期间要尽快补回；通知仍只在「从有到无」的那一次发出，不会刷屏
+    if (lastAccessibilityCheckAt >= 0 && now - lastAccessibilityCheckAt < 5_000L) return
     lastAccessibilityCheckAt = now
     val p = getSharedPreferences("sotv", Context.MODE_PRIVATE)
     val wasEnabled = p.getBoolean("accessibility_was_enabled", false)
@@ -122,18 +126,25 @@ internal fun GateService.checkAccessibilityLostImpl() {
     val lost = !nowEnabled && (wasEnabled || p.getBoolean("accessibility_lost", false))
     p.edit().putBoolean("accessibility_was_enabled", nowEnabled).putBoolean("accessibility_lost", lost).apply()
     if (nowEnabled) (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1005)
-    if (!wasEnabled || nowEnabled) return
+    if (nowEnabled) return
+    // 丢失期间持续重试：首次写入可能赶在系统稳定前，单次失败不能让服务一直空着。
+    // 5 秒检测 + 4 秒写入冷却，既能把窗口压到秒级，又不会和 SettingsProvider 的回调形成风暴。
+    if (lost && GuardSync.hasWriteSecureSettings(this)) {
+        GuardSync.healThrottled(this, GuardSync.LOST_RETRY_MS)
+    }
+    if (!wasEnabled) return
     try {
+        val loc = AppLocale.wrap(this)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "sotv_gate_alert"
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
-            NotificationChannel(channelId, "学习提醒", NotificationManager.IMPORTANCE_HIGH))
+            NotificationChannel(channelId, loc.getString(R.string.notif_channel_alert), NotificationManager.IMPORTANCE_HIGH))
         val pi = PendingIntent.getActivity(this, 5, Intent(this, OnboardingActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
         manager.notify(1005, builder
-            .setContentTitle("无障碍权限缺失，答题拦截可能已停止")
-            .setContentText("孩子可能已绕过时间限制，请点此重新开启无障碍服务")
+            .setContentTitle(loc.getString(R.string.notif_a11y_lost_title))
+            .setContentText(loc.getString(R.string.notif_a11y_lost_text))
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(false).build())
         val lostCount = Prefs.accessibilityLostCount(this) + 1
@@ -146,18 +157,19 @@ internal fun GateService.checkAccessibilityLostImpl() {
 
 internal fun GateService.notifyGateFallbackImpl(reason: String) {
     try {
+        val loc = AppLocale.wrap(this)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "sotv_gate_alert"
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
-            NotificationChannel(channelId, "学习提醒", NotificationManager.IMPORTANCE_HIGH))
+            NotificationChannel(channelId, loc.getString(R.string.notif_channel_alert), NotificationManager.IMPORTANCE_HIGH))
         val intent = Intent(this, GateActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("reason", reason)
         val pi = PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
         // 失败原因的人话版进通知正文：家长能看到“为什么没弹”而不用去导诊断日志
         val why = GatePresentation.failureSummary(OverlayAccess.canDraw(this), WatchAccessibilityService.connected, Build.VERSION.SDK_INT)
-        manager.notify(1002, builder.setContentTitle("到学习时间了")
-            .setContentText("没自动弹出学习页（$why），点这里开始答题")
+        manager.notify(1002, builder.setContentTitle(loc.getString(R.string.notif_fallback_title))
+            .setContentText(loc.getString(R.string.notif_fallback_text, why))
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentIntent(pi)
             .setAutoCancel(true).setOnlyAlertOnce(gateFailures < 3).build())
         Diag.warn("Gate", "fallback notification posted reason=$reason why=$why failures=$gateFailures")

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useState, type ReactNode } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -35,21 +36,21 @@ export default function QuestionFilters({
   const [filtersOpen, setFiltersOpen] = useState(false);
   return (
     <>
-      <Toolbar aria-label="题库工具栏" className="flex-wrap items-center justify-between gap-2 px-0">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <InputGroup className="h-8 max-w-xs min-w-0 flex-1">
+      <Toolbar aria-label={t('bank.t180')} className="flex-wrap items-center justify-between gap-2 px-0">
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:min-w-[240px] sm:flex-1">
+          <InputGroup className="h-8 min-w-0 flex-1 sm:max-w-xs">
             <InputGroupAddon>
               <Search />
             </InputGroupAddon>
             <InputGroupInput
-              aria-label="搜索题目"
-              placeholder="搜索题干、答案或解析"
+              aria-label={t('bank.t181')}
+              placeholder={t('bank.t182')}
               value={filter.search}
               onChange={e => onChange('search', e.target.value)}
             />
             {filter.search && (
               <InputGroupAddon align="inline-end">
-                <InputGroupButton size="icon-xs" aria-label="清空搜索" onClick={() => onChange('search', '')}>
+                <InputGroupButton size="icon-xs" aria-label={t('common.t016')} onClick={() => onChange('search', '')}>
                   <X />
                 </InputGroupButton>
               </InputGroupAddon>
@@ -60,12 +61,10 @@ export default function QuestionFilters({
             type="button"
             variant={activeCount > 0 ? 'secondary' : 'outline'}
             size="sm"
-            aria-label="筛选"
+            aria-label={t('bank.t183')}
             onClick={() => setFiltersOpen(true)}
           >
-            <SlidersHorizontal />
-            筛选
-            {activeCount > 0 && (
+            <SlidersHorizontal />{t('bank.t183')}{activeCount > 0 && (
               <Badge variant="secondary" className="ml-1 size-4 justify-center p-0 text-[10px]">
                 {activeCount}
               </Badge>
@@ -73,9 +72,7 @@ export default function QuestionFilters({
           </Button>
 
           {activeCount > 0 && (
-            <Button type="button" variant="ghost" size="sm" onClick={onReset}>
-              清除
-            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={onReset}>{t('bank.t184')}</Button>
           )}
         </div>
 
@@ -88,17 +85,8 @@ export default function QuestionFilters({
         banks={meta.banks}
         subjects={meta.subjects}
         levels={meta.levels}
-        filters={{
-          bank: filter.bank,
-          type: filter.type,
-          star: filter.star,
-          subject: filter.subject,
-          level: filter.level,
-          wrong: filter.wrong,
-          sort: filter.sort,
-          showAll: filter.showAll,
-        }}
-        onChange={(key, value) => onChange(key as keyof Filter, value)}
+        filters={filter}
+        onChange={onChange}
         onReset={onReset}
       />
     </>

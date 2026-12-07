@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, Columns3, Paintbrush, RefreshCw, Rows3 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -16,8 +17,8 @@ import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
 import { api } from './api';
 import { useIsMobile } from './hooks/use-mobile';
 
-const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-const SHORT_DAYS = ['一', '二', '三', '四', '五', '六', '日'];
+const getDays = () => [t('schedule.t001'), t('schedule.t002'), t('schedule.t003'), t('schedule.t004'), t('schedule.t005'), t('schedule.t006'), t('schedule.t007')];
+const getShortDays = () => [t('timepoints.t001'), t('timepoints.t002'), t('timepoints.t003'), t('timepoints.t004'), t('timepoints.t005'), t('timepoints.t006'), t('timepoints.t007')];
 const EMPTY = '0'.repeat(48);
 
 function range(start: string, end: string) {
@@ -36,15 +37,15 @@ function range(start: string, end: string) {
 }
 
 function build(weekday: string | null, weekend: string | null) {
-  return DAYS.map((_, i) => (i < 5 ? weekday : weekend) || EMPTY);
+  return Array.from({ length: 7 }, (_, i) => (i < 5 ? weekday : weekend) || EMPTY);
 }
 
-const TEMPLATES: [string, () => string[]][] = [
-  ['上学日', () => build(range('18:30', '20:30'), range('09:00', '20:00'))],
-  ['每天', () => build(range('18:30', '20:30'), range('18:30', '20:30'))],
-  ['只在周末', () => build(null, range('09:00', '20:00'))],
-  ['全天', () => DAYS.map(() => '1'.repeat(48))],
-  ['清空', () => DAYS.map(() => EMPTY)],
+const getTemplates = (): [string, () => string[]][] => [
+  [t('schedule.t008'), () => build(range('18:30', '20:30'), range('09:00', '20:00'))],
+  [t('schedule.t009'), () => build(range('18:30', '20:30'), range('18:30', '20:30'))],
+  [t('schedule.t010'), () => build(null, range('09:00', '20:00'))],
+  [t('schedule.t011'), () => Array(7).fill('1'.repeat(48))],
+  [t('common.t019'), () => Array(7).fill(EMPTY)],
 ];
 
 function slotTime(slot: number) {
@@ -79,7 +80,10 @@ export default function WeekSchedule({
   const [info, setInfo] = useState<any>(null);
   const [busy, setBusy] = useState(false);
 
-  const slots = value && value.length === 7 ? value : DAYS.map(() => EMPTY);
+  const DAYS = getDays();
+  const SHORT_DAYS = getShortDays();
+  const TEMPLATES = getTemplates();
+  const slots = value && value.length === 7 ? value : Array(7).fill(EMPTY);
   const hours = slots.reduce((sum, day) => sum + day.split('').filter(c => c === '1').length, 0) * 0.5;
 
   useEffect(() => {
@@ -146,7 +150,7 @@ export default function WeekSchedule({
     try {
       const result = await api('/api/holidays/sync?year=' + new Date().getFullYear(), 'POST', {}, 20000);
       setInfo(result);
-      toast.success(`已同步 ${result.count} 天法定节假日`);
+      toast.success(t('schedule.t012', { p1: result.count }));
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -157,10 +161,10 @@ export default function WeekSchedule({
   return (
     <FieldSet className="mt-0 min-w-0 gap-3 border-t border-border/60 pt-5">
       <FieldLegend variant="label" className="mb-0">
-        {isControlMode ? '管控时段' : '可用时段'}
+        {isControlMode ? t('schedule.t013') : t('schedule.t014')}
       </FieldLegend>
 
-      <Toolbar aria-label="时段快捷模板" className="min-w-0 flex-wrap justify-between gap-2">
+      <Toolbar aria-label={t('schedule.t015')} className="min-w-0 flex-wrap justify-between gap-2">
         <ToolbarGroup className="min-w-0 flex-wrap">
           {TEMPLATES.map(([label, make]) => (
             <Button key={label} type="button" size="sm" variant="outline" onClick={() => onChange(make())}>
@@ -168,7 +172,7 @@ export default function WeekSchedule({
             </Button>
           ))}
         </ToolbarGroup>
-        <ToolbarGroup aria-label="视图方向" className="ms-auto shrink-0">
+        <ToolbarGroup aria-label={t('schedule.t016')} className="ms-auto shrink-0">
           <Button
             type="button"
             size="sm"
@@ -176,9 +180,7 @@ export default function WeekSchedule({
             aria-pressed={isVertical}
             onClick={() => setLayoutOverride('vertical')}
           >
-            <Columns3 className="size-3.5" />
-            竖排
-          </Button>
+            <Columns3 className="size-3.5" />{t('schedule.t017')}</Button>
           <Button
             type="button"
             size="sm"
@@ -186,9 +188,7 @@ export default function WeekSchedule({
             aria-pressed={!isVertical}
             onClick={() => setLayoutOverride('horizontal')}
           >
-            <Rows3 className="size-3.5" />
-            横排
-          </Button>
+            <Rows3 className="size-3.5" />{t('schedule.t018')}</Button>
         </ToolbarGroup>
       </Toolbar>
 
@@ -196,19 +196,19 @@ export default function WeekSchedule({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm" style={{ background: 'var(--primary)' }} />
-            {isControlMode ? '蓝色：管控时段（需答题解锁）' : '蓝色：可以看（到点答题解锁）'}
+            {isControlMode ? t('schedule.t019') : t('schedule.t020')}
           </span>
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm" style={{ background: 'var(--secondary)' }} />
-            {isControlMode ? '灰色：自由看（不限制）' : '灰色：不开放'}
+            {isControlMode ? t('schedule.t021') : t('schedule.t022')}
           </span>
         </div>
         {isVertical && (
           <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
             <Paintbrush className="size-3.5 text-muted-foreground" />
-            <span>滑动涂抹</span>
+            <span>{t('schedule.t023')}</span>
             <Switch
-              aria-label="滑动涂抹模式"
+              aria-label={t('schedule.t024')}
               className="w-8! shrink-0"
               checked={dragPaint}
               onCheckedChange={checked => {
@@ -223,15 +223,15 @@ export default function WeekSchedule({
       {isVertical ? (
         <div ref={verticalScrollRef} className="week-v-wrap">
           <div className="week-v-header">
-            <span className="week-v-corner">时间</span>
+            <span className="week-v-corner">{t('schedule.t025')}</span>
             {DAYS.map((name, day) => (
               <button
                 key={name}
                 type="button"
                 className="week-v-day-btn"
                 onClick={() => wholeDay(day)}
-                title={`切换${name}全部时段`}
-                aria-label={`切换${name}全部时段`}
+                title={t('schedule.t026', { p1: name })}
+                aria-label={t('schedule.t026', { p1: name })}
               >
                 {SHORT_DAYS[day]}
               </button>
@@ -295,7 +295,7 @@ export default function WeekSchedule({
                   size="sm"
                   className="h-6 w-10 shrink-0 justify-start px-0 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
                   onClick={() => wholeDay(day)}
-                  title={`切换${name}全部时段`}
+                  title={t('schedule.t026', { p1: name })}
                 >
                   {name}
                 </Button>
@@ -330,28 +330,24 @@ export default function WeekSchedule({
       <FieldDescription className="text-xs">
         {isVertical
           ? dragPaint
-            ? `滑动涂抹已开启，手指拖动可连选，每格 30 分钟；点顶部星期整列切换；每周共 ${hours} 小时。`
-            : `点击格子切换，每格 30 分钟；点顶部星期整列切换；开启「滑动涂抹」可拖动连选；每周共 ${hours} 小时。`
-          : `拖动设置，每格 30 分钟；点星期整行切换；每周共 ${hours} 小时。`}
+            ? t('schedule.t027', { p1: hours })
+            : t('schedule.t028', { p1: hours })
+          : t('schedule.t029', { p1: hours })}
       </FieldDescription>
 
       <Field orientation="responsive" className="border-t border-border/60 pt-4">
         <FieldContent>
           <FieldTitle className="items-center">
-            <CalendarDays className="size-4 text-muted-foreground" />
-            节假日
-          </FieldTitle>
+            <CalendarDays className="size-4 text-muted-foreground" />{t('schedule.t030')}</FieldTitle>
           <FieldDescription className="text-xs">
             {info?.count
-              ? `已同步 ${info.year} 年 ${info.count} 天假期${info.source ? ' · ' + info.source : ''}`
-              : '还没同步，节假日先按周日时间算'}
+              ? t('schedule.t031', { p1: info.year, p2: info.count, p3: info.source ? ' · ' + info.source : '' })
+              : t('schedule.t032')}
           </FieldDescription>
         </FieldContent>
         <div className="flex flex-wrap items-center gap-3">
           <Field orientation="horizontal" className="w-auto gap-2">
-            <FieldLabel htmlFor="holiday-sunday" className="font-normal">
-              节假日按周日时间
-            </FieldLabel>
+            <FieldLabel htmlFor="holiday-sunday" className="font-normal">{t('schedule.t033')}</FieldLabel>
             <Switch
               id="holiday-sunday"
               checked={holidayMode !== 'normal'}
@@ -364,10 +360,10 @@ export default function WeekSchedule({
             variant="outline"
             onClick={sync}
             disabled={busy}
-            title="从公开节假日数据拉取今年的放假安排（调休上班日不放假），之后节假日按周日时间算"
+            title={t('schedule.t034')}
           >
             <RefreshCw className={busy ? 'animate-spin' : ''} />
-            {busy ? '同步中…' : '同步今年节假日'}
+            {busy ? t('automation.t036') : t('schedule.t035')}
           </Button>
         </div>
       </Field>

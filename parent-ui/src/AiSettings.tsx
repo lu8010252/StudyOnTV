@@ -1,21 +1,7 @@
+import { t } from '@/i18n';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bot, Settings2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-} from '@/components/ui/card';
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from '@/components/ui/item';
-import { SectionHeading } from '@/components/ui/section-heading';
+import { ChevronRight } from 'lucide-react';
 import { api } from './api';
 import { builtinProviders } from './ai-providers';
 import AiConfig from './AiConfig';
@@ -29,50 +15,45 @@ export default function AiSettings({ sessionId }: { sessionId: number }) {
     data?.model &&
     (data?.hasKey || data?.provider === 'ollama' || data?.provider === 'custom')
   );
+  const providerName =
+    builtinProviders.find(p => p.id === data?.provider)?.name || data?.provider || t('ai.t037');
 
   return (
     <>
       <section className="space-y-2">
-        <SectionHeading
-          icon={Bot}
-          title="模型 API"
-          description="批改与出题共用"
-          action={<Badge variant={ready ? 'secondary' : 'outline'}>{ready ? '已配置' : '未配置'}</Badge>}
-        />
-      <Card className="gap-0 overflow-hidden py-0 shadow-xs">
-        <CardContent className="px-4 sm:px-5">
-          <ItemGroup className="divide-y divide-border/60">
-            <Item size="sm" className="rounded-none px-0 py-4">
-              <ItemContent>
-                <ItemTitle>当前状态</ItemTitle>
-                <ItemDescription className="text-xs">
-                  {data?.hasKey
-                    ? 'API Key 已保存在本机。'
-                    : data?.provider === 'ollama'
-                      ? '本地局域网模型（无需 API Key）。'
-                      : '还没有保存 API Key。'}
-                </ItemDescription>
-              </ItemContent>
-            </Item>
-            <Item size="sm" className="rounded-none px-0 py-4">
-              <ItemContent>
-                <ItemTitle>服务商 / 模型</ItemTitle>
-                <ItemDescription className="line-clamp-none text-xs">
-                  {data?.model
-                    ? `${builtinProviders.find(p => p.id === data.provider)?.name || data.provider || '自定义'} · ${data.model}${data.vision ? ' · 支持手写图像' : ''}`
-                    : 'DeepSeek、通义千问、智谱、Kimi、豆包或 Ollama'}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Button variant="outline" onClick={() => setOpen(true)}>
-                  <Settings2 />
-                  配置
-                </Button>
-              </ItemActions>
-            </Item>
-          </ItemGroup>
-        </CardContent>
-      </Card>
+        <p className="px-1 text-xs font-medium text-muted-foreground">{t('ai.t016')}</p>
+        <div className="overflow-hidden rounded-2xl bg-card px-4 py-1 dark:border dark:border-border sm:px-5">
+          <div className="divide-y divide-border/60">
+            <div className="flex items-center justify-between gap-3 py-3.5">
+              <span className="text-sm font-medium text-foreground">{t('ai.t038')}</span>
+              <span className="text-sm text-muted-foreground">
+                {ready
+                  ? data?.hasKey
+                    ? t('ai.t039')
+                    : t('ai.t040')
+                  : t('ai.t041')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition-opacity active:opacity-70"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-foreground">{t('ai.t042')}</div>
+                {data?.vision && (
+                  <div className="mt-0.5 text-xs text-muted-foreground">{t('ai.t043')}</div>
+                )}
+              </div>
+              <span className="inline-flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+                <span className="truncate">
+                  {data?.model ? `${providerName} · ${data.model}` : t('ai.t044')}
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
+              </span>
+            </button>
+          </div>
+        </div>
       </section>
       {open && <AiConfig sessionId={sessionId} onClose={() => setOpen(false)} />}
     </>

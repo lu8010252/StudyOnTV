@@ -3,6 +3,7 @@
   var app = window.SOTVApp;
   var $ = app.$;
   var state = app.state;
+  var T = function (k, p) { return window.SOTV_T ? window.SOTV_T(k, p) : k; };
 
   function isPinModalOpen() {
     var modal = $('pinModal');
@@ -11,8 +12,8 @@
   function openPinModal(kid, afterMode, errorMsg) {
     var modal = $('pinModal'), input = $('pinInput'), err = $('pinError');
     if (!modal || !input) return;
-    state.pinTarget = { id: kid.id, name: kid.name || app.childName(kid.id) || '该孩子', afterMode: afterMode || 'hub' };
-    if ($('pinTitle')) $('pinTitle').textContent = '切换到「' + state.pinTarget.name + '」';
+    state.pinTarget = { id: kid.id, name: kid.name || app.childName(kid.id) || T('child.defaultName'), afterMode: afterMode || 'hub' };
+    if ($('pinTitle')) $('pinTitle').textContent = T('child.switchTitle', { name: state.pinTarget.name });
     if (err) err.textContent = errorMsg || '';
     input.value = '';
     input.readOnly = true;
@@ -38,9 +39,9 @@
       if (error) {
         var code = result && result.error;
         if (code === 'child_pin_required' || code === 'child_pin_invalid') {
-          var msg = (result && result.message) || (code === 'child_pin_invalid' ? '密码错误，请重试' : '请输入切换密码');
+          var msg = (result && result.message) || T(code === 'child_pin_invalid' ? 'pin.wrong' : 'pin.enterRequired');
           if (!isPinModalOpen()) {
-            var targetKid = app.findChild(kidId) || { id: kidId, name: app.childName(kidId) || '该孩子' };
+            var targetKid = app.findChild(kidId) || { id: kidId, name: app.childName(kidId) || T('child.defaultName') };
             openPinModal(targetKid, afterMode, msg);
           } else {
             if ($('pinError')) $('pinError').textContent = msg;
@@ -78,29 +79,31 @@
     var due = study.dueCount || 0;
     var wrong = study.wrongCount || 0;
     var totalQ = study.totalQuestions || 0;
-    if ($('hubStreak')) $('hubStreak').textContent = '🔥 连续学习 ' + streak + ' 天';
-    if ($('hubToday')) $('hubToday').textContent = todayAns > 0 ? ('今日已练 ' + todayAns + ' 题（正确率 ' + acc + '%）') : '今日尚未开始练习';
-    if ($('hubMastered')) $('hubMastered').textContent = '已掌握 ' + mastered + ' 题';
+    if ($('hubStreak')) $('hubStreak').textContent = T('hub.streak', { days: streak });
+    if ($('hubToday')) $('hubToday').textContent = todayAns > 0 ? T('hub.todayStats', { count: todayAns, acc: acc }) : T('hub.todayNone');
+    if ($('hubMastered')) $('hubMastered').textContent = T('hub.mastered', { count: mastered });
     if ($('hubDueBadge')) {
-      $('hubDueBadge').textContent = due > 0 ? (due + ' 道到期') : '今日已清';
+      $('hubDueBadge').textContent = due > 0 ? T('hub.dueBadge', { count: due }) : T('hub.dueCleared');
       $('hubDueBadge').className = 'hub-card-badge' + (due > 0 ? '' : ' hub-badge-ok');
     }
     if ($('hubWrongBadge')) {
-      $('hubWrongBadge').textContent = wrong > 0 ? (wrong + ' 道错题') : '已清零 🎉';
+      $('hubWrongBadge').textContent = wrong > 0 ? T('hub.wrongBadge', { count: wrong }) : T('hub.wrongCleared');
       $('hubWrongBadge').className = 'hub-card-badge ' + (wrong > 0 ? 'hub-badge-warn' : 'hub-badge-ok');
     }
-    if ($('hubCardBadge')) $('hubCardBadge').textContent = totalQ > 0 ? ('共 ' + totalQ + ' 题') : '闪卡速记';
+    if ($('hubCardBadge')) $('hubCardBadge').textContent = totalQ > 0 ? T('hub.cardCount', { count: totalQ }) : T('hub.cardFlashBadge');
     if ($('hubTitle')) {
       var ov = state.learning && state.learning.override;
-      $('hubTitle').textContent = app.isPureStudyMode() ? '自主学习中心' : (ov && ov.mode === 'unlock' ? '家长已临时解锁 · 自主练习' : '自由学习时间');
+      $('hubTitle').textContent = app.isPureStudyMode() ? T('hub.title') : (ov && ov.mode === 'unlock' ? T('hub.titleUnlocked') : T('hub.titleFree'));
     }
     if ($('hubSubtitle')) {
       var ov2 = state.learning && state.learning.override;
-      $('hubSubtitle').textContent = app.isPureStudyMode()
-        ? '先背再测、定时复习与错题清零，每天进步一点点'
+      var subText = app.isPureStudyMode()
+        ? ''
         : (ov2 && ov2.mode === 'unlock'
-          ? app.unlockExpiry(ov2) + '，随时挑个模式巩固知识'
-          : (app.scheduleText() ? app.scheduleText() + ' 为学习时段，现在可自由练习或返回桌面' : '随时开始背诵与刷题，也可以返回桌面'));
+          ? app.unlockExpiry(ov2)
+          : (app.scheduleText() ? T('hub.subtitleSchedule', { schedule: app.scheduleText() }) : ''));
+      $('hubSubtitle').textContent = subText;
+      $('hubSubtitle').style.display = subText ? '' : 'none';
     }
   }
 
@@ -118,28 +121,15 @@
     var kidsBox = $('hubChildren');
     if (kidsBox) {
       kidsBox.innerHTML = '';
-      if ((state.children || []).length > 1) {
-        (state.children || []).forEach(function (kid) {
-          var btn = document.createElement('button');
-          var isAct = kid.id === state.activeChild || !!kid.active;
-          btn.className = 'btn ' + (isAct ? 'btn-primary' : 'btn-ghost') + ' focusable hub-child-btn';
-          btn.setAttribute('data-action', 'hub-switch-child');
-          btn.setAttribute('data-child', kid.id);
-          btn.textContent = (isAct ? '✓ ' : '') + (kid.hasPin ? '🔒 ' : '') + kid.name;
-          kidsBox.appendChild(btn);
-        });
-      }
+      kidsBox.style.display = 'none';
     }
     var actionsBox = $('hubActions');
-    if (actionsBox) {
-      actionsBox.innerHTML = '';
-      if (app.isPureStudyMode() || (state.learning && (state.learning.canExit || state.learning.free))) {
-        var homeBtn = document.createElement('button');
-        homeBtn.className = 'btn btn-ghost focusable';
-        homeBtn.setAttribute('data-action', 'home');
-        homeBtn.textContent = '退出回桌面';
-        actionsBox.appendChild(homeBtn);
-      }
+    if (actionsBox) actionsBox.innerHTML = '';
+    app.pill();
+    if ((state.children || []).length > 1) {
+      app.setTopNav(T('common.back'), 'choose-child');
+    } else if (app.isPureStudyMode() || (state.learning && (state.learning.canExit || state.learning.free))) {
+      app.setTopNav(T('common.exitHome'), 'home');
     }
     if ($('hubNote')) $('hubNote').textContent = '';
     app.focusDefault();
@@ -155,8 +145,8 @@
       button.className = 'btn ' + (kid.active ? 'btn-primary' : 'btn-ghost') + ' focusable';
       button.setAttribute('data-action', 'start-as-child');
       button.setAttribute('data-child', kid.id);
-      var label = (kid.hasPin ? '🔒 ' : '') + kid.name;
-      button.textContent = isStart ? '开始学习 · ' + label : label;
+      var label = kid.name + (kid.hasPin ? T('child.needPinSuffix') : '');
+      button.textContent = isStart ? T('child.startWith', { label: label }) : label;
       $('lockActions').appendChild(button);
     });
   }
@@ -164,12 +154,17 @@
   function chooseChild() {
     state.lockReason = state.learning.reason || 'timeup'; // 让 2 秒轮询不要把它冲掉
     state.wasFree = !!state.learning.free;
-    app.show('lock'); app.icon($('lockIcon'), 'pencil');
-    $('lockTitle').textContent = '是谁在学？';
-    $('lockDesc').textContent = '每个孩子单独记录学习进度和使用时间';
+    app.show('lock');
+    app.setTopPill('');
+    if (app.isPureStudyMode() || (state.learning && (state.learning.canExit || state.learning.free))) {
+      app.setTopNav(T('common.exitHome'), 'home');
+    }
+    if ($('lockIcon')) { $('lockIcon').innerHTML = ''; $('lockIcon').style.display = 'none'; }
+    $('lockTitle').textContent = T('child.whoStudying');
+    if ($('lockDesc')) { $('lockDesc').textContent = ''; $('lockDesc').style.display = 'none'; }
     $('lockActions').innerHTML = '';
     appendChildChooser(false);
-    $('lockNote').textContent = '选自己的名字开始；家长可以在「设置 → 孩子」里添加或改名';
+    if ($('lockNote')) { $('lockNote').textContent = ''; $('lockNote').style.display = 'none'; }
     app.focusDefault();
   }
 
@@ -199,7 +194,7 @@
     if (action === 'pin-confirm' && state.pinTarget) {
       var pVal = $('pinInput') ? $('pinInput').value : '';
       if (!pVal) {
-        if ($('pinError')) $('pinError').textContent = '请输入切换密码';
+        if ($('pinError')) $('pinError').textContent = T('pin.enterRequired');
         return true;
       }
       performChildSwitch(state.pinTarget.id, pVal, state.pinTarget.afterMode, true);

@@ -324,20 +324,20 @@ object ParentUpdater {
             }
         }
         val copyUrl = targets.firstOrNull() ?: RELEASES_FALLBACK_URL
-        ParentUi.copyToClipboard(activity, "StudyOnTV Parent Update", copyUrl, "未找到浏览器，已复制下载链接")
+        ParentUi.copyToClipboard(activity, "StudyOnTV Parent Update", copyUrl, activity.getString(R.string.updater_no_browser_copied))
     }
 
     fun showUpdateDialog(activity: Activity, info: UpdateInfo) {
         val cleanNotes = info.notes.lineSequence()
             .filter { !it.contains("[force]", true) && it.isNotBlank() }
             .joinToString("\n")
-            .ifBlank { "体验优化与问题修复" }
-        val actionLabel = if (info.isPgyerPage) "去蒲公英下载" else "去下载"
+            .ifBlank { activity.getString(R.string.updater_default_notes) }
+        val actionLabel = activity.getString(if (info.isPgyerPage) R.string.updater_btn_download_pgyer else R.string.updater_btn_download)
         AlertDialog.Builder(activity)
-            .setTitle("新版本 v${info.version}")
-            .setMessage("当前 v${BuildConfig.VERSION_NAME}\n\n$cleanNotes\n\n下载后直接覆盖安装，已存设备不会丢失。")
+            .setTitle(activity.getString(R.string.updater_new_version, info.version))
+            .setMessage(activity.getString(R.string.updater_current_and_notes, BuildConfig.VERSION_NAME, cleanNotes))
             .setPositiveButton(actionLabel) { _, _ -> openDownloadPage(activity, info) }
-            .setNegativeButton("稍后", null)
+            .setNegativeButton(activity.getString(R.string.updater_btn_later), null)
             .show()
     }
 
@@ -348,19 +348,19 @@ object ParentUpdater {
             gravity = Gravity.CENTER_VERTICAL
         }
         top.addView(TextView(activity).apply {
-            text = "新版本 v${info.version}"
+            text = activity.getString(R.string.updater_new_version, info.version)
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.textPrimary)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        top.addView(ParentUi.badge(activity, info.source.ifBlank { "可更新" }, p.accentSoft, p.accentText))
+        top.addView(ParentUi.badge(activity, info.source.ifBlank { activity.getString(R.string.updater_badge_available) }, p.accentSoft, p.accentText))
         card.addView(top)
 
         val firstLine = info.notes.lineSequence()
             .map { it.trim().removePrefix("-").removePrefix("•").trim() }
             .firstOrNull { it.isNotBlank() && !it.startsWith("#") && !it.equals("v${info.version}", true) }
-            ?: "覆盖安装不丢已存设备"
+            ?: activity.getString(R.string.updater_keep_devices)
         card.addView(TextView(activity).apply {
             text = firstLine
             textSize = 12.5f
@@ -370,17 +370,17 @@ object ParentUpdater {
         })
 
         val actions = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(ParentUi.primaryButton(activity, p, "去下载") {
+        actions.addView(ParentUi.primaryButton(activity, p, activity.getString(R.string.updater_btn_download)) {
             openDownloadPage(activity, info)
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f)
         })
         actions.addView(ParentUi.spacer(activity, 1, 8))
-        actions.addView(ParentUi.secondaryButton(activity, p, "详情") {
+        actions.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.updater_btn_details)) {
             showUpdateDialog(activity, info)
         })
         actions.addView(ParentUi.spacer(activity, 1, 8))
-        actions.addView(ParentUi.secondaryButton(activity, p, "忽略") {
+        actions.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.updater_btn_dismiss)) {
             dismiss(activity, info.version)
             onDismiss()
         })

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -27,13 +28,13 @@ export default function PendingReviewCard({
       client.invalidateQueries({ queryKey: ['reviews', sessionId] });
       client.invalidateQueries({ queryKey: ['reviews-graded', sessionId] });
       client.invalidateQueries({ queryKey: ['state', sessionId] });
-      toast.success('评分已提交');
+      toast.success(t('grading.t014'));
     },
     onError: (error: any) => toast.error(error.message),
   });
   const retry = useMutation({
     mutationFn: () => api('/api/reviews/' + review.id + '/retry', 'POST', {}),
-    onSuccess: () => toast.success('已提交 AI 重试'),
+    onSuccess: () => toast.success(t('grading.t015')),
     onError: (error: any) => toast.error(error.message),
   });
   const qImgs = questionImages(review.question);
@@ -47,7 +48,7 @@ export default function PendingReviewCard({
             <img
               key={i}
               src={resolveMediaUrl(src)}
-              alt={`题目配图 ${i + 1}`}
+              alt={t('bank.t155', { p1: i + 1 })}
               className="max-h-48 rounded border bg-muted/20 object-contain"
             />
           ))}
@@ -55,22 +56,22 @@ export default function PendingReviewCard({
       )}
       <FieldGroup className="mt-4 gap-4">
         <Field>
-          <FieldLabel>孩子的答案</FieldLabel>
+          <FieldLabel>{t('grading.t008')}</FieldLabel>
           <MathText
             className="whitespace-pre-wrap rounded-lg bg-muted/55 p-3 leading-7"
-            text={review.input.text || '手写作答'}
+            text={review.input.text || t('grading.t009')}
           />
           {review.input.drawing && (
             <img
               className="my-3 max-h-96 w-full rounded-lg border bg-white object-contain"
-              alt="孩子的手写答案"
+              alt={t('grading.t012')}
               src={resolveMediaUrl(review.input.drawing)}
             />
           )}
         </Field>
-        <Accordion type="single" collapsible>
+        <Accordion type="single" collapsible defaultValue="answer">
           <AccordionItem value="answer">
-            <AccordionTrigger>参考答案与评分标准</AccordionTrigger>
+            <AccordionTrigger>{t('grading.t016')}</AccordionTrigger>
             <AccordionContent className="space-y-2">
               <MathText
                 className="whitespace-pre-wrap leading-7"
@@ -86,10 +87,10 @@ export default function PendingReviewCard({
         {review.feedback && <FieldDescription>{review.feedback}</FieldDescription>}
         <FieldGroup className="grid gap-4 sm:grid-cols-[120px_minmax(0,1fr)]">
           <Field>
-            <FieldLabel htmlFor={`score-${review.id}`}>分数</FieldLabel>
+            <FieldLabel htmlFor={`score-${review.id}`}>{t('bank.t335')}</FieldLabel>
             <Input
               id={`score-${review.id}`}
-              aria-label="分数"
+              aria-label={t('bank.t335')}
               className="w-full text-center"
               type="number"
               min={0}
@@ -99,7 +100,7 @@ export default function PendingReviewCard({
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor={`feedback-${review.id}`}>批改意见</FieldLabel>
+            <FieldLabel htmlFor={`feedback-${review.id}`}>{t('grading.t013')}</FieldLabel>
             <Textarea
               id={`feedback-${review.id}`}
               value={feedback}
@@ -111,22 +112,18 @@ export default function PendingReviewCard({
       </FieldGroup>
       <div className="mt-4 flex justify-end gap-2">
         {ai && (
-          <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>
-            AI 重试
-          </Button>
+          <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('grading.t017')}</Button>
         )}
         <Button
           disabled={submit.isPending}
           onClick={() => {
             const value = Number(score);
             if (score === '' || !Number.isFinite(value) || value < 0 || value > 100) {
-              return toast.error('请输入 0–100 分');
+              return toast.error(t('grading.t018'));
             }
             submit.mutate({ score: value, feedback });
           }}
-        >
-          提交评分
-        </Button>
+        >{t('grading.t019')}</Button>
       </div>
     </article>
   );

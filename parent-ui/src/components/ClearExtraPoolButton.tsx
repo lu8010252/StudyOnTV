@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Trash2 } from 'lucide-react';
@@ -44,10 +45,10 @@ export function ClearExtraPoolButton({
       client.invalidateQueries({ queryKey: ['wrong-questions', sessionId] });
       setOpen(false);
       const cleared = Number(res?.cleared ?? count) || 0;
-      toast.success(cleared > 0 ? `已清空加练池（移除 ${cleared} 题）` : '加练池已清空');
+      toast.success(cleared > 0 ? t('extra.t001', { p1: cleared }) : t('extra.t002'));
       onCleared?.();
     },
-    onError: (error: any) => toast.error(error?.message || '清空加练池失败'),
+    onError: (error: any) => toast.error(error?.message || t('extra.t003')),
   });
 
   if (count <= 0) {
@@ -59,9 +60,7 @@ export function ClearExtraPoolButton({
         disabled
         className={className}
       >
-        <Trash2 />
-        加练池已空
-      </Button>
+        <Trash2 />{t('extra.t004')}</Button>
     );
   }
 
@@ -75,16 +74,12 @@ export function ClearExtraPoolButton({
           disabled={clear.isPending}
           className={className}
         >
-          {clear.isPending ? <LoaderCircle className="animate-spin" /> : <Trash2 />}
-          清空加练池
-        </Button>
+          {clear.isPending ? <LoaderCircle className="animate-spin" /> : <Trash2 />}{t('extra.t005')}</Button>
       </DialogTrigger>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>确认清空加练池？</DialogTitle>
-          <DialogDescription>
-            当前加练池共有 {count} 道待加练题。清空后将归零待加练题数与加练队列，不会删除原题库或错题记录。
-          </DialogDescription>
+          <DialogTitle>{t('extra.t006')}</DialogTitle>
+          <DialogDescription>{t('extra.t007')} {count} {t('extra.t008')}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button
@@ -92,18 +87,14 @@ export function ClearExtraPoolButton({
             variant="outline"
             disabled={clear.isPending}
             onClick={() => setOpen(false)}
-          >
-            取消
-          </Button>
+          >{t('common.t001')}</Button>
           <Button
             type="button"
             variant="destructive"
             disabled={clear.isPending}
             onClick={() => clear.mutate()}
           >
-            {clear.isPending ? <LoaderCircle className="animate-spin" /> : null}
-            确认清空
-          </Button>
+            {clear.isPending ? <LoaderCircle className="animate-spin" /> : null}{t('extra.t009')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

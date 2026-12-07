@@ -99,12 +99,9 @@ object AiTtsRegression {
         check(!JSONObject(store.get("grading_settings", "{}")).has("apiKey")) { "clearKey 后存储里也不能留 Key" }
         check(!cleared.toString().contains("sk-secret-value"))
 
-        // AI 模式缺 Key（公网）应拒绝，且不写入
-        try {
-            GradingService.save(store, JSONObject().put("mode", "ai").put("endpoint", "https://api.example.test/v1").put("model", "m"))
-            error("AI 模式没有 Key 时应拒绝")
-        } catch (_: IllegalArgumentException) { }
-        check(JSONObject(store.get("grading_settings", "{}")).getString("mode") == "manual")
+        // 尚未填写 API Key 时仍允许先保存 AI 批改方式（实际批改与出题时再检查密钥）
+        val aiDraft = GradingService.save(store, JSONObject().put("mode", "ai").put("endpoint", "https://api.example.test/v1").put("model", "m"))
+        check(aiDraft.getString("mode") == "ai" && !aiDraft.getBoolean("hasKey")) { "未填 Key 时应允许先记住 AI 批改方式" }
 
         // 局域网 http（本地模型）允许不用 Key
         val local = GradingService.save(store, JSONObject().put("mode", "ai").put("provider", "ollama")

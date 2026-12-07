@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from './api';
+import { useViewPref } from './lib/view-prefs';
 import { ClearExtraPoolButton } from './components/ClearExtraPoolButton';
 import { FilterSelect } from './components/bank/shared';
 import WrongQuestionCard, { type WrongQuestionItem } from './components/wrong-book/WrongQuestionCard';
@@ -29,16 +31,24 @@ interface WrongQuestionsResponse {
 
 export default function WrongBookPage({ sessionId, state }: { sessionId: number; state?: any }) {
   const client = useQueryClient();
-  const [subject, setSubject] = useState('__all__');
-  const [level, setLevel] = useState('__all__');
-  const [keyword, setKeyword] = useState('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
+  const [filter, setFilter] = useViewPref('wrongbook.filter', {
+    subject: '__all__',
+    level: '__all__',
+    keyword: '',
+  });
+  const { subject, level, keyword } = filter;
+  const setSubject = (next: string) => setFilter(prev => ({ ...prev, subject: next }));
+  const setLevel = (next: string) => setFilter(prev => ({ ...prev, level: next }));
+  const setKeyword = (next: string) => setFilter(prev => ({ ...prev, keyword: next }));
+  const [debouncedKeyword, setDebouncedKeyword] = useState(() => keyword.trim());
   const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 250);
+    const trimmed = keyword.trim();
+    if (trimmed === debouncedKeyword) return;
+    const timer = window.setTimeout(() => setDebouncedKeyword(trimmed), 250);
     return () => window.clearTimeout(timer);
-  }, [keyword]);
+  }, [keyword, debouncedKeyword]);
 
   const bankMeta = useQuery({
     queryKey: ['bank-meta', sessionId],
@@ -81,7 +91,7 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
     items.forEach(it => {
       if (it.subject) set.add(it.subject);
     });
-    return [['__all__', '全部科目'], ...Array.from(set).map(s => [s, s] as [string, string])];
+    return [['__all__', t('common.t014')], ...Array.from(set).map(s => [s, s] as [string, string])];
   }, [bankMeta.data?.subjects, items]);
 
   const levelOptions = useMemo<[string, string][]>(() => {
@@ -89,7 +99,7 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
     items.forEach(it => {
       if (it.level) set.add(it.level);
     });
-    return [['__all__', '全部年级'], ...Array.from(set).map(l => [l, l] as [string, string])];
+    return [['__all__', t('bank.t134')], ...Array.from(set).map(l => [l, l] as [string, string])];
   }, [bankMeta.data?.levels, items]);
 
   const addExtra = useMutation({
@@ -107,12 +117,12 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
       const added = Number(res?.added ?? 0);
       const nextPool = Number(res?.extraPool ?? extraPool);
       if (added > 0) {
-        toast.success(`已加入加练池（新增 ${added} 题，当前共 ${nextPool} 题）`);
+        toast.success(t('wrong.t010', { p1: added, p2: nextPool }));
       } else {
-        toast.message(`所选题目已在加练池中（当前共 ${nextPool} 题）`);
+        toast.message(t('wrong.t011', { p1: nextPool }));
       }
     },
-    onError: (error: any) => toast.error(error?.message || '加入加练池失败'),
+    onError: (error: any) => toast.error(error?.message || t('wrong.t012')),
   });
 
   const markMastered = useMutation({
@@ -126,11 +136,12 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
       client.invalidateQueries({ queryKey: ['wrong-questions', sessionId] });
       client.invalidateQueries({ queryKey: ['state', sessionId] });
       const doneSet = new Set(ids);
+      client.invalidateQueries({ queryKey: ['bank', sessionId] });
       setSelected(prev => prev.filter(id => !doneSet.has(id)));
       const updated = Number(res?.updated ?? ids.length);
-      toast.success(`已将 ${updated} 道错题标为已掌握`);
+      toast.success(t('wrong.t013', { p1: updated }));
     },
-    onError: (error: any) => toast.error(error?.message || '标记已掌握失败'),
+    onError: (error: any) => toast.error(error?.message || t('wrong.t014')),
   });
 
   const allSelected = items.length > 0 && selected.length === items.length;
@@ -150,148 +161,120 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
   const busy = addExtra.isPending || markMastered.isPending;
 
   return (
-    <div className="space-y-4 pb-6">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Card className="gap-0 py-4 shadow-xs">
-          <CardContent className="flex items-center justify-between gap-3 px-4 sm:px-5">
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">当前错题</p>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="text-2xl font-semibold tabular-nums">{total}</span>
-                <span className="text-xs text-muted-foreground">道{hasFilter ? '（已筛选）' : ''}</span>
-              </div>
-            </div>
+    <div className="space-y-3 pb-6">
+      <div className="rounded-2xl bg-card px-4 py-3 dark:border dark:border-border">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span className="inline-flex items-baseline gap-1.5">
+              <span className="text-xs text-muted-foreground">{t('common.t004')}</span>
+              <span className="text-lg font-semibold tabular-nums">{total}</span>
+            </span>
+            <span className="inline-flex items-baseline gap-1.5">
+              <span className="text-xs text-muted-foreground">{t('wrong.t015')}</span>
+              <span className="text-lg font-semibold tabular-nums">{extraPool}</span>
+              {extraQueueSet.size > 0 && (
+                <span className="text-[11px] text-muted-foreground tabular-nums">{t('wrong.t016')} {extraQueueSet.size}）
+                </span>
+              )}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {extraPool > 0 && <ClearExtraPoolButton sessionId={sessionId} count={extraPool} />}
             <Button
               type="button"
               size="sm"
+              className="h-8 text-xs"
               disabled={busy || items.length === 0 || unqueuedVisibleIds.length === 0}
               onClick={() => addExtra.mutate(unqueuedVisibleIds)}
             >
-              {addExtra.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
-              {unqueuedVisibleIds.length === 0 && items.length > 0
-                ? '已全部在加练池'
-                : '全部加入加练池'}
+              {addExtra.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles className="size-3.5" />}
+              {unqueuedVisibleIds.length === 0 && items.length > 0 ? t('wrong.t017') : t('wrong.t018')}
             </Button>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-0 py-4 shadow-xs">
-          <CardContent className="flex items-center justify-between gap-3 px-4 sm:px-5">
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">当前加练池剩余</p>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="text-2xl font-semibold tabular-nums">{extraPool}</span>
-                <span className="text-xs text-muted-foreground">
-                  题{extraQueueSet.size > 0 ? `（含指定错题 ${extraQueueSet.size} 题）` : ''}
-                </span>
-              </div>
-            </div>
-            <ClearExtraPoolButton sessionId={sessionId} count={extraPool} />
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      <Card className="gap-0 py-3 shadow-xs">
-        <CardContent className="flex flex-col gap-2.5 px-4 sm:flex-row sm:items-center sm:px-5">
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0">
-            <div className="sm:w-32">
-              <FilterSelect
-                label="按科目筛选"
-                value={subject}
-                onChange={setSubject}
-                options={subjectOptions}
-              />
-            </div>
-            <div className="sm:w-32">
-              <FilterSelect
-                label="按年级筛选"
-                value={level}
-                onChange={setLevel}
-                options={levelOptions}
-              />
-            </div>
-          </div>
-          <InputGroup className="h-8 flex-1">
-            <InputGroupAddon>
-              <Search />
+      <div className="flex flex-wrap items-center gap-2">
+        <InputGroup className="h-9 min-w-[160px] flex-1 bg-card">
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
+            aria-label={t('wrong.t019')}
+            placeholder={t('wrong.t020')}
+            value={keyword}
+            onChange={e => setKeyword(e.target.value)}
+          />
+          {keyword && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label={t('common.t016')}
+                onClick={() => {
+                  setKeyword('');
+                  setDebouncedKeyword('');
+                }}
+              >
+                <X />
+              </InputGroupButton>
             </InputGroupAddon>
-            <InputGroupInput
-              aria-label="搜索错题关键词"
-              placeholder="搜索题干、解析关键词…"
-              value={keyword}
-              onChange={e => setKeyword(e.target.value)}
-            />
-            {keyword && (
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label="清空搜索"
-                  onClick={() => {
-                    setKeyword('');
-                    setDebouncedKeyword('');
-                  }}
-                >
-                  <X />
-                </InputGroupButton>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
-          {hasFilter && (
-            <Button type="button" size="sm" variant="ghost" onClick={resetFilters}>
-              重置筛选
-            </Button>
           )}
-        </CardContent>
-      </Card>
+        </InputGroup>
+        <div className="w-28 shrink-0">
+          <FilterSelect label={t('wrong.t021')} value={subject} onChange={setSubject} options={subjectOptions} />
+        </div>
+        <div className="w-28 shrink-0">
+          <FilterSelect label={t('wrong.t022')} value={level} onChange={setLevel} options={levelOptions} />
+        </div>
+        {hasFilter && (
+          <Button type="button" size="sm" variant="ghost" className="h-9 px-2.5 text-xs" onClick={resetFilters}>{t('wrong.t023')}</Button>
+        )}
+      </div>
 
       {items.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-            <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label="全选当前列表" />
-            <span>
-              {selected.length > 0 ? `已选 ${selected.length} / ${items.length} 题` : `全选（共 ${items.length} 题）`}
+            <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label={t('wrong.t024')} />
+            <span className="tabular-nums">
+              {selected.length > 0 ? t('wrong.t025', { p1: selected.length, p2: items.length }) : t('devices.t071', { p1: items.length })}
             </span>
           </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy || selected.length === 0}
-              onClick={() => addExtra.mutate(selected)}
-            >
-              <PlusCircle />
-              加入加练池{selected.length > 0 ? ` (${selected.length})` : ''}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy || selected.length === 0}
-              onClick={() => markMastered.mutate(selected)}
-            >
-              <CheckCircle2 />
-              标为已掌握{selected.length > 0 ? ` (${selected.length})` : ''}
-            </Button>
-          </div>
+          {selected.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                disabled={busy}
+                onClick={() => addExtra.mutate(selected)}
+              >
+                <PlusCircle className="size-3.5" />{t('wrong.t007')}</Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                disabled={busy}
+                onClick={() => markMastered.mutate(selected)}
+              >
+                <CheckCircle2 className="size-3.5" />{t('wrong.t008')}</Button>
+            </div>
+          )}
         </div>
       )}
 
       {wrongQuery.isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin" />
-          正在加载错题库…
-        </div>
+          <LoaderCircle className="size-4 animate-spin" />{t('wrong.t026')}</div>
       ) : wrongQuery.isError ? (
         <Card className="py-10 text-center shadow-xs">
           <CardContent className="space-y-2">
-            <p className="text-sm font-medium text-destructive">加载错题库失败</p>
+            <p className="text-sm font-medium text-destructive">{t('wrong.t027')}</p>
             <p className="text-xs text-muted-foreground">
-              {(wrongQuery.error as any)?.message || '请确认设备处于同一局域网并重试'}
+              {(wrongQuery.error as any)?.message || t('wrong.t028')}
             </p>
-            <Button type="button" size="sm" variant="outline" onClick={() => wrongQuery.refetch()}>
-              重试
-            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => wrongQuery.refetch()}>{t('common.t023')}</Button>
           </CardContent>
         </Card>
       ) : items.length === 0 ? (
@@ -303,17 +286,15 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
               <BookCheck className="size-8 text-emerald-500/80" />
             )}
             <p className="text-sm font-medium">
-              {hasFilter ? '没有符合筛选条件的错题' : '当前没有待攻克的错题'}
+              {hasFilter ? t('wrong.t029') : t('wrong.t030')}
             </p>
             <p className="max-w-sm text-xs text-muted-foreground">
               {hasFilter
-                ? '可以切换其他科目、年级或清空关键词后再看。'
-                : '孩子答错的题目会自动沉淀到这里，方便随时加入加练池或查看解析。'}
+                ? t('wrong.t031')
+                : t('wrong.t032')}
             </p>
             {hasFilter && (
-              <Button type="button" size="sm" variant="outline" className="mt-1" onClick={resetFilters}>
-                清空筛选
-              </Button>
+              <Button type="button" size="sm" variant="outline" className="mt-1" onClick={resetFilters}>{t('wrong.t033')}</Button>
             )}
           </CardContent>
         </Card>

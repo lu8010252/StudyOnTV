@@ -28,6 +28,10 @@ class ParentActivity : Activity() {
     private var awaitingFileChooser = false
     private val remote = RemoteKeys { }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DeviceRuntime.ensure(this)
@@ -61,14 +65,15 @@ class ParentActivity : Activity() {
             setBackgroundColor(TvUi.background(this@ParentActivity))
         }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(column, LinearLayout.LayoutParams(if (tv) dp(520) else -1, -2))
+        val maxColWidth = (resources.displayMetrics.widthPixels - dp(48)).coerceAtLeast(dp(240))
+        content.addView(column, LinearLayout.LayoutParams(if (tv) minOf(dp(520), maxColWidth) else -1, -2))
         fun text(value: String, size: Float, color: Int = TvUi.foreground(this)) = TextView(this).apply {
             text = value; textSize = size; setTextColor(color); setPadding(0, dp(8), 0, dp(8))
         }
-        column.addView(text(if (changing) "修改管理密码" else if (setup) "设置管理密码" else "家长验证", if (tv) 32f else 28f).apply { paint.isFakeBoldText = true })
-        column.addView(text(if (setup) "请设置 6–64 位密码。再次连接、打开管理面板和 API 都需要验证。" else "请输入管理密码", 15f, TvUi.muted(this)))
+        column.addView(text(getString(if (changing) R.string.parent_title_change_pwd else if (setup) R.string.parent_title_set_pwd else R.string.parent_title_verify), if (tv) 32f else 28f).apply { paint.isFakeBoldText = true })
+        column.addView(text(getString(if (setup) R.string.parent_desc_set_pwd else R.string.parent_desc_verify), 15f, TvUi.muted(this)))
         val secret = EditText(this).apply {
-            hint = if (changing) "新密码" else "管理密码"
+            hint = getString(if (changing) R.string.parent_hint_new_pwd else R.string.parent_hint_pwd)
             // 注意顺序：isSingleLine 内部会重设 inputType，必须放在最前面，
             // 否则密码类型和遮罩都会被清掉，密码就明文显示了（issue #65）
             isSingleLine = true
@@ -79,7 +84,7 @@ class ParentActivity : Activity() {
         }
         column.addView(secret, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val confirm = EditText(this).apply {
-            hint = "再次输入密码"
+            hint = getString(R.string.parent_hint_confirm_pwd)
             isSingleLine = true
             inputType = secret.inputType
             transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
@@ -95,7 +100,7 @@ class ParentActivity : Activity() {
             val value = secret.text.toString()
             if (setup) {
                 if (value.length !in 6..64 || value != confirm.text.toString()) {
-                    error.text = "密码需要 6–64 位，两次输入须一致"; return
+                    error.text = getString(R.string.parent_err_pwd_mismatch); return
                 }
                 submit.isEnabled = false
                 AdminAuth.setPassword(this, value)
@@ -108,21 +113,21 @@ class ParentActivity : Activity() {
                 connection()
             } else {
                 submit.isEnabled = false
-                submit.text = "正在验证…"
+                submit.text = getString(R.string.parent_btn_verifying)
                 error.text = ""
                 Thread {
                     val ok = AdminAuth.verify(this, value)
                     runOnUiThread {
                         if (isFinishing) return@runOnUiThread
                         submit.isEnabled = true
-                        submit.text = "验证并打开连接页"
+                        submit.text = getString(R.string.parent_btn_verify_open)
                         if (ok) { AdminAuth.markVerified(); verified = true; connection() }
-                        else { error.text = "密码错误，连续错误 5 次后需等待一分钟"; secret.setText(""); secret.requestFocus() }
+                        else { error.text = getString(R.string.parent_err_wrong_pwd); secret.setText(""); secret.requestFocus() }
                     }
                 }.start()
             }
         }
-        submit = TvUi.button(this, if (setup) "保存密码" else "验证并打开连接页", true) { go() }
+        submit = TvUi.button(this, getString(if (setup) R.string.parent_btn_save_pwd else R.string.parent_btn_verify_open), true) { go() }
         column.addView(submit, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(4) })
         (if (setup) confirm else secret).setOnEditorActionListener { _, actionId, event ->
             if (shouldSubmitOnEditorAction(actionId, event?.keyCode, event?.action)) {
@@ -132,10 +137,10 @@ class ParentActivity : Activity() {
                 false
             }
         }
-        if (!setup || changing) column.addView(TvUi.button(this, if (changing) "取消" else "返回答题") {
+        if (!setup || changing) column.addView(TvUi.button(this, getString(if (changing) R.string.common_cancel else R.string.parent_btn_back_quiz)) {
             if (changing) connection() else { startActivity(Intent(this, MainActivity::class.java)); finish() }
         }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(12) })
-        if (setup && !changing) column.addView(text(if (tv) "之后在学习页最上方连续短按遥控器 ↑ 5 次，可重新打开此入口。" else "之后在学习页连续点击左上角标题 5 次，可重新打开此入口。", 14f, TvUi.muted(this)))
+        if (setup && !changing) column.addView(text(getString(if (tv) R.string.parent_setup_tip_tv else R.string.parent_setup_tip_mobile), 14f, TvUi.muted(this)))
         setContentView(ScrollView(this).apply { isFillViewport = true; setBackgroundColor(TvUi.background(this@ParentActivity)); addView(content) })
         secret.requestFocus()
     }
@@ -151,7 +156,7 @@ class ParentActivity : Activity() {
         if (created == null) {
             setContentView(WebShell.buildUnavailableView(
                 context = this,
-                title = "无法打开内置连接页（缺少系统 WebView）",
+                title = getString(R.string.webview_missing_pair_title),
                 onRetry = { connection() },
                 onExit = { finish() }
             ))
@@ -227,7 +232,7 @@ class ParentActivity : Activity() {
         pendingFileCallback = null
         awaitingFileChooser = false
         Diag.warn("FileChooser", "no file picker available accept=$acceptRaw mime=$mimeType")
-        Toast.makeText(this, "当前设备没有可用的文件选择器，请用手机或电脑浏览器打开后台导入", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, getString(R.string.parent_no_file_picker), Toast.LENGTH_LONG).show()
         return false
     }
 

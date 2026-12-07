@@ -1,9 +1,11 @@
+import { t } from '@/i18n';
 import { ChartColumn, Clock3, History, ListChecks } from 'lucide-react';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FieldDescription } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useViewPref } from '@/lib/view-prefs';
 import {
   accuracyTone,
   clampPercent,
@@ -18,7 +20,7 @@ import {
 
 function ListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-border/70" aria-label="正在读取记录">
+    <div className="divide-y divide-border/70" aria-label={t('records.t079')}>
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
           <Skeleton className="size-7 shrink-0 rounded-full" />
@@ -53,6 +55,11 @@ export default function UsageDetailsSection({
   eventsPending,
   eventsError,
 }: Props) {
+  const [detailTab, setDetailTab] = useViewPref<'answers' | 'activity'>(
+    'records.usageTab',
+    'answers',
+    (v): v is 'answers' | 'activity' => v === 'answers' || v === 'activity',
+  );
   const duration = formatDuration(totalWatch);
   const averageWatch = days.length ? totalWatch / days.length : 0;
   const chartDays = days
@@ -70,22 +77,16 @@ export default function UsageDetailsSection({
 
   return (
     <>
-      <Card className="gap-0 overflow-hidden py-0 shadow-sm">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-0 py-0 shadow-none dark:border">
         <CardHeader className="border-b border-border/70 px-4 py-3 sm:px-5">
           <CardTitle className="flex items-center gap-2 text-sm">
-            <Clock3 className="size-4 text-muted-foreground" />
-            近 7 天屏幕使用趋势
-          </CardTitle>
-          <CardDescription className="col-span-full text-xs">
-            累计使用 {duration.value} {duration.unit}（单位：分钟）
-          </CardDescription>
+            <Clock3 className="size-4 text-muted-foreground" />{t('records.t080')}</CardTitle>
+          <CardDescription className="col-span-full text-xs">{t('records.t081')} {duration.value} {duration.unit}{t('records.t082')}</CardDescription>
           <CardAction>
             {pending ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <span className="inline-flex items-baseline gap-1 text-xs text-muted-foreground">
-                日均<b className="font-medium tabular-nums">{Math.round(averageWatch)}</b>分钟
-              </span>
+              <span className="inline-flex items-baseline gap-1 text-xs text-muted-foreground">{t('records.t083')}<b className="font-medium tabular-nums">{Math.round(averageWatch)}</b>{t('common.t024')}</span>
             )}
           </CardAction>
         </CardHeader>
@@ -104,7 +105,7 @@ export default function UsageDetailsSection({
             <div
               className="grid h-64 grid-cols-[30px_minmax(0,1fr)] gap-2 sm:h-72"
               role="img"
-              aria-label="最近 7 天每日使用时长柱状图"
+              aria-label={t('records.t084')}
             >
               <div className="flex flex-col justify-between pb-7 pt-1 text-right text-xs tabular-nums text-muted-foreground">
                 {chartTicks.map(tick => (
@@ -122,7 +123,7 @@ export default function UsageDetailsSection({
                     <div
                       key={`${day.label}-${index}`}
                       className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end"
-                      title={`${day.label}：${day.watch.toFixed(1)} 分钟，${day.answered} 题，正确率 ${day.accuracy}%`}
+                      title={t('records.t085', { p1: day.label, p2: day.watch.toFixed(1), p3: day.answered, p4: day.accuracy })}
                     >
                       <div className="relative flex w-full max-w-9 flex-1 items-end overflow-hidden rounded-t-md bg-muted/65">
                         <span
@@ -144,34 +145,28 @@ export default function UsageDetailsSection({
           ) : historyError ? (
             <div className="flex flex-col items-center gap-2 py-14 text-center">
               <ChartColumn className="size-5 text-destructive/70" />
-              <FieldDescription className="text-destructive">无法读取使用趋势</FieldDescription>
+              <FieldDescription className="text-destructive">{t('records.t086')}</FieldDescription>
             </div>
           ) : (
             <div className="flex flex-col items-center gap-2 py-14 text-center">
               <ChartColumn className="size-5 text-muted-foreground/70" />
-              <FieldDescription>暂无使用趋势</FieldDescription>
+              <FieldDescription>{t('records.t087')}</FieldDescription>
             </div>
           )}
         </CardContent>
       </Card>
 
-      <Card className="gap-0 overflow-hidden py-0 shadow-sm">
-        <Tabs defaultValue="answers" className="gap-0">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-0 py-0 shadow-none dark:border">
+        <Tabs value={detailTab} onValueChange={v => setDetailTab(v as 'answers' | 'activity')} className="gap-0">
           <CardHeader className="gap-2 border-b border-border/70 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
             <CardTitle className="flex items-center gap-2 text-sm">
-              <History className="size-4 text-muted-foreground" />
-              学习明细
-            </CardTitle>
+              <History className="size-4 text-muted-foreground" />{t('records.t088')}</CardTitle>
             <CardAction className="col-span-full col-start-1 row-start-3 w-full justify-self-stretch sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:w-auto sm:justify-self-end">
               <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto">
                 <TabsTrigger value="answers">
-                  <ListChecks />
-                  答题记录
-                </TabsTrigger>
+                  <ListChecks />{t('records.t089')}</TabsTrigger>
                 <TabsTrigger value="activity">
-                  <History />
-                  近期动态
-                </TabsTrigger>
+                  <History />{t('records.t090')}</TabsTrigger>
               </TabsList>
             </CardAction>
           </CardHeader>
@@ -180,13 +175,13 @@ export default function UsageDetailsSection({
               {historyPending ? (
                 <ListSkeleton rows={5} />
               ) : days.length ? (
-                <Table aria-label="近 7 天答题记录">
+                <Table aria-label={t('records.t091')}>
                   <TableHeader className="bg-muted/35">
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="ps-4 sm:ps-5">日期</TableHead>
-                      <TableHead className="text-end">作答</TableHead>
-                      <TableHead className="text-end">正确率</TableHead>
-                      <TableHead className="pe-4 text-end sm:pe-5">解锁</TableHead>
+                      <TableHead className="ps-4 sm:ps-5">{t('records.t092')}</TableHead>
+                      <TableHead className="text-end">{t('records.t037')}</TableHead>
+                      <TableHead className="text-end">{t('records.t027')}</TableHead>
+                      <TableHead className="pe-4 text-end sm:pe-5">{t('records.t093')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -199,7 +194,7 @@ export default function UsageDetailsSection({
                       return (
                         <TableRow key={label}>
                           <TableCell className="ps-4 font-medium sm:ps-5">{label}</TableCell>
-                          <TableCell className="text-end tabular-nums text-muted-foreground">{answered} 题</TableCell>
+                          <TableCell className="text-end tabular-nums text-muted-foreground">{answered} {t('common.t009')}</TableCell>
                           <TableCell className="text-end">
                             <span className="inline-flex items-center justify-end gap-1.5 tabular-nums">
                               <span aria-hidden="true" className={`size-1.5 rounded-full ${tone.dot}`} />
@@ -207,8 +202,7 @@ export default function UsageDetailsSection({
                             </span>
                           </TableCell>
                           <TableCell className="pe-4 text-end tabular-nums text-muted-foreground sm:pe-5">
-                            {rounds} 组
-                          </TableCell>
+                            {rounds} {t('records.t094')}</TableCell>
                         </TableRow>
                       );
                     })}
@@ -217,12 +211,12 @@ export default function UsageDetailsSection({
               ) : historyError ? (
                 <div className="flex flex-col items-center gap-2 px-4 py-14 text-center">
                   <ListChecks className="size-5 text-destructive/70" />
-                  <FieldDescription className="text-destructive">无法读取答题记录</FieldDescription>
+                  <FieldDescription className="text-destructive">{t('records.t095')}</FieldDescription>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-2 px-4 py-14 text-center">
                   <ListChecks className="size-5 text-muted-foreground/70" />
-                  <FieldDescription>还没有答题记录</FieldDescription>
+                  <FieldDescription>{t('records.t096')}</FieldDescription>
                 </div>
               )}
             </TabsContent>
@@ -253,12 +247,12 @@ export default function UsageDetailsSection({
               ) : eventsError ? (
                 <div className="flex flex-col items-center gap-2 px-4 py-14 text-center">
                   <History className="size-5 text-destructive/70" />
-                  <FieldDescription className="text-destructive">无法读取学习动态</FieldDescription>
+                  <FieldDescription className="text-destructive">{t('records.t097')}</FieldDescription>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-2 px-4 py-14 text-center">
                   <History className="size-5 text-muted-foreground/70" />
-                  <FieldDescription>还没有学习动态</FieldDescription>
+                  <FieldDescription>{t('records.t098')}</FieldDescription>
                 </div>
               )}
             </TabsContent>

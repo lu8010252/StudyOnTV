@@ -20,6 +20,7 @@ class RegressionInstrumentation : Instrumentation() {
     private var st60x = false
     private var remoteOverride = false
     private var wrongAnswerNext = false
+    private var questionPaging = false
     private var videoUrl = ""
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -35,6 +36,7 @@ class RegressionInstrumentation : Instrumentation() {
         st60x = arguments?.getString("st60x") == "1"
         remoteOverride = arguments?.getString("remoteOverride") == "1"
         wrongAnswerNext = arguments?.getString("wrongAnswerNext") == "1"
+        questionPaging = arguments?.getString("questionPaging") == "1"
         videoUrl = arguments?.getString("url") ?: ""
         start()
     }
@@ -62,9 +64,13 @@ class RegressionInstrumentation : Instrumentation() {
             }
             return
         }
-        if (home || homeUi || freeQuotaGate || remoteOverride || wrongAnswerNext) {
+        if (home || homeUi || freeQuotaGate || remoteOverride || wrongAnswerNext || questionPaging) {
             try {
                 val output = when {
+                    questionPaging -> {
+                        FeatureRegression.questionPaging(targetContext)
+                        "PASS: 题库分页、筛选、已掌握与孩子隔离\n"
+                    }
                     wrongAnswerNext -> {
                         WrongAnswerNextRegression.run(targetContext)
                         "PASS: 答错换题、范围与去重、解析恢复、计分奖励、加练与孩子隔离\n"

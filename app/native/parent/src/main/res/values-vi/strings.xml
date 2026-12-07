@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV Phụ huynh</string>
+    <string name="brand_short">StudyOnTV</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Hủy</string>
+    <string name="common_back">Quay lại</string>
+    <string name="common_retry">Thử lại</string>
+    <string name="common_refresh">Làm mới</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">Ngôn ngữ</string>
+    <string name="lang_dialog_title">Ngôn ngữ ứng dụng</string>
+    <string name="lang_follow_system">Theo hệ thống</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">Thêm thiết bị</string>
+    <string name="home_section_devices">Thiết bị</string>
+    <string name="home_no_wifi">Chưa kết nối Wi-Fi</string>
+    <string name="home_scanning">Đang tìm thiết bị…</string>
+    <string name="home_online_count">%1$d trực tuyến</string>
+    <string name="home_total_count">Tổng %1$d</string>
+    <string name="home_empty_title">Chưa tìm thấy thiết bị nào</string>
+    <string name="home_manual_ip_btn">Nhập IP thủ công</string>
+    <string name="home_badge_online">Trực tuyến</string>
+    <string name="home_badge_offline">Ngoại tuyến</string>
+    <string name="home_badge_pinned">Đã ghim</string>
+    <string name="home_type_tv">TV</string>
+    <string name="home_type_mobile">Máy tính bảng / Điện thoại</string>
+    <string name="home_questions_count">%1$d câu hỏi</string>
+    <string name="home_manual_dialog_title">Thêm thiết bị</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP hoặc tên miền, VD: 192.168.1.88</string>
+    <string name="home_manual_connect">Kết nối</string>
+    <string name="home_manual_err_local">Chỉ hỗ trợ địa chỉ IP mạng nội bộ (LAN)</string>
+    <string name="home_manual_err_any">Vui lòng nhập địa chỉ IP hoặc tên miền hợp lệ</string>
+    <string name="home_connecting">Đang kết nối tới %1$s…</string>
+    <string name="home_connected">Đã kết nối tới \"%1$s\"</string>
+    <string name="home_connect_failed">Không thể truy cập %1$s. Hãy đảm bảo StudyOnTV đang mở trên thiết bị.</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">Sao chép URL</string>
+    <string name="console_offline_title">Không thể truy cập \"%1$s\"</string>
+    <string name="console_offline_desc">Hãy đảm bảo StudyOnTV đang mở trên thiết bị và đã kết nối mạng</string>
+    <string name="console_fix_perms">Sửa quyền</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">Thiết lập không dây</string>
+    <string name="adb_section_target">Thiết bị đích</string>
+    <string name="adb_section_action">Thao tác</string>
+    <string name="adb_guide_title">Cách bật Gỡ lỗi thiết bị</string>
+    <string name="adb_ip_label">IP thiết bị</string>
+    <string name="adb_ip_hint">VD: 192.168.31.66</string>
+    <string name="adb_scan_btn">Quét thiết bị</string>
+    <string name="adb_mode_install">Cài đặt &amp; Cấp quyền</string>
+    <string name="adb_mode_fix">Chỉ sửa quyền</string>
+    <string name="adb_version_label">Phiên bản</string>
+    <string name="adb_src_tv">Bản TV / Android Box</string>
+    <string name="adb_src_mobile">Bản Điện thoại / Máy tính bảng</string>
+    <string name="adb_src_local">Tệp APK cục bộ…</string>
+    <string name="adb_local_selected">Đã chọn: %1$s</string>
+    <string name="adb_btn_start_install">Bắt đầu cài đặt</string>
+    <string name="adb_btn_start_fix">Bắt đầu sửa</string>
+    <string name="adb_btn_running">Đang chạy…</string>
+    <string name="adb_progress_title">Tiến trình</string>
+    <string name="adb_approval_banner">Vui lòng bấm \"Luôn cho phép\" trên màn hình thiết bị</string>
+    <string name="adb_open_console">Mở Bảng quản trị</string>
+    <string name="adb_candidate_not_installed"> · Chưa cài đặt</string>
+    <string name="adb_toast_filled">Đã điền %1$s</string>
+    <string name="adb_state_running">Đang chạy</string>
+    <string name="adb_state_ok">Hoàn tất</string>
+    <string name="adb_state_warn">Lưu ý</string>
+    <string name="adb_state_fail">Thất bại</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">Phiên bản mới v%1$s</string>
+    <string name="updater_current_and_notes">Hiện tại v%1$s\n\n%2$s\n\nCập nhật sẽ giữ nguyên toàn bộ thiết bị đã lưu.</string>
+    <string name="updater_default_notes">Cải thiện trải nghiệm và sửa lỗi</string>
+    <string name="updater_btn_download_pgyer">Tải xuống (Pgyer)</string>
+    <string name="updater_btn_download">Tải xuống</string>
+    <string name="updater_btn_later">Để sau</string>
+    <string name="updater_btn_details">Chi tiết</string>
+    <string name="updater_btn_dismiss">Bỏ qua</string>
+    <string name="updater_badge_available">Cập nhật</string>
+    <string name="updater_keep_devices">Cập nhật giữ nguyên toàn bộ thiết bị đã lưu</string>
+    <string name="updater_no_browser_copied">Không tìm thấy trình duyệt; đã sao chép liên kết tải</string>
+</resources>

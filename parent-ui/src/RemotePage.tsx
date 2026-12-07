@@ -1,16 +1,20 @@
+import { t } from '@/i18n';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, LockKeyhole, LockKeyholeOpen } from 'lucide-react';
+import {
+  ChevronRight,
+  ClipboardCheck,
+  LockKeyhole,
+  LockKeyholeOpen,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from './api';
-import DeviceControlCard from './components/remote/DeviceControlCard';
-import OperationModeCard from './components/remote/OperationModeCard';
 import RemoteActionDialog, { type CustomRemoteAction } from './components/remote/RemoteActionDialog';
-import RemoteStatusCards from './components/remote/RemoteStatusCards';
-import { SevenDayWatchChart } from './components/remote/RemoteWatchCharts';
+import RemoteSummaryCard from './components/remote/RemoteSummaryCard';
 import { defaults } from './schema';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -18,28 +22,27 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { FieldDescription } from '@/components/ui/field';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Toolbar } from '@/components/ui/toolbar';
 
 const fmt = (seconds: number) => {
   const minutes = Math.ceil(seconds / 60);
   if (minutes >= 60) {
-    return `${Math.floor(minutes / 60)} 小时${minutes % 60 ? ` ${minutes % 60} 分` : ''}`;
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return m ? `${t('remote.hoursOnly', { p1: h })}${t('remote.t114', { p1: m })}` : t('remote.hoursOnly', { p1: h });
   }
-  return `${minutes} 分钟`;
+  return t('keepalive.t010', { p1: minutes });
 };
 
 const reasonText: Record<string, string> = {
-  quota: '今天的使用时间已用完',
-  rounds: '今天的任务已全部完成',
-  schedule: '不在可用时段',
-  timeup: '需要先完成学习任务',
-  rest: '强制休息中',
-  feedback: '请先查看答题解析',
-  '': '可以使用',
+  get quota() { return t('remote.t115'); },
+  get rounds() { return t('remote.t116'); },
+  get schedule() { return t('remote.t117'); },
+  get timeup() { return t('remote.t118'); },
+  get rest() { return t('remote.t119'); },
+  get feedback() { return t('remote.t120'); },
+  get ''() { return t('remote.t121'); },
 };
 
 export default function RemotePage({ state, sessionId }: { state: any; sessionId: number }) {
@@ -81,12 +84,10 @@ export default function RemotePage({ state, sessionId }: { state: any; sessionId
       client.invalidateQueries({ queryKey: ['state', sessionId] });
       if ('supervisionEnabled' in patch) {
         toast.success(
-          patch.supervisionEnabled
-            ? '已切换为「先答题，再看电视」'
-            : '已切换为「只学习，不锁屏」',
+          patch.supervisionEnabled ? t('remote.t122') : t('remote.t123'),
         );
       } else {
-        toast.success('学习配置已更新');
+        toast.success(t('remote.t124'));
       }
     },
     onError: (error: any) => toast.error(error.message),
@@ -108,262 +109,242 @@ export default function RemotePage({ state, sessionId }: { state: any; sessionId
     },
     onError: (error: any) => toast.error(error.message),
   });
-  const go = (action: string, minutes: number, label: string) =>
-    run.mutate({ action, minutes, label });
+  const go = (action: string, minutes: number, label: string) => run.mutate({ action, minutes, label });
   const mode = override?.mode as 'unlock' | 'lock' | 'indefinite' | undefined;
   const untilShutdown = mode === 'unlock' && override?.untilShutdown === true;
-  const title = !supervisionEnabled
-    ? '只学习，不锁屏'
-    : mode === 'indefinite'
-      ? '管控已关闭（无限时）'
-      : mode === 'unlock'
-        ? '已临时解锁'
-        : mode === 'lock'
-          ? '已锁定'
-          : learning?.free
-            ? '自由时段'
-            : learning?.reason
-              ? `管控中 · ${reasonText[learning.reason] || '暂不可用'}`
-              : '管控中 · 可以使用';
 
   const [adjustSign, setAdjustSign] = useState(1);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [showChart, setShowChart] = useState(false);
   const [custom, setCustom] = useState<CustomRemoteAction | null>(null);
 
   function submitCustom() {
     const minutes = Number(custom?.minutes);
     if (!custom) return;
     if (custom.mode === 'unlock' && custom.untilShutdown) {
-      run.mutate({ action: 'unlock', minutes: 0, untilShutdown: true, label: '已临时解锁到本次关机' });
+      run.mutate({ action: 'unlock', minutes: 0, untilShutdown: true, label: t('remote.t125') });
       setCustom(null);
       return;
     }
     if (custom.mode === 'credit') {
       if (!Number.isInteger(minutes) || minutes < 1 || minutes > 480) {
-        return toast.error('请输入 1–480 分钟');
+        return toast.error(t('remote.t126'));
       }
       go(
         'credit',
         minutes * adjustSign,
-        adjustSign > 0 ? `已加时 ${minutes} 分钟` : `已收走 ${minutes} 分钟`,
+        adjustSign > 0 ? t('remote.t127', { p1: minutes }) : t('remote.t128', { p1: minutes }),
       );
       setCustom(null);
       return;
     }
     if (
       custom.mode !== 'indefinite' &&
-      (!Number.isInteger(minutes) ||
-        minutes < 1 ||
-        minutes > (custom.mode === 'unlock' ? 1440 : 10080))
+      (!Number.isInteger(minutes) || minutes < 1 || minutes > (custom.mode === 'unlock' ? 1440 : 10080))
     ) {
-      return toast.error(
-        custom.mode === 'unlock' ? '请输入 1–1440 分钟' : '请输入 1–10080 分钟',
-      );
+      return toast.error(custom.mode === 'unlock' ? t('remote.t129') : t('remote.t130'));
     }
     go(
       custom.mode,
       minutes,
-      custom.mode === 'unlock' ? `已解锁 ${fmt(minutes * 60)}` : `已锁定 ${fmt(minutes * 60)}`,
+      custom.mode === 'unlock' ? t('remote.t131', { p1: fmt(minutes * 60) }) : t('remote.t132', { p1: fmt(minutes * 60) }),
     );
     setCustom(null);
   }
 
-  if (!learning) return <FieldDescription className="py-16 text-center">正在连接设备…</FieldDescription>;
+  if (!learning) return <FieldDescription className="py-16 text-center">{t('remote.t133')}</FieldDescription>;
   const used = Number(learning.usedMinutes || 0);
   const limit =
     learning.todayLimitMinutes === null
       ? null
       : Number(learning.todayLimitMinutes ?? state.config?.dailyMinutes ?? 40);
-  const blocked =
-    supervisionEnabled && (mode === 'lock' || (!mode && !learning.free && !!learning.reason));
+  const blocked = supervisionEnabled && (mode === 'lock' || (!mode && !learning.free && !!learning.reason));
   const unlimited = !supervisionEnabled || mode === 'indefinite';
   const remaining = mode ? left : (learning.remainingSeconds || 0) + (learning.freeQuotaSeconds || 0);
   const open = (action: 'unlock' | 'lock') => setCustom({ mode: action, minutes: '30' });
   const quickStudy = !!(state.config?.memorizeFirst || state.config?.spacedRepetitionEnabled);
+  const statusLabel =
+    mode === 'indefinite'
+      ? t('remote.t134')
+      : mode === 'unlock'
+        ? t('remote.t135')
+        : mode === 'lock'
+          ? t('remote.t136')
+          : learning.free
+            ? t('remote.t028')
+            : reasonText[learning.reason] || t('remote.t121');
+
+  const planSummary = !supervisionEnabled
+    ? state.config?.memorizeFirst
+      ? t('rules.t025')
+      : t('remote.t137', { p1: state.config?.questionsPerRound || 0 })
+    : t('remote.planSummary', {
+        p1: state.config?.questionsPerRound || 0,
+        p2: state.config?.difficultyRewardEnabled
+          ? t('remote.t138')
+          : t('remote.t139', { p1: state.config?.sessionMinutes || 0 }),
+      });
 
   return (
     <div className="space-y-4 pb-6">
-      <Toolbar aria-label="首页工具栏" className="flex-wrap items-center justify-between gap-3 px-0 py-1">
-        <div className="min-w-0">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground">设备管理</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">今日概览</h1>
-        </div>
-        {supervisionEnabled && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={run.isPending}
-              onClick={() => {
-                setAdjustSign(1);
-                setCustom({ mode: 'credit', minutes: '15' });
-              }}
-            >
-              调整剩余时间
-            </Button>
-            {!mode && (
-              <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-                <DialogTrigger asChild>
-                  <Button variant="destructive" size="sm" disabled={run.isPending}>
-                    <LockKeyholeOpen />
-                    关闭管控
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>确认关闭管控？</DialogTitle>
-                    <DialogDescription>
-                      关闭后孩子可以无限使用，直到您手动恢复。如果只想当刷题背诵软件用，建议直接切换上方的「只学习，不锁屏」。
-                    </DialogDescription>
-                  </DialogHeader>
-                  <DialogFooter>
-                    <Button variant="outline" onClick={() => setConfirmOpen(false)}>
-                      取消
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      disabled={run.isPending}
-                      onClick={() => {
-                        go('indefinite', 0, '管控已关闭');
-                        setConfirmOpen(false);
-                      }}
-                    >
-                      确认关闭
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            )}
-            {mode === 'indefinite' && (
-              <Button size="sm" disabled={run.isPending} onClick={() => go('cancel', 0, '管控已恢复')}>
-                <LockKeyhole />
-                恢复管控
-              </Button>
-            )}
-          </div>
-        )}
-      </Toolbar>
+      <div className="grid grid-cols-2 rounded-xl bg-secondary p-1" role="tablist" aria-label={t('remote.t140')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!supervisionEnabled}
+          disabled={switchMode.isPending}
+          onClick={() => {
+            if (supervisionEnabled) switchMode.mutate({ supervisionEnabled: false });
+          }}
+          className={`rounded-lg px-3 py-2 text-[13px] transition-colors ${
+            !supervisionEnabled
+              ? 'bg-card font-semibold text-foreground shadow-xs'
+              : 'font-normal text-muted-foreground hover:text-foreground'
+          }`}
+        >{t('remote.t141')}</button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={supervisionEnabled}
+          disabled={switchMode.isPending}
+          onClick={() => {
+            if (!supervisionEnabled) switchMode.mutate({ supervisionEnabled: true });
+          }}
+          className={`rounded-lg px-3 py-2 text-[13px] transition-colors ${
+            supervisionEnabled
+              ? 'bg-card font-semibold text-foreground shadow-xs'
+              : 'font-normal text-muted-foreground hover:text-foreground'
+          }`}
+        >{t('remote.t142')}</button>
+      </div>
 
-      <OperationModeCard
+      <RemoteSummaryCard
+        sessionId={sessionId}
         supervisionEnabled={supervisionEnabled}
         quickStudy={quickStudy}
-        study={study}
         questionCount={state?.questions}
-        pending={switchMode.isPending}
-        onPatchConfig={patch => switchMode.mutate(patch)}
-      />
-
-      <RemoteStatusCards
-        state={state}
-        learning={learning}
         study={study}
-        days={days}
-        pendingCount={pendingCount}
-        supervisionEnabled={supervisionEnabled}
+        learning={learning}
+        config={state.config}
         mode={mode}
-        untilShutdown={untilShutdown}
-        title={title}
+        statusLabel={statusLabel}
         used={used}
         limit={limit}
         blocked={blocked}
         unlimited={unlimited}
+        untilShutdown={untilShutdown}
         remaining={remaining}
         pending={run.isPending}
-        onCancelOverride={() => go('cancel', 0, '已恢复学习规则')}
+        switching={switchMode.isPending}
+        onCancelOverride={() => go('cancel', 0, t('remote.t143'))}
+        onOpenUnlock={() => open('unlock')}
         onOpenLock={() => open('lock')}
+        onOpenCredit={() => {
+          setAdjustSign(1);
+          setCustom({ mode: 'credit', minutes: '15' });
+        }}
+        onEnableQuickStudy={() =>
+          switchMode.mutate({ memorizeFirst: true, spacedRepetitionEnabled: true })
+        }
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="shadow-sm lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-sm">使用时间</CardTitle>
-            <CardAction>
-              <Button variant="ghost" size="sm" aria-expanded={showChart} onClick={() => setShowChart(v => !v)}>
-                <ChevronDown className={`transition-transform ${showChart ? 'rotate-180' : ''}`} />
-                {showChart ? '收起' : '查看 7 天记录'}
-              </Button>
-            </CardAction>
-          </CardHeader>
-          {showChart && (
-            <CardContent>
-              <div className="min-w-0">
-                {days.length ? (
-                  <SevenDayWatchChart days={days} />
-                ) : (
-                  <FieldDescription className="py-16 text-center">暂无使用记录</FieldDescription>
-                )}
-              </div>
-            </CardContent>
-          )}
-        </Card>
+      <section className="overflow-hidden rounded-2xl bg-card dark:border dark:border-border">
+        <button
+          type="button"
+          onClick={() => (location.hash = '/rules')}
+          className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors active:bg-accent"
+        >
+          <SlidersHorizontal className="size-[18px] shrink-0 text-foreground/75" />
+          <span className="min-w-0 flex-1 text-[15px]">{t('common.t005')}</span>
+          <span className="truncate text-sm text-muted-foreground">{planSummary}</span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
+        </button>
 
-        <DeviceControlCard
-          sessionId={sessionId}
-          supervisionEnabled={supervisionEnabled}
-          config={state.config}
-          learning={learning}
-          study={study}
-          pending={run.isPending}
-          onOpenUnlock={() => open('unlock')}
-          onOpenLock={() => open('lock')}
-          onOpenCredit={() => {
-            setAdjustSign(1);
-            setCustom({ mode: 'credit', minutes: '15' });
-          }}
-        />
-      </div>
+        {pendingCount > 0 && (
+          <>
+            <div className="ms-12 h-px bg-border/80" />
+            <button
+              type="button"
+              onClick={() => (location.hash = '/grading')}
+              className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors active:bg-accent"
+            >
+              <ClipboardCheck className="size-[18px] shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="min-w-0 flex-1 text-[15px]">{t('remote.t144')}</span>
+              <Badge variant="destructive" className="h-5 px-1.5 text-[11px] tabular-nums">
+                {pendingCount}
+              </Badge>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
+            </button>
+          </>
+        )}
 
-      <Card className="gap-0 overflow-hidden shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-sm">学习记录</CardTitle>
-          <CardAction>
-            <Button variant="ghost" size="sm" onClick={() => (location.hash = '/records')}>
-              查看全部
-              <ChevronRight />
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="px-0">
+        {supervisionEnabled && (!mode || mode === 'indefinite') && (
+          <>
+            <div className="ms-12 h-px bg-border/80" />
+            {mode === 'indefinite' ? (
+              <button
+                type="button"
+                disabled={run.isPending}
+                onClick={() => go('cancel', 0, t('remote.t145'))}
+                className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left text-primary transition-colors active:bg-accent"
+              >
+                <LockKeyhole className="size-[18px] shrink-0" />
+                <span className="min-w-0 flex-1 text-[15px] font-medium">{t('remote.t146')}</span>
+                <ChevronRight className="size-4 shrink-0 opacity-60" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={run.isPending}
+                onClick={() => setConfirmOpen(true)}
+                className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left text-destructive transition-colors active:bg-accent"
+              >
+                <LockKeyholeOpen className="size-[18px] shrink-0" />
+                <span className="min-w-0 flex-1 text-[15px]">{t('remote.t147')}</span>
+                <ChevronRight className="size-4 shrink-0 opacity-60" />
+              </button>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <p className="px-1 text-xs font-medium text-muted-foreground">{t('remote.t148')}</p>
+        <div className="overflow-hidden rounded-2xl bg-card px-4 py-1 dark:border dark:border-border">
           {days.length ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="ps-6">日期</TableHead>
-                  <TableHead>答题数量</TableHead>
-                  <TableHead>正确率</TableHead>
-                  <TableHead>完成任务</TableHead>
-                  <TableHead className="pe-6 text-end">使用时间</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {days.slice(0, 5).map((day: any) => (
-                  <TableRow key={day.label}>
-                    <TableCell className="ps-6">{day.label}</TableCell>
-                    <TableCell className="text-muted-foreground">{day.answered} 题</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs tabular-nums text-muted-foreground">
-                          <b className="font-medium">{day.accuracy}</b>%
-                        </span>
-                        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
-                          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${day.accuracy}%` }} />
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{day.rounds} 组</TableCell>
-                    <TableCell className="pe-6 text-end text-muted-foreground">
-                      {Number(day.watch).toFixed(1)} 分钟
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="divide-y divide-border/60 text-sm">
+              {days.map((day: any) => (
+                <div key={day.label} className="flex items-center justify-between py-3 tabular-nums">
+                  <span className="font-medium text-foreground">{day.label}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {day.answered} {t('remote.t149')} {day.accuracy}% · {Number(day.watch).toFixed(0)} {t('common.t024')}</span>
+                </div>
+              ))}
+            </div>
           ) : (
-            <FieldDescription className="py-10 text-center">暂无学习记录</FieldDescription>
+            <p className="py-6 text-center text-xs text-muted-foreground">{t('remote.t150')}</p>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
+
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('remote.t151')}</DialogTitle>
+            <DialogDescription>{t('remote.t152')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmOpen(false)}>{t('common.t001')}</Button>
+            <Button
+              variant="destructive"
+              disabled={run.isPending}
+              onClick={() => {
+                go('indefinite', 0, t('remote.t134'));
+                setConfirmOpen(false);
+              }}
+            >{t('remote.t153')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <RemoteActionDialog
         custom={custom}

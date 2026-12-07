@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · ТВ</string>
+    <string name="navigation_unavailable">Сейчас недоступно</string>
+    <string name="accessibility_label">Контроль экранного времени StudyOnTV</string>
+    <string name="notification_listener_label">StudyOnTV · Восстановление в фоне (не читает уведомления)</string>
+    <string name="accessibility_desc">Управляет экранным временем на ТВ, телефонах и планшетах, показывает учебные задания по истечении лимита и блокирует кнопки «Домой» и «Недавние» на экране блокировки. Отслеживает только переключение приложений и нажатия клавиш; никогда не читает содержимое экрана.</string>
+
+    <!-- Common -->
+    <string name="common_back">Назад</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="common_retry">Повторить</string>
+    <string name="common_no_thanks">Не сейчас</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">При прошлом запуске произошёл сбой</string>
+    <string name="crash_dialog_message">Разрешить отправку отчёта о сбое для исправления ошибок?\n\nПередаются: трассировка стека, модель устройства, версия Android, версия приложения\nИсключены: задания, пароль администратора, история обучения, IP локальной сети\n\nЖурналы отправляются на сервер разработчика; отправку можно отключить в любое время в разделе «Настройки → Отчёты о сбоях».</string>
+    <string name="crash_dialog_agree">Принять и отправить</string>
+    <string name="crash_toast_uploading">Отправка журнала сбоя, спасибо!</string>
+    <string name="crash_toast_recorded">Согласие сохранено. Укажите URL загрузки в настройках для активации.</string>
+    <string name="webview_missing_title">На этом устройстве отсутствует System WebView</string>
+    <string name="webview_missing_pair_title">Не удаётся открыть встроенную страницу подключения (отсутствует System WebView)</string>
+    <string name="webview_missing_body">В урезанной прошивке этого устройства отсутствует Android System WebView, поэтому встроенные страницы не отображаются.\n\nКак исправить:\n1. Установите «Android System WebView» из магазина приложений ТВ или через USB, затем нажмите «Повторить»;\n2. Панель родителя по-прежнему работает — откройте локальный адрес в браузере на телефоне.</string>
+    <string name="webview_missing_lan_hint">\n\nАдрес панели родителя: %1$s/admin</string>
+    <string name="webview_retry_btn">Повторить загрузку</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">Контроль экранного времени</string>
+    <string name="onboard_title">Выдайте несколько разрешений —\nзадания появятся сами, когда время выйдет</string>
+    <string name="onboard_subtitle">Все параметры можно изменить позже в настройках родителя. Для запуска достаточно разрешения «Поверх других приложений»; остальные повышают точность учёта.</string>
+    <string name="onboard_btn_finish_parent">Готово, открыть настройки родителя</string>
+    <string name="onboard_btn_start_study">Сначала позаниматься</string>
+    <string name="onboard_btn_study_only">Только тесты и карточки (без разрешений)</string>
+    <string name="onboard_section_perms">Разрешения</string>
+    <string name="onboard_perm_overlay_title">Поверх других приложений</string>
+    <string name="onboard_perm_overlay_desc">Показывать экран обучения поверх других приложений по истечении времени</string>
+    <string name="onboard_perm_a11y_title">Спец. возможности</string>
+    <string name="onboard_perm_a11y_desc_tv">Быстро определять переключение приложений (некоторые ТВ не поддерживают)</string>
+    <string name="onboard_perm_a11y_desc_mobile">Быстро определять переключение приложений</string>
+    <string name="onboard_perm_notify_access_title">Доступ к уведомлениям</string>
+    <string name="onboard_perm_notify_access_desc">Помогает восстановиться после очистки памяти системой; не читает текст уведомлений</string>
+    <string name="onboard_perm_usage_title">Доступ к истории использования</string>
+    <string name="onboard_perm_usage_desc">Учитывает только время, проведённое в других приложениях</string>
+    <string name="onboard_perm_battery_title">Работа в фоне</string>
+    <string name="onboard_perm_battery_desc">Отключите оптимизацию батареи, чтобы система не закрывала приложение</string>
+    <string name="onboard_perm_uninstall_title">Защита от удаления</string>
+    <string name="onboard_perm_uninstall_desc">Не даёт детям удалить приложение напрямую; родители могут отключить в любой момент</string>
+    <string name="onboard_perm_uninstall_unsupported">Это устройство не поддерживает права администратора устройства для защиты от удаления</string>
+    <string name="onboard_perm_notify_title">Уведомления</string>
+    <string name="onboard_perm_notify_desc">Показывать постоянное уведомление «Контроль экранного времени активен»</string>
+    <string name="onboard_open_sys_settings_title">Открыть системные настройки</string>
+    <string name="onboard_open_sys_settings_desc">Открыть полные настройки системы, если разделы разрешений скрыты</string>
+    <string name="onboard_battery_hint_tv">На некоторых ТВ нет пункта «Оптимизация батареи» — включите автозапуск в системном диспетчере приложений.</string>
+    <string name="onboard_battery_hint_mobile">На некоторых телефонах также нужно разрешить «Автозапуск» или «Фоновую активность» в настройках системы.</string>
+    <string name="onboard_toast_open_settings">Настройте разрешения в системных параметрах</string>
+    <string name="onboard_toast_no_sys_settings">Экран системных настроек не найден; выдайте разрешения через ADB с компьютера</string>
+    <string name="onboard_toast_no_notify_settings">На этом устройстве нет страницы «Доступ к уведомлениям». Включите через ADB:\n%1$s</string>
+    <string name="onboard_toast_service_not_started">Фоновая служба ещё не запущена; вы всё равно можете продолжить обучение</string>
+    <string name="onboard_status_on">Включено</string>
+    <string name="onboard_status_off">Выкл.</string>
+    <string name="onboard_status_enable">Включить</string>
+    <string name="onboard_mode_study_only_title">Режим только обучения</string>
+    <string name="onboard_mode_study_only_desc">Нажмите «Готово» или «Начать обучение», чтобы снова включить контроль времени</string>
+    <string name="onboard_mode_ready_title">Готово к работе</string>
+    <string name="onboard_mode_ready_desc">Экран обучения появится автоматически с точным учётом времени</string>
+    <string name="onboard_mode_basic_title">Базовый режим</string>
+    <string name="onboard_mode_basic_desc">Учитывает время с включённым экраном после выхода из обучения</string>
+    <string name="onboard_mode_usage_only_title">Учёт времени доступен</string>
+    <string name="onboard_mode_usage_only_desc">Включите разрешение «Поверх других приложений», чтобы экран обучения появлялся вовремя</string>
+    <string name="onboard_mode_not_ready_title">Ещё не настроено</string>
+    <string name="onboard_mode_not_ready_desc">Включите хотя бы разрешение «Поверх других приложений»</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">Смена пароля администратора</string>
+    <string name="parent_title_set_pwd">Задать пароль администратора</string>
+    <string name="parent_title_verify">Проверка родителя</string>
+    <string name="parent_desc_set_pwd">Задайте пароль длиной 6–64 символа. Он нужен для подключения, входа в панель управления и вызовов API.</string>
+    <string name="parent_desc_verify">Введите пароль администратора</string>
+    <string name="parent_hint_new_pwd">Новый пароль</string>
+    <string name="parent_hint_pwd">Пароль администратора</string>
+    <string name="parent_hint_confirm_pwd">Повторите пароль</string>
+    <string name="parent_err_pwd_mismatch">Пароль должен быть от 6 до 64 символов и совпадать в обоих полях</string>
+    <string name="parent_btn_verifying">Проверка…</string>
+    <string name="parent_btn_save_pwd">Сохранить пароль</string>
+    <string name="parent_btn_verify_open">Подтвердить и открыть подключение</string>
+    <string name="parent_err_wrong_pwd">Неверный пароль. После 5 неудачных попыток подождите 1 минуту.</string>
+    <string name="parent_btn_back_quiz">Вернуться к тесту</string>
+    <string name="parent_setup_tip_tv">Позже быстро нажмите «Вверх» на пульте 5 раз в верхней части экрана обучения, чтобы снова открыть этот вход.</string>
+    <string name="parent_setup_tip_mobile">Позже нажмите на заголовок в левом верхнем углу экрана обучения 5 раз, чтобы снова открыть этот вход.</string>
+    <string name="parent_no_file_picker">На этом устройстве нет выбора файлов. Откройте панель родителя в браузере на телефоне или компьютере для импорта.</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">Новая версия загружена</string>
+    <string name="update_found_title">Доступна новая версия</string>
+    <string name="update_current_version">Текущая v%1$s</string>
+    <string name="update_force_suffix"> · Для продолжения требуется обновление</string>
+    <string name="update_release_notes">Что нового</string>
+    <string name="update_btn_now">Обновить сейчас</string>
+    <string name="update_btn_install_now">Установить сейчас</string>
+    <string name="update_btn_later">Позже</string>
+    <string name="update_btn_manual">Скачать вручную</string>
+    <string name="update_btn_retry_install">Повторить установку</string>
+    <string name="update_btn_allow_install">Разрешить установку</string>
+    <string name="update_btn_installing">Установка…</string>
+    <string name="update_status_pre_ready">Установщик скачан. При обновлении все вопросы и настройки сохраняются.</string>
+    <string name="update_status_default">При обновлении все ваши вопросы и настройки останутся в сохранности.</string>
+    <string name="update_status_no_browser">На этом устройстве нет браузера. Откройте %1$s на телефоне или компьютере.</string>
+    <string name="update_status_install_err">%1$s. Нажмите «Обновить сейчас» для повтора или выберите «Скачать вручную».</string>
+    <string name="update_status_need_perm">Система по умолчанию блокирует самообновление. Сначала разрешите StudyOnTV установку приложений.</string>
+    <string name="update_status_waiting_system">Ожидание завершения установки системой…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">Загрузка обучающего видео…</string>
+    <string name="video_expired">Видеозадание обновлено; пожалуйста, начните заново</string>
+    <string name="video_remaining">Обучающее видео · осталось %1$d с</string>
+    <string name="video_done_ready">Готово! Можно забрать экранное время</string>
+    <string name="video_task_error">Ошибка видеозадания</string>
+    <string name="video_err_audio_only">Звук есть, но нет видео: возможно, ТВ не поддерживает кодек. Используйте прямую ссылку MP4 (H.264) или переключитесь на тесты.</string>
+    <string name="video_err_not_started">Видео не запустилось. Проверьте, что URL является прямой ссылкой на MP4 и доступен с этого ТВ.</string>
+    <string name="video_err_timeout">Превышено время ожидания загрузки видео. Проверьте прямую ссылку MP4 и подключение к сети.</string>
+    <string name="video_err_no_picture">Изображение не обнаружено; цикл остановлен. Используйте прямую ссылку MP4 (H.264) или переключитесь на тесты.</string>
+    <string name="video_err_playback">Не удаётся воспроизвести видео (ошибка %1$d/%2$d). Проверьте прямую ссылку или переключитесь на тесты.</string>
+    <string name="video_btn_claim">Завершить и получить время</string>
+    <string name="video_err_local_only">Локальная приватная версия разрешает воспроизведение только локальных или сетевых (LAN) обучающих видео.</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">Контроль экранного времени</string>
+    <string name="notif_channel_alert">Уведомления об обучении</string>
+    <string name="notif_fg_title">StudyOnTV · Контроль экранного времени активен</string>
+    <string name="notif_fg_text">Нажмите, чтобы открыть учебные задания</string>
+    <string name="notif_cap_title">Контроль экранного времени ещё не активен</string>
+    <string name="notif_cap_text">Нет разрешения «Поверх других приложений» — учёт и блокировка не работают. Нажмите, чтобы включить.</string>
+    <string name="notif_overlay_revoked_title">Разрешение «Поверх других» отключено; блокировка может не работать</string>
+    <string name="notif_overlay_revoked_text">Ограничение экранного времени можно обойти. Нажмите, чтобы снова выдать разрешение.</string>
+    <string name="notif_a11y_lost_title">Служба спец. возможностей выключена; блокировка может не работать</string>
+    <string name="notif_a11y_lost_text">Ограничение экранного времени можно обойти. Нажмите, чтобы снова включить спец. возможности.</string>
+    <string name="notif_fallback_title">Пора учиться</string>
+    <string name="notif_fallback_text">Не удалось показать экран обучения (%1$s). Нажмите здесь, чтобы начать.</string>
+    <string name="uninstall_disable_warning">Отключение позволит удалить StudyOnTV и остановит контроль экранного времени. Подтвердите, что вы родитель.</string>
+    <string name="uninstall_add_explanation">Когда защита включена, дети не могут удалить StudyOnTV напрямую. Для удаления родитель должен сначала отключить её здесь.</string>
+    <string name="bridge_prompt_quiz_unlock">Введите пароль родителя для временной разблокировки на %1$d мин</string>
+    <string name="bridge_prompt_settings_unlock">Введите пароль администратора, чтобы временно открыть системные настройки на 2 минуты</string>
+</resources>

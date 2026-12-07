@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV Parent</string>
+    <string name="brand_short">StudyOnTV</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Annuler</string>
+    <string name="common_back">Retour</string>
+    <string name="common_retry">Réessayer</string>
+    <string name="common_refresh">Actualiser</string>
+
+    <!-- Language Picker -->
+    <string name="lang_btn">Langue</string>
+    <string name="lang_dialog_title">Langue de l\'application</string>
+    <string name="lang_follow_system">Suivre le système</string>
+
+    <!-- ParentHomeActivity -->
+    <string name="home_add_device">Ajouter un appareil</string>
+    <string name="home_section_devices">Appareils</string>
+    <string name="home_no_wifi">Non connecté au Wi-Fi</string>
+    <string name="home_scanning">Recherche d\'appareils…</string>
+    <string name="home_online_count">%1$d en ligne</string>
+    <string name="home_total_count">%1$d au total</string>
+    <string name="home_empty_title">Aucun appareil trouvé</string>
+    <string name="home_manual_ip_btn">Saisir l\'IP manuellement</string>
+    <string name="home_badge_online">En ligne</string>
+    <string name="home_badge_offline">Hors ligne</string>
+    <string name="home_badge_pinned">Épinglé</string>
+    <string name="home_type_tv">TV</string>
+    <string name="home_type_mobile">Tablette / Téléphone</string>
+    <string name="home_questions_count">%1$d questions</string>
+    <string name="home_manual_dialog_title">Ajouter un appareil</string>
+    <string name="home_manual_hint_local">192.168.1.88</string>
+    <string name="home_manual_hint_any">IP ou domaine, ex. 192.168.1.88</string>
+    <string name="home_manual_connect">Connecter</string>
+    <string name="home_manual_err_local">Seules les adresses IP du réseau local sont prises en charge</string>
+    <string name="home_manual_err_any">Veuillez saisir une adresse IP ou un domaine valide</string>
+    <string name="home_connecting">Connexion à %1$s…</string>
+    <string name="home_connected">Connecté à « %1$s »</string>
+    <string name="home_connect_failed">Impossible de joindre %1$s. Vérifiez que StudyOnTV est ouvert sur l\'appareil.</string>
+
+    <!-- DeviceConsoleViews -->
+    <string name="console_copy_url">Copier l\'URL</string>
+    <string name="console_offline_title">Impossible de joindre « %1$s »</string>
+    <string name="console_offline_desc">Vérifiez que StudyOnTV est ouvert sur l\'appareil et connecté au réseau</string>
+    <string name="console_fix_perms">Réparer les autorisations</string>
+
+    <!-- AdbWizardViews -->
+    <string name="adb_title">Configuration sans fil</string>
+    <string name="adb_section_target">Appareil cible</string>
+    <string name="adb_section_action">Action</string>
+    <string name="adb_guide_title">Comment activer le débogage sur l\'appareil</string>
+    <string name="adb_ip_label">IP de l\'appareil</string>
+    <string name="adb_ip_hint">ex. 192.168.31.66</string>
+    <string name="adb_scan_btn">Scanner les appareils</string>
+    <string name="adb_mode_install">Installer et accorder les autorisations</string>
+    <string name="adb_mode_fix">Réparer les autorisations uniquement</string>
+    <string name="adb_version_label">Édition</string>
+    <string name="adb_src_tv">Édition TV / Box</string>
+    <string name="adb_src_mobile">Édition Téléphone / Tablette</string>
+    <string name="adb_src_local">Fichier APK local…</string>
+    <string name="adb_local_selected">Sélectionné : %1$s</string>
+    <string name="adb_btn_start_install">Lancer l\'installation</string>
+    <string name="adb_btn_start_fix">Lancer la réparation</string>
+    <string name="adb_btn_running">En cours…</string>
+    <string name="adb_progress_title">Progression</string>
+    <string name="adb_approval_banner">Appuyez sur « Toujours autoriser » sur l\'écran de l\'appareil</string>
+    <string name="adb_open_console">Ouvrir le panneau parent</string>
+    <string name="adb_candidate_not_installed"> · Non installé</string>
+    <string name="adb_toast_filled">%1$s renseigné</string>
+    <string name="adb_state_running">En cours</string>
+    <string name="adb_state_ok">Terminé</string>
+    <string name="adb_state_warn">Info</string>
+    <string name="adb_state_fail">Échec</string>
+
+    <!-- ParentUpdater -->
+    <string name="updater_new_version">Nouvelle version v%1$s</string>
+    <string name="updater_current_and_notes">Actuelle v%1$s\n\n%2$s\n\nLa mise à jour conserve tous vos appareils enregistrés.</string>
+    <string name="updater_default_notes">Améliorations et corrections de bugs</string>
+    <string name="updater_btn_download_pgyer">Télécharger (Pgyer)</string>
+    <string name="updater_btn_download">Télécharger</string>
+    <string name="updater_btn_later">Plus tard</string>
+    <string name="updater_btn_details">Détails</string>
+    <string name="updater_btn_dismiss">Ignorer</string>
+    <string name="updater_badge_available">Mise à jour</string>
+    <string name="updater_keep_devices">La mise à jour conserve tous les appareils enregistrés</string>
+    <string name="updater_no_browser_copied">Aucun navigateur trouvé ; lien de téléchargement copié</string>
+</resources>

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyOnTV</string>
+    <string name="app_name_tv">StudyOnTV · TV</string>
+    <string name="navigation_unavailable">ไม่สามารถใช้งานได้ในขณะนี้</string>
+    <string name="accessibility_label">ตัวจัดการเวลาหน้าจอ StudyOnTV</string>
+    <string name="notification_listener_label">StudyOnTV · กู้คืนการทำงานเบื้องหลัง (ไม่อ่านข้อความแจ้งเตือน)</string>
+    <string name="accessibility_desc">จัดการเวลาหน้าจอบนทีวี โทรศัพท์ และแท็บเล็ต แสดงแบบฝึกหัดเมื่อครบเวลา และป้องกันปุ่ม Home/Recent บนหน้าจอล็อกสำหรับเรียน ตรวจสอบเฉพาะการสลับแอปและปุ่มกดเท่านั้น ไม่อ่านเนื้อหาบนหน้าจอ</string>
+
+    <!-- Common -->
+    <string name="common_back">ย้อนกลับ</string>
+    <string name="common_cancel">ยกเลิก</string>
+    <string name="common_retry">ลองใหม่</string>
+    <string name="common_no_thanks">ไว้ทีหลัง</string>
+
+    <!-- MainActivity / Crash report / WebView fallback -->
+    <string name="crash_dialog_title">แอปหยุดทำงานกะทันหันในการใช้งานครั้งล่าสุด</string>
+    <string name="crash_dialog_message">อนุญาตให้อัปโหลดรายงานข้อผิดพลาดเพื่อช่วยแก้ไขปัญหาหรือไม่?\n\nข้อมูลที่ส่ง: บันทึกข้อผิดพลาด (Stack trace), รุ่นอุปกรณ์, เวอร์ชัน Android, เวอร์ชันแอป\nข้อมูลที่ไม่ส่ง: คลังข้อสอบ, รหัสผ่านผู้ปกครอง, ประวัติการเรียน, IP ในวง LAN\n\nบันทึกจะถูกส่งไปยังเซิร์ฟเวอร์ผู้พัฒนา และปิดได้ทุกเมื่อที่ ตั้งค่า → รายงานข้อผิดพลาด</string>
+    <string name="crash_dialog_agree">ตกลง &amp; อัปโหลด</string>
+    <string name="crash_toast_uploading">กำลังอัปโหลดบันทึกข้อผิดพลาด ขอบคุณค่ะ!</string>
+    <string name="crash_toast_recorded">บันทึกความยินยอมแล้ว ตั้งค่า URL อัปโหลดในหน้าตั้งค่าเพื่อเปิดใช้งาน</string>
+    <string name="webview_missing_title">ไม่พบ System WebView บนอุปกรณ์นี้</string>
+    <string name="webview_missing_pair_title">ไม่สามารถเปิดหน้าเชื่อมต่อในตัวได้ (ไม่มี System WebView)</string>
+    <string name="webview_missing_body">เฟิร์มแวร์ของอุปกรณ์นี้ขาด Android System WebView จึงไม่สามารถแสดงหน้าเว็บในตัวได้\n\nวิธีแก้ไข:\n1. ติดตั้ง \"Android System WebView\" จากสโตร์ของทีวีหรือผ่าน USB แล้วแตะลองใหม่\n2. แผงควบคุมผู้ปกครองยังใช้งานได้ปกติ — เปิด URL ในวง LAN ผ่านเบราว์เซอร์บนมือถือได้เลย</string>
+    <string name="webview_missing_lan_hint">\n\nURL แผงควบคุมผู้ปกครอง: %1$s/admin</string>
+    <string name="webview_retry_btn">ลองโหลดใหม่</string>
+
+    <!-- OnboardingActivity -->
+    <string name="onboard_eyebrow">การจัดการเวลาหน้าจอ</string>
+    <string name="onboard_title">อนุญาตสิทธิ์เพียงไม่กี่อย่าง\nเพื่อเตือนให้ทำแบบฝึกหัดอัตโนมัติเมื่อครบเวลา</string>
+    <string name="onboard_subtitle">ปรับเปลี่ยนการตั้งค่าทั้งหมดได้ภายหลังในหน้าตั้งค่าผู้ปกครอง เริ่มต้นใช้เพียงสิทธิ์แสดงทับแอปอื่น สิทธิ์อื่นๆ จะช่วยให้การนับเวลาแม่นยำขึ้น</string>
+    <string name="onboard_btn_finish_parent">เสร็จสิ้น เปิดหน้าตั้งค่าผู้ปกครอง</string>
+    <string name="onboard_btn_start_study">เริ่มเรียนก่อนเลย</string>
+    <string name="onboard_btn_study_only">โหมดทำแบบฝึกหัด &amp; แฟลชการ์ดเท่านั้น (ไม่ต้องขอสิทธิ์)</string>
+    <string name="onboard_section_perms">สิทธิ์การใช้งาน</string>
+    <string name="onboard_perm_overlay_title">แสดงทับแอปอื่น</string>
+    <string name="onboard_perm_overlay_desc">แสดงหน้าจอแบบฝึกหัดทับแอปอื่นเมื่อหมดเวลาดูหน้าจอ</string>
+    <string name="onboard_perm_a11y_title">บริการการช่วยการเข้าถึง (Accessibility)</string>
+    <string name="onboard_perm_a11y_desc_tv">ตรวจจับการสลับแอปได้ทันที (ทีวีบางรุ่นไม่รองรับ)</string>
+    <string name="onboard_perm_a11y_desc_mobile">ตรวจจับการสลับแอปได้ทันที</string>
+    <string name="onboard_perm_notify_access_title">สิทธิ์เข้าถึงการแจ้งเตือน</string>
+    <string name="onboard_perm_notify_access_desc">ช่วยให้แอปกลับมาทำงานได้หลังระบบเคลียร์พื้นหลัง ไม่อ่านเนื้อหาการแจ้งเตือน</string>
+    <string name="onboard_perm_usage_title">สิทธิ์เข้าถึงข้อมูลการใช้งาน</string>
+    <string name="onboard_perm_usage_desc">ใช้นับเวลาที่ใช้งานในแอปอื่นเท่านั้น</string>
+    <string name="onboard_perm_battery_title">การทำงานเบื้องหลัง</string>
+    <string name="onboard_perm_battery_desc">ปิดการประหยัดแบตเตอรี่เพื่อลดโอกาสที่ระบบจะปิดแอป</string>
+    <string name="onboard_perm_uninstall_title">ป้องกันการถอนการติดตั้ง</string>
+    <string name="onboard_perm_uninstall_desc">ป้องกันไม่ให้เด็กถอนการติดตั้งแอปเอง ผู้ปกครองปิดได้ทุกเมื่อ</string>
+    <string name="onboard_perm_uninstall_unsupported">อุปกรณ์นี้ไม่รองรับ Device Admin สำหรับป้องกันการถอนการติดตั้ง</string>
+    <string name="onboard_perm_notify_title">การแจ้งเตือน</string>
+    <string name="onboard_perm_notify_desc">แสดงการแจ้งเตือนสถานะ \"ตัวจัดการเวลาหน้าจอกำลังทำงาน\"</string>
+    <string name="onboard_open_sys_settings_title">เปิดการตั้งค่าระบบ</string>
+    <string name="onboard_open_sys_settings_desc">เปิดหน้าตั้งค่าระบบเต็มรูปแบบหากหาเมนูสิทธิ์ไม่พบ</string>
+    <string name="onboard_battery_hint_tv">ทีวีบางรุ่นไม่มีเมนู \"การประหยัดแบตเตอรี่\" — ให้เปิดการเริ่มอัตโนมัติ (Auto-start) ในตัวจัดการแอปของระบบแทน</string>
+    <string name="onboard_battery_hint_mobile">มือถือบางรุ่นอาจต้องเปิด \"เริ่มอัตโนมัติ\" หรือ \"อนุญาตทำงานเบื้องหลัง\" ในการตั้งค่าระบบด้วย</string>
+    <string name="onboard_toast_open_settings">กรุณาปรับสิทธิ์ในการตั้งค่าระบบ</string>
+    <string name="onboard_toast_no_sys_settings">ไม่พบหน้าตั้งค่าระบบบนอุปกรณ์นี้ สามารถให้สิทธิ์ผ่าน ADB จากคอมพิวเตอร์ได้</string>
+    <string name="onboard_toast_no_notify_settings">ไม่พบหน้า \"สิทธิ์เข้าถึงการแจ้งเตือน\" บนอุปกรณ์นี้ เปิดผ่าน ADB ได้ด้วยคำสั่ง:\n%1$s</string>
+    <string name="onboard_toast_service_not_started">บริการเบื้องหลังยังไม่เริ่มทำงาน แต่ยังสามารถเรียนต่อได้ตามปกติ</string>
+    <string name="onboard_status_on">เปิดแล้ว</string>
+    <string name="onboard_status_off">ปิดอยู่</string>
+    <string name="onboard_status_enable">เปิดใช้งาน</string>
+    <string name="onboard_mode_study_only_title">โหมดเรียนอย่างเดียว</string>
+    <string name="onboard_mode_study_only_desc">แตะ เสร็จสิ้น หรือ เริ่มเรียน เพื่อเปิดการจัดการเวลาหน้าจออีกครั้ง</string>
+    <string name="onboard_mode_ready_title">พร้อมใช้งาน</string>
+    <string name="onboard_mode_ready_desc">หน้าจอแบบฝึกหัดจะแสดงอัตโนมัติพร้อมการจับเวลาที่แม่นยำ</string>
+    <string name="onboard_mode_basic_title">พร้อมใช้งานระดับพื้นฐาน</string>
+    <string name="onboard_mode_basic_desc">นับเวลาที่เปิดหน้าจอหลังจากออกจากหน้าเรียน</string>
+    <string name="onboard_mode_usage_only_title">นับเวลาใช้งานได้</string>
+    <string name="onboard_mode_usage_only_desc">เปิดสิทธิ์แสดงทับแอปอื่นเพื่อให้แสดงหน้าแบบฝึกหัดเมื่อครบเวลา</string>
+    <string name="onboard_mode_not_ready_title">ยังไม่เปิดใช้งาน</string>
+    <string name="onboard_mode_not_ready_desc">กรุณาเปิดสิทธิ์ \"แสดงทับแอปอื่น\" เป็นอย่างน้อย</string>
+
+    <!-- ParentActivity -->
+    <string name="parent_title_change_pwd">เปลี่ยนรหัสผ่านผู้ดูแล</string>
+    <string name="parent_title_set_pwd">ตั้งรหัสผ่านผู้ดูแล</string>
+    <string name="parent_title_verify">ยืนยันตัวตนผู้ปกครอง</string>
+    <string name="parent_desc_set_pwd">ตั้งรหัสผ่าน 6–64 ตัวอักษร ใช้สำหรับเชื่อมต่อ เปิดแผงควบคุมผู้ปกครอง หรือเรียกใช้ API</string>
+    <string name="parent_desc_verify">กรุณากรอกรหัสผ่านผู้ดูแล</string>
+    <string name="parent_hint_new_pwd">รหัสผ่านใหม่</string>
+    <string name="parent_hint_pwd">รหัสผ่านผู้ดูแล</string>
+    <string name="parent_hint_confirm_pwd">กรอกรหัสผ่านอีกครั้ง</string>
+    <string name="parent_err_pwd_mismatch">รหัสผ่านต้องมี 6–64 ตัวอักษร และต้องตรงกันทั้งสองช่อง</string>
+    <string name="parent_btn_verifying">กำลังตรวจสอบ…</string>
+    <string name="parent_btn_save_pwd">บันทึกรหัสผ่าน</string>
+    <string name="parent_btn_verify_open">ยืนยัน &amp; เปิดหน้าเชื่อมต่อ</string>
+    <string name="parent_err_wrong_pwd">รหัสผ่านไม่ถูกต้อง หากผิดครบ 5 ครั้ง ต้องรอ 1 นาที</string>
+    <string name="parent_btn_back_quiz">กลับไปทำแบบฝึกหัด</string>
+    <string name="parent_setup_tip_tv">ภายหลังสามารถกดปุ่ม \"ขึ้น\" บนรีโมต 5 ครั้งติดกันขณะอยู่ที่ส่วนบนสุดของหน้าเรียน เพื่อเปิดหน้านี้ได้</string>
+    <string name="parent_setup_tip_mobile">ภายหลังสามารถแตะชื่อแอปมุมซ้ายบน 5 ครั้งติดกันบนหน้าเรียน เพื่อเปิดหน้านี้ได้</string>
+    <string name="parent_no_file_picker">อุปกรณ์นี้ไม่มีตัวเลือกไฟล์ กรุณาเปิดแผงควบคุมผ่านเบราว์เซอร์บนมือถือหรือคอมพิวเตอร์เพื่อนำเข้าข้อมูล</string>
+
+    <!-- UpdateActivity -->
+    <string name="update_ready_title">ดาวน์โหลดเวอร์ชันใหม่เรียบร้อย</string>
+    <string name="update_found_title">พบเวอร์ชันใหม่</string>
+    <string name="update_current_version">เวอร์ชันปัจจุบัน v%1$s</string>
+    <string name="update_force_suffix"> · จำเป็นต้องอัปเดตเพื่อใช้งานต่อ</string>
+    <string name="update_release_notes">มีอะไรใหม่</string>
+    <string name="update_btn_now">อัปเดตเลย</string>
+    <string name="update_btn_install_now">ติดตั้งเลย</string>
+    <string name="update_btn_later">ไว้ทีหลัง</string>
+    <string name="update_btn_manual">ดาวน์โหลดด้วยตนเอง</string>
+    <string name="update_btn_retry_install">ลองติดตั้งใหม่</string>
+    <string name="update_btn_allow_install">อนุญาตให้ติดตั้งแอป</string>
+    <string name="update_btn_installing">กำลังติดตั้ง…</string>
+    <string name="update_status_pre_ready">ดาวน์โหลดตัวติดตั้งแล้ว การอัปเดตจะยังคงเก็บคลังข้อสอบและการตั้งค่าทั้งหมดไว้</string>
+    <string name="update_status_default">การอัปเดตจะยังคงเก็บคลังข้อสอบและการตั้งค่าทั้งหมดไว้เหมือนเดิม</string>
+    <string name="update_status_no_browser">ไม่พบเบราว์เซอร์บนอุปกรณ์นี้ กรุณาเปิด %1$s บนมือถือหรือคอมพิวเตอร์</string>
+    <string name="update_status_install_err">%1$s แตะ \"อัปเดตเลย\" เพื่อลองใหม่ หรือเลือก \"ดาวน์โหลดด้วยตนเอง\"</string>
+    <string name="update_status_need_perm">ระบบบล็อกการอัปเดตอัตโนมัติอยู่ กรุณาอนุญาตให้ StudyOnTV ติดตั้งแอปก่อน</string>
+    <string name="update_status_waiting_system">กำลังรอระบบติดตั้งให้เสร็จสิ้น…</string>
+
+    <!-- EducationalVideoActivity -->
+    <string name="video_loading">กำลังโหลดวิดีโอเพื่อการศึกษา…</string>
+    <string name="video_expired">อัปเดตงานวิดีโอแล้ว กรุณาเริ่มใหม่อีกครั้ง</string>
+    <string name="video_remaining">วิดีโอเพื่อการศึกษา · เหลืออีก %1$d วินาที</string>
+    <string name="video_done_ready">ดูจบแล้ว! รับเวลาดูหน้าจอได้เลย</string>
+    <string name="video_task_error">เกิดข้อผิดพลาดกับงานวิดีโอ</string>
+    <string name="video_err_audio_only">มีเสียงแต่ไม่มีภาพ: ทีวีอาจไม่รองรับรูปแบบวิดีโอนี้ กรุณาใช้ลิงก์ตรง H.264 MP4 หรือสลับไปโหมดทำแบบฝึกหัด</string>
+    <string name="video_err_not_started">วิดีโอไม่เริ่มเล่น ตรวจสอบว่า URL เป็นลิงก์ตรง MP4 ที่ทีวีเข้าถึงได้</string>
+    <string name="video_err_timeout">โหลดวิดีโอหมดเวลา ตรวจสอบลิงก์ MP4 และการเชื่อมต่ออินเทอร์เน็ต</string>
+    <string name="video_err_no_picture">ไม่พบภาพวิดีโอ จึงหยุดเล่นวน ใช้ลิงก์ตรง H.264 MP4 หรือสลับไปโหมดทำแบบฝึกหัด</string>
+    <string name="video_err_playback">ไม่สามารถเล่นวิดีโอได้ (รหัส %1$d/%2$d) ตรวจสอบลิงก์วิดีโอหรือสลับไปโหมดทำแบบฝึกหัด</string>
+    <string name="video_btn_claim">เสร็จสิ้น &amp; รับเวลาดูหน้าจอ</string>
+    <string name="video_err_local_only">รุ่นความเป็นส่วนตัว Local-Only อนุญาตให้เล่นเฉพาะวิดีโอในเครื่องหรือในวง LAN เท่านั้น</string>
+
+    <!-- GateNotifications / UninstallGuard / DeviceBridge -->
+    <string name="notif_channel_guard">ตัวจัดการเวลาหน้าจอ</string>
+    <string name="notif_channel_alert">แจ้งเตือนการเรียน</string>
+    <string name="notif_fg_title">StudyOnTV · ตัวจัดการเวลาหน้าจอกำลังทำงาน</string>
+    <string name="notif_fg_text">แตะเพื่อเปิดแบบฝึกหัด</string>
+    <string name="notif_cap_title">ตัวจัดการเวลาหน้าจอยังไม่ทำงาน</string>
+    <string name="notif_cap_text">ยังไม่มีสิทธิ์แสดงทับแอปอื่น ระบบจับเวลาและล็อกหน้าจอจะไม่ทำงาน แตะเพื่อเปิดสิทธิ์</string>
+    <string name="notif_overlay_revoked_title">สิทธิ์แสดงทับแอปอื่นหายไป ระบบล็อกอาจหยุดทำงาน</string>
+    <string name="notif_overlay_revoked_text">การจำกัดเวลาหน้าจออาจถูกข้ามได้ แตะเพื่อเปิดสิทธิ์แสดงทับแอปอื่นอีกครั้ง</string>
+    <string name="notif_a11y_lost_title">บริการการช่วยการเข้าถึงปิดอยู่ ระบบล็อกอาจหยุดทำงาน</string>
+    <string name="notif_a11y_lost_text">การจำกัดเวลาหน้าจออาจถูกข้ามได้ แตะเพื่อเปิดบริการการช่วยการเข้าถึงอีกครั้ง</string>
+    <string name="notif_fallback_title">ได้เวลาเรียนแล้ว</string>
+    <string name="notif_fallback_text">ไม่สามารถเด้งหน้าจอเรียนขึ้นมาได้ (%1$s) แตะที่นี่เพื่อเริ่ม</string>
+    <string name="uninstall_disable_warning">การปิดสิทธิ์นี้จะทำให้ถอนการติดตั้ง StudyOnTV ได้ และหยุดการจัดการเวลาหน้าจอ กรุณายืนยันว่าคุณเป็นผู้ปกครอง</string>
+    <string name="uninstall_add_explanation">เมื่อเปิดใช้งาน เด็กจะไม่สามารถลบแอป StudyOnTV ได้เอง ผู้ปกครองต้องมาปิดสิทธิ์ที่นี่ก่อนจึงจะถอนการติดตั้งได้</string>
+    <string name="bridge_prompt_quiz_unlock">กรอกรหัสผ่านผู้ปกครองเพื่อปลดล็อกชั่วคราว %1$d นาที</string>
+    <string name="bridge_prompt_settings_unlock">กรอกรหัสผ่านผู้ดูแลเพื่อเปิดใช้การตั้งค่าระบบชั่วคราว 2 นาที</string>
+</resources>

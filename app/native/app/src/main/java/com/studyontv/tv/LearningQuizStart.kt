@@ -126,7 +126,7 @@ internal fun LearningEngine.startImpl(options: JSONObject): JSONObject {
         var selectedLevel = ""
         val subjects = if (requestedSubject.isNotEmpty()) listOf(requestedSubject) else scopeValues(c, "quizSubjects")
         val hasExplicitSubject = requestedSubject.isNotEmpty()
-        val banks = if (requestedBank.isNotEmpty()) listOf(requestedBank) else scopeValues(c, "quizBanks")
+        val banks = effectiveBanks(c, requestedBank)
         val allowedLevels = scopeValues(c, "quizLevels")
         val gradeSubjects = LocalStore.parseGradeSubjects(c.optJSONObject("gradeSubjects"))
         if (c.optBoolean("childSelectLevel")) {
@@ -179,11 +179,11 @@ internal fun LearningEngine.startImpl(options: JSONObject): JSONObject {
             val spaced = c.optBoolean("spacedRepetitionEnabled") || focus in listOf("due", "memorize")
             val spacedWrongOnly = c.optString("spacedScope") == "wrong_only"
             val deck = when {
-                focus == "wrong" -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = spaced, wrongFirst = true, onlyWrong = true, gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
-                spaced && spacedWrongOnly -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = true, missedOnly = true, gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
+                focus == "wrong" -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = spaced, spacedWrongOnly = spacedWrongOnly, wrongFirst = true, onlyWrong = true, gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
+                focus == "due" && spacedWrongOnly -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = true, spacedWrongOnly = true, missedOnly = true, gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
                     .takeIf { it.length() > 0 }
-                    ?: store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = true, coverageFirst = c.optBoolean("coverageFirst"), newFirst = c.optBoolean("newFirst"), gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
-                else -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = spaced, wrongFirst = c.optBoolean("wrongFirst"), coverageFirst = c.optBoolean("coverageFirst"), newFirst = c.optBoolean("newFirst"), gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
+                    ?: store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = true, spacedWrongOnly = true, coverageFirst = c.optBoolean("coverageFirst"), newFirst = c.optBoolean("newFirst"), gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
+                else -> store.pickDeck(deckCount, subjects, allowedLevels, selectedLevel, banks, spaced = spaced, spacedWrongOnly = spacedWrongOnly, wrongFirst = c.optBoolean("wrongFirst"), coverageFirst = c.optBoolean("coverageFirst"), newFirst = c.optBoolean("newFirst"), gradeSubjects = gradeSubjects, explicitSubjectFilter = hasExplicitSubject)
             }
             require(deck.length() > 0) {
                 if (subjects.isNotEmpty() || allowedLevels.isNotEmpty() || banks.isNotEmpty() || gradeSubjects.isNotEmpty())
@@ -245,6 +245,7 @@ internal fun LearningEngine.rateFlashcardImpl(roundId: String, qid: String, qual
     val db = store.writableDatabase
     db.beginTransaction()
     try {
+        store.presented(qid)
         store.recordProgress(qid, plan.quality)
         store.answered(qid, plan.correct)
         store.logEvent("flashcard", JSONObject().put("qid", qid).put("quality", plan.quality).put("correct", plan.correct))

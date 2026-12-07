@@ -1,12 +1,13 @@
+import { t } from '@/i18n';
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArchiveRestore, Download, HardDriveDownload, LoaderCircle, Upload } from 'lucide-react';
+import { ArchiveRestore, Download, LoaderCircle, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/api';
 import { readFileText } from '@/document-import';
+import { browserFileDropAvailable, singleFileDrop } from '@/file-drop';
 import { download } from '@/components/bank/shared';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -15,13 +16,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Field, FieldLabel } from '@/components/ui/field';
 import { SettingItem, SettingsCard } from './DeviceSettingsFrame';
 
 export default function DeviceBackupSection() {
   const client = useQueryClient();
-  const [includeQuestions, setIncludeQuestions] = useState(true);
   const [exportingBackup, setExportingBackup] = useState(false);
+  const [readingBackup, setReadingBackup] = useState(false);
   const backupFileRef = useRef<HTMLInputElement>(null);
   const [pendingBackup, setPendingBackup] = useState<{ fileName: string; data: any } | null>(null);
   const [restoreMode, setRestoreMode] = useState<'replace' | 'merge'>('replace');
@@ -30,37 +30,33 @@ export default function DeviceBackupSection() {
     if (exportingBackup) return;
     setExportingBackup(true);
     try {
-      const data = await api(
-        `/api/backup?includeQuestions=${includeQuestions ? 1 : 0}`,
-        'GET',
-        undefined,
-        60000,
-      );
+      const data = await api('/api/backup?includeQuestions=1', 'GET', undefined, 60000);
       const now = new Date();
       const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
       download(data, `studyontv-backup-${ymd}.json`);
-      toast.success('整机备份已导出');
+      toast.success(t('device.t001'));
     } catch (error: any) {
-      toast.error(error?.message || '导出整机备份失败');
+      toast.error(error?.message || t('device.t002'));
     } finally {
       setExportingBackup(false);
     }
   }
 
-  async function handlePickBackupFile(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (backupFileRef.current) backupFileRef.current.value = '';
-    if (!file) return;
+  async function readBackupFile(file: File) {
+    if (backupBusy) return;
+    setReadingBackup(true);
     try {
       const text = (await readFileText(file)).replace(/^\uFEFF/, '').trim();
       const parsed = JSON.parse(text);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('备份文件格式不正确');
+        throw new Error(t('device.t003'));
       }
       setRestoreMode('replace');
       setPendingBackup({ fileName: file.name, data: parsed });
     } catch (error: any) {
-      toast.error(error?.message ? `读取备份失败：${error.message}` : '备份文件不是有效的 JSON');
+      toast.error(error?.message ? t('device.t004', { p1: error.message }) : t('device.t005'));
+    } finally {
+      setReadingBackup(false);
     }
   }
 
@@ -88,63 +84,51 @@ export default function DeviceBackupSection() {
       setPendingBackup(null);
       client.invalidateQueries();
       toast.success(
-        res?.message || `已恢复 ${kidsCount} 个孩子档案、${qCount} 道题目及相关学习记录`,
+        res?.message || t('device.t006', { p1: kidsCount, p2: qCount }),
       );
     },
-    onError: (error: any) => toast.error(error?.message || '恢复备份失败'),
+    onError: (error: any) => toast.error(error?.message || t('device.t007')),
   });
+  const backupBusy = readingBackup || !!pendingBackup || restoreBackup.isPending;
+  const canDrop = browserFileDropAvailable();
 
   return (
     <>
-      <SettingsCard
-        title="数据备份与换机"
-        icon={HardDriveDownload}
-        description="打包孩子档案、规则、记录与题库，换设备可直接恢复。"
-      >
-        <SettingItem
-          title="导出备份"
-          description="导出为 JSON 文件（不含密码与密钥）。"
-          wideControl
-        >
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <Field orientation="horizontal" className="w-auto gap-2">
-              <Checkbox
-                id="backup-include-questions"
-                checked={includeQuestions}
-                onCheckedChange={checked => setIncludeQuestions(checked === true)}
-              />
-              <FieldLabel htmlFor="backup-include-questions" className="font-normal text-xs">
-                包含题库与配图
-              </FieldLabel>
-            </Field>
-            <Button size="sm" variant="outline" disabled={exportingBackup} onClick={handleExportBackup}>
-              {exportingBackup ? <LoaderCircle className="animate-spin" /> : <Download />}
-              {exportingBackup ? '正在打包…' : '导出备份'}
+      <SettingsCard title={t('device.t008')}>
+        <SettingItem title={t('device.t009')}>
+          <Button size="sm" variant="outline" disabled={exportingBackup} onClick={handleExportBackup}>
+            {exportingBackup ? <LoaderCircle className="animate-spin" /> : <Download />}
+            {exportingBackup ? t('device.t010') : t('device.t009')}
+          </Button>
+        </SettingItem>
+        <SettingItem title={t('device.t011')}>
+          <div
+            className="flex items-center justify-end gap-2 rounded-md data-[file-drag]:bg-accent"
+            {...(canDrop ? singleFileDrop(readBackupFile, backupBusy) : {})}
+          >
+            <input
+              ref={backupFileRef}
+              type="file"
+              accept=".json,application/json,text/plain"
+              tabIndex={-1}
+              className="sr-only"
+              onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file) void readBackupFile(file);
+              }}
+            />
+            {canDrop && <span className="hidden text-xs text-muted-foreground can-hover:inline">{t('device.t012')}</span>}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={backupBusy}
+              onClick={() => backupFileRef.current?.click()}
+            >
+              {readingBackup ? <LoaderCircle className="animate-spin" /> : <Upload />}
+              {readingBackup ? t('device.t013') : t('device.t014')}
             </Button>
           </div>
-        </SettingItem>
-        <SettingItem
-          title="恢复备份"
-          description="选择备份 JSON，支持覆盖恢复或合并导入。"
-          wideControl
-        >
-          <input
-            ref={backupFileRef}
-            type="file"
-            accept=".json,application/json,text/plain"
-            tabIndex={-1}
-            className="sr-only"
-            onChange={handlePickBackupFile}
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={restoreBackup.isPending}
-            onClick={() => backupFileRef.current?.click()}
-          >
-            <Upload />
-            选择备份文件
-          </Button>
         </SettingItem>
       </SettingsCard>
 
@@ -157,12 +141,8 @@ export default function DeviceBackupSection() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ArchiveRestore className="size-4 text-primary" />
-              确认恢复备份
-            </DialogTitle>
-            <DialogDescription>
-              文件 <span className="font-mono text-foreground">{pendingBackup?.fileName}</span>，选择恢复方式：
-            </DialogDescription>
+              <ArchiveRestore className="size-4 text-primary" />{t('device.t015')}</DialogTitle>
+            <DialogDescription>{t('device.t016')} <span className="font-mono text-foreground">{pendingBackup?.fileName}</span>{t('device.t017')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-2.5 py-2">
             <button
@@ -174,10 +154,8 @@ export default function DeviceBackupSection() {
                   : 'border-border/70 hover:bg-muted/40'
               }`}
             >
-              <span className="text-sm font-medium">覆盖恢复（换机推荐）</span>
-              <span className="text-xs text-muted-foreground">
-                用备份替换当前设备的档案、规则与题库。
-              </span>
+              <span className="text-sm font-medium">{t('device.t018')}</span>
+              <span className="text-xs text-muted-foreground">{t('device.t019')}</span>
             </button>
             <button
               type="button"
@@ -188,16 +166,12 @@ export default function DeviceBackupSection() {
                   : 'border-border/70 hover:bg-muted/40'
               }`}
             >
-              <span className="text-sm font-medium">合并导入</span>
-              <span className="text-xs text-muted-foreground">
-                保留现有数据，合入备份中的题库与档案。
-              </span>
+              <span className="text-sm font-medium">{t('device.t020')}</span>
+              <span className="text-xs text-muted-foreground">{t('device.t021')}</span>
             </button>
           </div>
           <DialogFooter>
-            <Button variant="outline" disabled={restoreBackup.isPending} onClick={() => setPendingBackup(null)}>
-              取消
-            </Button>
+            <Button variant="outline" disabled={restoreBackup.isPending} onClick={() => setPendingBackup(null)}>{t('common.t001')}</Button>
             <Button
               disabled={restoreBackup.isPending || !pendingBackup}
               onClick={() =>
@@ -205,7 +179,7 @@ export default function DeviceBackupSection() {
               }
             >
               {restoreBackup.isPending ? <LoaderCircle className="animate-spin" /> : null}
-              {restoreBackup.isPending ? '正在恢复…' : '确认恢复'}
+              {restoreBackup.isPending ? t('device.t022') : t('device.t023')}
             </Button>
           </DialogFooter>
         </DialogContent>
