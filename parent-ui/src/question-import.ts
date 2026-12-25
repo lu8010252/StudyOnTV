@@ -32,7 +32,8 @@ export type BankImport = { items: any[]; issues: ImportIssue[]; total: number };
 
 function normalizeItem(item: any, numbering: 'zero' | 'one'): any {
   if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('不是一条题目对象');
-  const stem = stemOf(item);
+  const listen = clean(lookup(item, LISTEN_KEYS)).slice(0, 1000);
+  const stem = stemOf(item) || (listen ? '听录音作答' : '');
   if (!stem) throw new Error('缺少题干（可用字段：q / question / 题目 / 题干）');
   if (stem.length > 5000) throw new Error('题干超过 5000 字');
   const { options, optionImages } = optionsAndImagesOf(item);
@@ -87,7 +88,6 @@ function normalizeItem(item: any, numbering: 'zero' | 'one'): any {
   if (images.length) out.images = images;
   const audio = clean(lookup(item, AUDIO_KEYS));
   if (audio) out.audio = audio;
-  const listen = clean(lookup(item, LISTEN_KEYS)).slice(0, 1000);
   if (listen) out.listen = listen;
   // 听力文本优先：设备端不接受同时带音频地址，导入时先丢掉多余的 audio
   if (listen) delete (out as any).audio;
