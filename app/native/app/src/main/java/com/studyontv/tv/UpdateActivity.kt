@@ -2,7 +2,6 @@ package com.studyontv.tv
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -26,12 +25,35 @@ class UpdateActivity : Activity() {
     private var progressBar: android.widget.ProgressBar? = null
     private lateinit var status: TextView
     private var goButton: TextView? = null
+    @Volatile private var lastInstallFile: java.io.File? = null
+    @Volatile private var installLaunching = false
     @Volatile private var installHandedOff = false
+    @Volatile private var leftForegroundSinceHandoff = false
+    @Volatile private var pendingUserActionReceived = false
+    private var sessionFallbackTried = false
     /** 交接后探测的代次号，onDestroy / 新一轮安装时自增，用来作废旧的探测线程 */
     private var probeToken = 0
     private var probeDeadline = 0L
     private var autoRetried = false
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private val installHost = object : UpdateInstallReceiver.ForegroundHost {
+        override fun launchInstallConfirm(confirm: Intent): Boolean {
+            pendingUserActionReceived = true
+            return UpdateInstallReceiver.startConfirmFromActivity(this@UpdateActivity, confirm)
+        }
+
+        override fun fallbackToViewInstaller(): Boolean {
+            if (isFinishing || isDestroyed) return false
+            InstallStateStore.abandonTrackedSession(this@UpdateActivity)
+            val ok = ApkInstaller.fallbackToView(this@UpdateActivity, lastInstallFile)
+            if (ok) runOnUiThread { if (!isFinishing && !isDestroyed) goButton?.let { onFallbackViewStarted(it, updateStatus = false) } }
+            return ok
+        }
+
+        override fun onSessionInstallError(message: String) {
+            runOnUiThread { if (!isFinishing && !isDestroyed && ::status.isInitialized) showInstallError(message) }
+        }
+    }
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -74,7 +96,7 @@ class UpdateActivity : Activity() {
             setPadding(dp(if (tv) 32 else 20), dp(if (tv) 44 else 28), dp(if (tv) 32 else 20), dp(30))
         }
         val preReady = preDownloadedApkPath.isNotEmpty()
-        content.addView(TvUi.text(this, getString(if (tv) R.string.app_name_tv else R.string.app_name), 14f, palette.text3))
+        content.addView(TvUi.text(this, getString(R.string.app_name), 14f, palette.text3))
         content.addView(TvUi.text(this, getString(if (preReady) R.string.update_ready_title else R.string.update_found_title), 15f, palette.text2).apply {
             setPadding(0, dp(18), 0, 0)
         })
@@ -115,7 +137,7 @@ class UpdateActivity : Activity() {
         lateinit var go: android.widget.Button
         go = TvUi.button(this, getString(R.string.update_btn_now), true) {
             autoRetried = false   // 用户主动重试时，重新给一次自动补装的机会
-            startUpdate(url, go, progress)
+            startUpdate(downloadUrl, go, progress)
         }
         go.textSize = if (tv) 21f else 18f
         goButton = go
@@ -164,27 +186,47 @@ class UpdateActivity : Activity() {
         }
     }
 
+    override fun onStart() { super.onStart(); UpdateInstallReceiver.attachForegroundHost(installHost) }
+    override fun onStop() { UpdateInstallReceiver.detachForegroundHost(installHost); super.onStop() }
+    override fun onPause() { if (installLaunching || installHandedOff) leftForegroundSinceHandoff = true; super.onPause() }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val data = try { JSONObject(intent.getStringExtra("payload") ?: "{}") } catch (_: Exception) { JSONObject() }
+        data.optString("latest", "").trim().takeIf { it.isNotEmpty() }?.let { targetVersion = it }
+        data.optString("url", "").trim().takeIf { it.isNotEmpty() }?.let { downloadUrl = it }
+        data.optString("sha256", "").trim().takeIf { it.isNotEmpty() }?.let { sha256 = it }
+        intent.getStringExtra("apkPath").orEmpty().trim().takeIf { it.isNotEmpty() }?.let { preDownloadedApkPath = it }
+        if (intent.getBooleanExtra("auto", false) && !installHandedOff) {
+            goButton?.let { btn ->
+                if (btn.isEnabled) {
+                    autoRetried = false
+                    btn.post { startUpdate(downloadUrl, btn, progressBar) }
+                }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (!::status.isInitialized) return
         val error = Prefs.updateInstallError(this)
         if (error.isNotEmpty()) {
-            installHandedOff = false
-            Prefs.setUpdateInProgress(this, false)
-            Updater.updateInstallState("error", 100, error, targetVersion)
-            status.text = getString(R.string.update_status_install_err, error)
-            goButton?.isEnabled = true
-            goButton?.text = getString(R.string.update_btn_retry_install)
+            showInstallError(error)
         } else if (!ApkInstaller.canInstall(this)) {
             goButton?.text = getString(R.string.update_btn_allow_install)
             status.text = getString(R.string.update_status_need_perm)
         } else if (installHandedOff) {
-            // 交接后回到前台：安装成功时系统会先替换并停掉本进程，能执行到这里基本等于
-            // 「用户取消了确认页」或「系统丢了这次安装」。这里不再立刻把按钮点回来
-            // （会和探测线程的自动重试打架），只把判定截止时间提前几秒，
-            // 统一交给 onHandoffTimeout 决定是重试还是提示手动安装。
-            val target = System.currentTimeMillis() + HANDOFF_RESUME_GRACE_MS
-            if (probeDeadline <= 0L || target < probeDeadline) probeDeadline = target
+            if (ApkInstaller.lastInstallUsedSession) {
+                // 会话路径下回到更新页：部分定制安装器（如小米 GITV Android 6 #227）失败退出时不发回调，
+                // 给系统留出宽限后若活跃会话已消失且无错误回调，主动落盘错误并恢复重试按钮，避免一直卡死。
+                armSessionReturnProbe()
+            } else {
+                // ACTION_VIEW 交接后回到前台：提前判定截止时间，统一交给 onHandoffTimeout 处理。
+                val target = System.currentTimeMillis() + HANDOFF_RESUME_GRACE_MS
+                if (probeDeadline <= 0L || target < probeDeadline) probeDeadline = target
+            }
             status.text = getString(R.string.update_status_waiting_system)
         } else if (goButton?.text?.toString() == getString(R.string.update_btn_allow_install)) {
             goButton?.let { refreshPrimaryButtonLabel(it) }
@@ -193,14 +235,31 @@ class UpdateActivity : Activity() {
     }
 
     override fun onDestroy() {
+        UpdateInstallReceiver.detachForegroundHost(installHost)
         probeToken++   // 作废仍在排队的探测任务
         if (!installHandedOff) {
             Prefs.setUpdateInProgress(this, false)
-            if (Updater.currentInstallSnapshot().state == "installing") {
+            val snap = Updater.currentInstallSnapshot()
+            if (snap.state == "installing" && !snap.waitingUser) {
                 Updater.resetInstallState()
             }
         }
         super.onDestroy()
+    }
+
+    private fun showInstallError(message: String, wrapWithHint: Boolean = true, persistPrefs: Boolean = false) {
+        probeToken++
+        installHandedOff = false
+        Prefs.setUpdateInProgress(this, false)
+        if (persistPrefs) Prefs.setUpdateInstallError(this, message)
+        Updater.updateInstallState("error", 100, message, targetVersion)
+        status.text = if (wrapWithHint) getString(R.string.update_status_install_err, message) else message
+        progressBar?.visibility = View.GONE
+        goButton?.let { btn ->
+            btn.isEnabled = true
+            btn.text = getString(R.string.update_btn_retry_install)
+            btn.requestFocus()
+        }
     }
 
     @Synchronized
@@ -230,21 +289,6 @@ class UpdateActivity : Activity() {
         }.apply { isDaemon = true }.start()
     }
 
-    private fun label(text: String, size: Float, color: Int, bottomMarginDp: Int,
-                      gravity: Int = Gravity.CENTER_HORIZONTAL): TextView {
-        val v = TextView(this)
-        v.text = text
-        v.setTextColor(color)
-        v.textSize = size
-        v.gravity = gravity
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        lp.bottomMargin = dp(bottomMarginDp)
-        v.layoutParams = lp
-        return v
-    }
-
-    
     /**
      * 交接给系统安装器之后开始探测（#206）。
      *
@@ -252,6 +296,40 @@ class UpdateActivity : Activity() {
      * 就是这次安装没有生效的信号。走 `ACTION_VIEW` 时系统不会给任何结果回调，
      * 以前界面会一直停在「正在安装…」，家长只能猜要不要再点一次。
      */
+    private fun onFallbackViewStarted(button: TextView, updateStatus: Boolean) {
+        sessionFallbackTried = true
+        autoRetried = true
+        if (updateStatus) {
+            Updater.updateInstallState("installing", 100, "系统安装确认页未弹出，正在改用系统安装器重试…", targetVersion)
+            status.text = "系统安装确认页未弹出，正在改用系统安装器重试…"
+        }
+        armInstallProbe(button)
+    }
+
+    /** 会话提交后仍停留在更新页时的看门狗：超时自动切回 ACTION_VIEW 或恢复重试按钮。 */
+    private fun armSessionForegroundProbe(button: TextView, file: java.io.File) {
+        val token = ++probeToken
+        UpdateInstallReceiver.scheduleSessionForegroundProbe(
+            activity = this, ui = ui, file = file,
+            isActive = { token == probeToken && installHandedOff },
+            leftForeground = { leftForegroundSinceHandoff },
+            pendingUserAction = { pendingUserActionReceived },
+            fallbackTried = { sessionFallbackTried },
+            onFallbackViewStarted = { onFallbackViewStarted(button, updateStatus = true) },
+            onError = { msg, wrap, persist -> showInstallError(msg, wrapWithHint = wrap, persistPrefs = persist) }
+        )
+    }
+
+    /** 会话路径返回更新页后的轻探测（#227）：仅在系统已无活跃会话且未收到回调时显式报错并恢复重试。 */
+    private fun armSessionReturnProbe() {
+        val token = ++probeToken
+        UpdateInstallReceiver.scheduleSessionReturnProbe(
+            activity = this, ui = ui,
+            isActive = { token == probeToken && installHandedOff },
+            onError = { msg, wrap, persist -> showInstallError(msg, wrapWithHint = wrap, persistPrefs = persist) }
+        )
+    }
+
     private fun armInstallProbe(button: TextView) {
         val token = ++probeToken
         val baseline = Updater.currentVersionCode(this)
@@ -284,17 +362,23 @@ class UpdateActivity : Activity() {
             return
         }
         Diag.warn("Install", "handoff retry also finished without a new version")
-        // 两次都没成：可能是用户连着取消了确认页，也可能是这个 ROM 不认 media URI。
-        // 包已经落在公共「下载」目录，给出能立刻执行的手动路径，别让人对着「正在安装…」干等。
+        // 两次都没成：包已经落在公共「下载」目录，给出能立刻执行的手动路径，别让人对着「正在安装…」干等。
         val hint = if (ApkInstaller.lastPublicUri != null)
             "安装包已保存到「下载」，可以用文件管理找到它手动安装。"
-        else
-            "可以点「重试安装」再试一次。"
-        Updater.updateInstallState("error", 100, "安装未完成：系统没有返回安装结果", targetVersion)
-        status.text = "安装没有完成。$hint"
-        button.isEnabled = true
-        button.text = "重试安装"
-        button.requestFocus()
+        else "可以点「重试安装」再试一次。"
+        showInstallError("安装没有完成。$hint", wrapWithHint = false)
+    }
+
+    private fun onInstallSubmitted(button: TextView, file: java.io.File) {
+        if (isFinishing || isDestroyed) return
+        val earlyErr = Prefs.updateInstallError(this)
+        if (earlyErr.isNotEmpty()) { showInstallError(earlyErr); return }
+        button.text = getString(R.string.update_btn_installing)
+        if (ApkInstaller.lastInstallUsedSession) {
+            if (!leftForegroundSinceHandoff) armSessionForegroundProbe(button, file)
+        } else {
+            armInstallProbe(button)
+        }
     }
 
     private fun startUpdate(url: String, button: TextView, progress: android.widget.ProgressBar? = null) {
@@ -316,65 +400,53 @@ class UpdateActivity : Activity() {
             return
         }
 
+        probeToken++
         installHandedOff = false
+        leftForegroundSinceHandoff = false
+        pendingUserActionReceived = false
+        sessionFallbackTried = false
+        Prefs.setUpdateInstallError(this, "")
         Prefs.setUpdateInProgress(this, true)
         button.isEnabled = false
         button.text = "准备安装…"
         Thread {
             try {
-                val ready = resolvePreDownloadedApk() ?: if (hasValidCachedApk()) ApkInstaller.apkFile(this) else null
-                if (ready != null) {
-                    val installed = ApkInstaller.install(this, ready)
-                    if (installed) {
-                        installHandedOff = true
-                    } else {
-                        Prefs.setUpdateInProgress(this, false)
-                        Updater.updateInstallState("error", 100, ApkInstaller.lastError.ifEmpty { "系统没有接受这次安装" }, targetVersion)
-                    }
+                val cached = resolvePreDownloadedApk() ?: if (hasValidCachedApk()) ApkInstaller.apkFile(this) else null
+                val file = cached ?: run {
                     runOnUiThread {
-                        if (installed) {
-                            button.text = "正在安装…"
-                            // 会话安装有系统结果回调；再开 versionCode 轮询会在慢安装时误判失败并重复提交
-                            if (!ApkInstaller.lastInstallUsedSession) armInstallProbe(button)
-                        } else {
-                            button.isEnabled = true
-                            button.text = "安装失败，重试"
-                            status.text = ApkInstaller.lastError.ifEmpty { "系统没有接受这次安装" }
-                            button.requestFocus()
+                        button.text = "下载中 0%"
+                        progress?.visibility = View.VISIBLE
+                    }
+                    Updater.updateInstallState("downloading", 0, "正在下载 v$targetVersion…", targetVersion)
+                    ApkInstaller.download(this, url, sha256, { source -> runOnUiThread { status.text = "下载线路：$source" } }) { percent ->
+                        runOnUiThread {
+                            button.text = if (percent < 0) "下载中…" else if (percent < 100) "下载中 $percent%" else "正在准备安装…"
+                            if (percent >= 0) progress?.progress = percent.coerceIn(0, 100)
                         }
                     }
-                    return@Thread
                 }
-
-                runOnUiThread {
-                    button.text = "下载中 0%"
-                    progress?.visibility = View.VISIBLE
-                }
-                val file = ApkInstaller.download(this, url, sha256, { source -> runOnUiThread { status.text = "下载线路：$source" } }) { percent ->
-                    runOnUiThread {
-                        button.text = if (percent < 0) "下载中…" else if (percent < 100) "下载中 $percent%" else "正在准备安装…"
-                        if (percent >= 0) progress?.progress = percent.coerceIn(0, 100)
-                    }
-                }
-                val installed = if (file != null) ApkInstaller.install(this, file) else false
+                val installed = if (file != null) {
+                    lastInstallFile = file
+                    Updater.updateInstallState("installing", 100, "正在提交系统安装器…", targetVersion)
+                    installLaunching = true
+                    try { ApkInstaller.install(this, file) } finally { installLaunching = false }
+                } else false
                 if (installed) {
                     installHandedOff = true
+                    runOnUiThread { onInstallSubmitted(button, file!!) }
                 } else {
+                    val err = ApkInstaller.lastError.ifEmpty { if (file == null) "下载失败，请检查网络" else "系统没有接受这次安装" }
                     Prefs.setUpdateInProgress(this, false)
-                }
-                runOnUiThread {
-                    if (installed) {
-                        button.text = "正在安装…"
-                        // 会话安装有系统结果回调，不再用 versionCode 轮询兜底
-                        if (!ApkInstaller.lastInstallUsedSession) armInstallProbe(button)
-                    } else {
+                    if (file != null) Prefs.setUpdateInstallError(this, err)
+                    Updater.updateInstallState("error", if (file == null) 0 else 100, err, targetVersion)
+                    runOnUiThread {
                         button.isEnabled = true
                         button.text = if (file == null) "下载失败，重试" else "安装失败，重试"
                         status.text = (ApkInstaller.lastError.ifEmpty { if (file == null) "下载失败，请检查网络" else "系统没有接受这次安装" }) +
                             "。也可以点「手动下载」到 GitHub Release 页面安装。"
                         progress?.visibility = View.GONE
+                        button.requestFocus()
                     }
-                    button.requestFocus()
                 }
             } catch (e: Exception) {
                 Prefs.setUpdateInProgress(this, false)
@@ -412,12 +484,6 @@ class UpdateActivity : Activity() {
             cornerRadius = dp(radiusDp).toFloat()
         }
 
-    private fun gradient(from: Int, to: Int, radiusDp: Int): android.graphics.drawable.Drawable =
-        android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(from, to)
-        ).apply { cornerRadius = dp(radiusDp).toFloat() }
-
     companion object {
         /** 交接后第一次探测的延迟：给系统安装器留出真正开始装的时间 */
         private const val HANDOFF_FIRST_DELAY_MS = 6_000L
@@ -428,34 +494,7 @@ class UpdateActivity : Activity() {
         /** 从安装器界面返回时提前判定的宽限，避免用户只是切出去又切回来就被判失败 */
         private const val HANDOFF_RESUME_GRACE_MS = 4_000L
 
-        /**
-         * 校验缓存 APK 文件是否与目标版本 SHA-256 摘要一致。
-         * - expectedSha256 为空时不强制比对；
-         * - 非空时计算文件 SHA-256 忽略大小写比对，不匹配或不可读时清理过期缓存并返回 false。
-         */
-        fun isCachedApkMatching(file: java.io.File, expectedSha256: String, deleteOnMismatch: Boolean = true): Boolean {
-            if (!file.exists() || !file.isFile) return false
-            val expected = expectedSha256.trim()
-            if (expected.isEmpty()) return true
-            val actual = try {
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                file.inputStream().use { input ->
-                    val buf = ByteArray(8192)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        digest.update(buf, 0, n)
-                    }
-                }
-                digest.digest().joinToString("") { "%02x".format(it) }
-            } catch (_: Exception) {
-                ""
-            }
-            val matched = actual.isNotEmpty() && actual.equals(expected, ignoreCase = true)
-            if (!matched && deleteOnMismatch) {
-                try { file.delete() } catch (_: Exception) { }
-            }
-            return matched
-        }
+        fun isCachedApkMatching(file: java.io.File, expectedSha256: String, deleteOnMismatch: Boolean = true): Boolean =
+            ApkInstaller.isCachedApkMatching(file, expectedSha256, deleteOnMismatch)
     }
 }

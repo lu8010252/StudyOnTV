@@ -21,6 +21,8 @@ class WebShell(private val context: Context) {
 
     var onBackPressed: (() -> Unit)? = null
     var onShowFileChooser: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean)? = null
+    var onMainFrameError: ((String) -> Unit)? = null
+    var onRenderProcessCrashed: (() -> Unit)? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     fun create(url: String): WebView {
@@ -79,6 +81,36 @@ class WebShell(private val context: Context) {
                     Diag.info("Startup", "webFirstPaint=${elapsed}ms")
                 }
                 super.onPageFinished(view, finishedUrl)
+            }
+            override fun onReceivedError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (Build.VERSION.SDK_INT >= 23 && request?.isForMainFrame == true) {
+                    val reqUrl = request.url?.toString().orEmpty()
+                    if (reqUrl.isNotEmpty() && !reqUrl.startsWith("about:")) {
+                        val detail = "${error?.errorCode ?: -1}:${error?.description ?: "error"}"
+                        onMainFrameError?.invoke(detail)
+                    }
+                }
+            }
+            @Suppress("DEPRECATION")
+            override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
+                super.onReceivedError(view, errorCode, description, failingUrl)
+                if (Build.VERSION.SDK_INT < 23 && !failingUrl.isNullOrEmpty() && !failingUrl.startsWith("about:")) {
+                    onMainFrameError?.invoke("$errorCode:${description.orEmpty()}")
+                }
+            }
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: android.webkit.RenderProcessGoneDetail?
+            ): Boolean {
+                val crashed = Build.VERSION.SDK_INT >= 26 && detail?.didCrash() == true
+                Diag.warn("WebView", "render process gone didCrash=$crashed")
+                onRenderProcessCrashed?.invoke()
+                return true
             }
         }
         web.webChromeClient = object : WebChromeClient() {

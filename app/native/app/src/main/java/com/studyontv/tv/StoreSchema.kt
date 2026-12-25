@@ -14,38 +14,57 @@ internal fun LocalStore.createStoreSchema(db: SQLiteDatabase) {
     createProgressTable(db)
     createQuestionStatsTable(db)
     createChildrenTable(db)
+    createRuntimeDocsTable(db)
+    createPointsTable(db)
+}
+
+/** (二改) 星星屋积分账本表 */
+internal fun createPointsTable(db: SQLiteDatabase) {
+    db.execSQL("CREATE TABLE IF NOT EXISTS points_ledger(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS idx_points_ts ON points_ledger(ts)")
 }
 
 internal fun LocalStore.upgradeStoreSchema(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    // (二改) 版本号与上游错位：二改 5=积分账本、6=上游5、7=上游6、8=放回自动淘汰题、
+    // 9=上游7、10=上游8、11=上游9、12=上游10、13=上游11、14=上游12+13。不能直接套上游迁移顺序。
     if (oldVersion < 2) db.execSQL("ALTER TABLE questions ADD COLUMN details TEXT")
     if (oldVersion < 3) createReviewsTable(db)
     if (oldVersion < 4) createProgressTable(db)
-    if (oldVersion < 5) compactUsage(db)
-    if (oldVersion < 6) createQuestionStatsTable(db)
-    if (oldVersion < 7) {
+    if (oldVersion < 5) createPointsTable(db)
+    if (oldVersion < 6) compactUsage(db)
+    if (oldVersion < 7) createQuestionStatsTable(db)
+    // 自动淘汰改用上游的“掌握后暂停”，之前被二改淘汰（enabled=2）的题放回题库
+    if (oldVersion < 8) db.execSQL("UPDATE questions SET enabled=1 WHERE enabled=2")
+    if (oldVersion < 9) {
         // 多孩子（#132）：历史 / 使用时长 / 艾宾浩斯进度都按孩子隔离，旧的记录归第一个孩子
         createChildrenTable(db)
         addColumn(db, "events", "child", "TEXT NOT NULL DEFAULT ''")
         migrateProgressForChildren(db)
     }
-    // 错题库（#136）：记录每题最近一次作答的结果，-1 表示还没作答过
-    if (oldVersion < 8) addColumn(db, "question_stats", "last_correct", "INTEGER NOT NULL DEFAULT -1")
-    if (oldVersion < 9) {
-        // Android 5–11 SQLite 不支持 JSON_EXTRACT，回填必须在 Kotlin 层解析 details
+    // 错题库（#136，上游 v8，二改顺延到 v10）
+    if (oldVersion < 10) addColumn(db, "question_stats", "last_correct", "INTEGER NOT NULL DEFAULT -1")
+    if (oldVersion < 11) {
+        // 上游 v9：题库 / 题型提成独立列并回填（Android 5–11 SQLite 无 JSON_EXTRACT，Kotlin 层解析）
         addColumn(db, "questions", "bank", "TEXT NOT NULL DEFAULT '默认题库'")
         addColumn(db, "questions", "type", "TEXT NOT NULL DEFAULT 'single'")
         backfillQuestionColumns(db)
         createQuestionIndexes(db)
     }
-    if (oldVersion < 10) {
-        // 第 10 版：question_stats 改为按孩子隔离的 (qid, child) 复合主键，并迁出内联 Base64 媒体
+    if (oldVersion < 12) {
+        // 上游 v10：question_stats 按孩子隔离复合主键 + 内联 Base64 媒体迁出
         migrateQuestionStatsForChildren(db)
         migrateInlineMedia(db)
     }
-    if (oldVersion < 11) {
-        // 第 11 版（ST-610）：多孩子独立切换密码（加盐 SHA-256 哈希，默认空串表示未设密码）
+    if (oldVersion < 13) {
+        // 上游 v11：多孩子独立切换密码
         addColumn(db, "children", "pin_hash", "TEXT NOT NULL DEFAULT ''")
         addColumn(db, "children", "pin_salt", "TEXT NOT NULL DEFAULT ''")
+    }
+    if (oldVersion < 14) {
+        // 上游 v12 热更文档表 + v13 错题作答文本列；积分表兜底补建
+        createRuntimeDocsTable(db)
+        addColumn(db, "question_stats", "last_wrong_answer", "TEXT NOT NULL DEFAULT ''")
+        createPointsTable(db)
     }
 }
 
@@ -156,6 +175,7 @@ internal fun createQuestionStatsTable(db: SQLiteDatabase) {
             "correct INTEGER NOT NULL DEFAULT 0, " +
             "last_at INTEGER NOT NULL DEFAULT 0, " +
             "last_correct INTEGER NOT NULL DEFAULT -1, " +
+            "last_wrong_answer TEXT NOT NULL DEFAULT '', " +
             "PRIMARY KEY(qid, child))"
     )
 }

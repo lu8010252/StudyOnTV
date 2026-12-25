@@ -71,7 +71,6 @@ class ParentActivity : Activity() {
             text = value; textSize = size; setTextColor(color); setPadding(0, dp(8), 0, dp(8))
         }
         column.addView(text(getString(if (changing) R.string.parent_title_change_pwd else if (setup) R.string.parent_title_set_pwd else R.string.parent_title_verify), if (tv) 32f else 28f).apply { paint.isFakeBoldText = true })
-        column.addView(text(getString(if (setup) R.string.parent_desc_set_pwd else R.string.parent_desc_verify), 15f, TvUi.muted(this)))
         val secret = EditText(this).apply {
             hint = getString(if (changing) R.string.parent_hint_new_pwd else R.string.parent_hint_pwd)
             // 注意顺序：isSingleLine 内部会重设 inputType，必须放在最前面，
@@ -82,7 +81,7 @@ class ParentActivity : Activity() {
             imeOptions = passwordImeOptions(setup)
             TvUi.field(this)
         }
-        column.addView(secret, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        column.addView(secret, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         val confirm = EditText(this).apply {
             hint = getString(R.string.parent_hint_confirm_pwd)
             isSingleLine = true

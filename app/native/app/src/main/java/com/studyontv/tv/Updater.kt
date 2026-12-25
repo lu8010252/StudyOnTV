@@ -4,25 +4,15 @@ import android.content.Context
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 版本检查：读二改版自己的 GitHub Release（OWNER_REPO）。
- * 上游改用了作者自己的蒲公英账号，那会把上游的包推给二改版，所以这里不用；Pgyer.kt 保留但不再调用，方便以后合并上游。
+ * 版本检查：只读二改版自己的 GitHub Release（OWNER_REPO），可走家长配置的自定义源/镜像。
+ * 上游的蒲公英账号会把上游包推给二改版，所以这里不用；Pgyer.kt 保留但不再调用，方便以后合并上游。
  */
 object Updater {
     const val OWNER_REPO = "lu8010252/StudyOnTV"
-    private const val GITHUB_API = "https://api.github.com/repos/$OWNER_REPO/releases/latest"
-    private const val MANIFEST_PATH = "$OWNER_REPO/main/update.json"
-    private val MANIFEST_URLS = listOf(
-        "https://raw.githubusercontent.com/$MANIFEST_PATH",
-        "https://cdn.jsdelivr.net/gh/$OWNER_REPO@main/update.json",
-        "https://fastly.jsdelivr.net/gh/$OWNER_REPO@main/update.json",
-        "https://gcore.jsdelivr.net/gh/$OWNER_REPO@main/update.json"
-    )
-    /** 公益 GitHub 加速镜像，随时可能失效；家长可在管理面板中修改 */
+    const val GITHUB_RELEASES_API = "https://api.github.com/repos/$OWNER_REPO/releases/latest"
     val DEFAULT_MIRRORS = emptyList<String>()
     private const val CACHE_MS = 6L * 60 * 60 * 1000
 
@@ -38,15 +28,57 @@ object Updater {
 
     fun api(ctx: Context): String = Prefs.updateApi(ctx)
 
-    fun mirrors(ctx: Context): List<String> {
-        val saved = Prefs.updateMirrors(ctx) ?: return DEFAULT_MIRRORS
-        return saved.split('\n', ',', ' ').map { it.trim() }.filter { it.startsWith("https://") }
-            .map { if (it.endsWith("/")) it else "$it/" }.distinct()
+    internal fun normalizeMirrorPrefix(raw: String): String {
+        val clean = raw.trim()
+        if (!clean.startsWith("https://")) return ""
+        return if (clean.contains('?') || clean.endsWith("/")) clean else "$clean/"
     }
 
-    /** 可用的 APK 下载地址：上次成功的线路优先，其次直连，再其次各个镜像 */
+    internal fun applyMirror(mirror: String, targetUrl: String): String {
+        val prefix = normalizeMirrorPrefix(mirror)
+        return if (prefix.isEmpty()) "" else "$prefix$targetUrl"
+    }
+
+    fun mirrors(ctx: Context): List<String> {
+        val saved = Prefs.updateMirrors(ctx) ?: return DEFAULT_MIRRORS
+        return saved.split('\n', ',', ' ').map { normalizeMirrorPrefix(it) }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    internal fun githubReleaseApkUrl(version: String, flavor: String = BuildConfig.FLAVOR): String {
+        val clean = version.trim().removePrefix("v").removePrefix("V")
+        val prefix = if (flavor == "tv") "StudyOnTV-Android-TV" else "StudyOnTV-Mobile"
+        return "https://github.com/$OWNER_REPO/releases/download/v$clean/$prefix-v$clean.apk"
+    }
+
+    internal fun buildDownloadCandidates(
+        url: String,
+        mirrors: List<String>,
+        flavor: String = BuildConfig.FLAVOR,
+        version: String = ""
+    ): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        val seen = LinkedHashSet<String>()
+        fun add(label: String, candidate: String) {
+            val clean = candidate.trim()
+            if (clean.startsWith("https://") && seen.add(clean)) out.add(label to clean)
+        }
+        val cleanUrl = url.trim()
+        // (二改) 不走上游蒲公英通道，只用二改仓库 GitHub Release / 家长配置的镜像
+        val primaryLabel = if (cleanUrl.startsWith("https://github.com/")) "GitHub" else "直连"
+        if (!cleanUrl.contains("pgyer.com/", ignoreCase = true)) add(primaryLabel, cleanUrl)
+        if (cleanUrl.startsWith("https://github.com/") || cleanUrl.startsWith("https://objects.githubusercontent.com/")) {
+            mirrors.forEach { m -> add("镜像", applyMirror(m, cleanUrl)) }
+        } else if (version.isNotBlank()) {
+            val ghUrl = githubReleaseApkUrl(version, flavor)
+            mirrors.forEach { m -> add("镜像", applyMirror(m, ghUrl)) }
+            add("GitHub", ghUrl)
+        }
+        return out
+    }
+
+    /** 可用的 APK 下载候选（已配置镜像与二改仓库 GitHub Release 回退） */
     fun downloadCandidates(ctx: Context, url: String): List<Pair<String, String>> =
-        listOf("GitHub" to url)
+        buildDownloadCandidates(url, mirrors(ctx), BuildConfig.FLAVOR, cachedInfo(ctx)?.latest.orEmpty())
 
     fun check(ctx: Context, forceRefresh: Boolean = false, onResult: (Info?) -> Unit) {
         if (LocalOnlyGuard.enabled) {
@@ -66,16 +98,19 @@ object Updater {
     private val checkingFlag = java.util.concurrent.atomic.AtomicBoolean(false)
     val checking: Boolean get() = checkingFlag.get()
 
-    /** Web 端一键在线更新的线程安全状态机快照（ST-603 / #184）。 */
+    /** Web 端一键在线更新的线程安全状态机快照（ST-603 / #184 / #225）。 */
     data class InstallSnapshot(
         val state: String = "idle",      // "idle" | "downloading" | "installing" | "error"
         val progress: Int = 0,           // 0..100
         val message: String = "",
         val version: String = "",
-        val updatedAtMs: Long = 0L
+        val updatedAtMs: Long = 0L,
+        val waitingUser: Boolean = false
     )
 
     internal const val INSTALLING_TTL_MS = 60_000L
+    internal const val CONFIRM_TTL_MS = 15 * 60 * 1000L
+    internal const val HANDOFF_RESTORE_GRACE_MS = 3 * 60 * 1000L
     internal const val INSTALLING_RETRY_COOLDOWN_MS = 15_000L
 
     const val SILENT_DEVICE_OWNER = "device_owner"
@@ -126,8 +161,8 @@ object Updater {
         UpdateDownload.resolveAutoDownloadSetting(requested, localOnly)
     internal fun shouldPreDownload(localOnly: Boolean, autoDownload: Boolean, newerInfo: Info?, apkReady: Boolean): Boolean =
         UpdateDownload.shouldPreDownload(localOnly, autoDownload, newerInfo, apkReady)
-    internal fun shouldPromptOnDevice(autoDownload: Boolean, apkReady: Boolean, force: Boolean): Boolean =
-        UpdateDownload.shouldPromptOnDevice(autoDownload, apkReady, force)
+    internal fun shouldPromptOnDevice(autoDownload: Boolean, apkReady: Boolean, force: Boolean, devicePrompt: Boolean = true): Boolean =
+        UpdateDownload.shouldPromptOnDevice(autoDownload, apkReady, force, devicePrompt)
     internal fun canRetryPreDownload(lastAttemptMs: Long, lastVersion: String, targetVersion: String, nowMs: Long): Boolean =
         UpdateDownload.canRetryPreDownload(lastAttemptMs, lastVersion, targetVersion, nowMs)
     fun addApkReadyListener(listener: (Info) -> Unit) = UpdateDownload.addApkReadyListener(listener)
@@ -142,18 +177,20 @@ object Updater {
         progress: Int,
         message: String,
         version: String,
-        nowMs: Long = System.currentTimeMillis()
-    ): InstallSnapshot = UpdateDownload.updateInstallState(state, progress, message, version, nowMs)
+        nowMs: Long = System.currentTimeMillis(),
+        waitingUser: Boolean = false
+    ): InstallSnapshot = UpdateDownload.updateInstallState(state, progress, message, version, nowMs, waitingUser)
     internal fun compareAndUpdateInstallState(
         expected: InstallSnapshot,
         state: String,
         progress: Int,
         message: String,
         version: String,
-        nowMs: Long = System.currentTimeMillis()
-    ): Boolean = UpdateDownload.compareAndUpdateInstallState(expected, state, progress, message, version, nowMs)
-    internal fun onInstallPendingUserAction(nowMs: Long = System.currentTimeMillis()) =
-        UpdateDownload.onInstallPendingUserAction(nowMs)
+        nowMs: Long = System.currentTimeMillis(),
+        waitingUser: Boolean = false
+    ): Boolean = UpdateDownload.compareAndUpdateInstallState(expected, state, progress, message, version, nowMs, waitingUser)
+    internal fun onInstallPendingUserAction(nowMs: Long = System.currentTimeMillis(), version: String = "") =
+        UpdateDownload.onInstallPendingUserAction(nowMs, version)
     internal fun onInstallResult(success: Boolean, message: String = "", nowMs: Long = System.currentTimeMillis()) =
         UpdateDownload.onInstallResult(success, message, nowMs)
     internal fun validateRemoteInstallPrecondition(localOnly: Boolean, newerInfo: Info?): Pair<Int, String>? =
@@ -168,12 +205,98 @@ object Updater {
     internal fun appendInstallStatus(target: JSONObject, snap: InstallSnapshot = currentInstallSnapshot()): JSONObject =
         UpdateDownload.appendInstallStatus(target, snap)
     fun startRemoteInstall(ctx: Context): Pair<Int, JSONObject> = UpdateDownload.startRemoteInstall(ctx)
+    fun cancelPendingInstall(ctx: Context): Pair<Int, JSONObject> = UpdateDownload.cancelPendingInstall(ctx)
 
     /** 管理面板“立即检查”：后台执行，面板轮询 status()（不能加锁，否则会等正在进行的检查） */
     fun startCheck(ctx: Context) {
         if (LocalOnlyGuard.enabled) return
         if (!checkingFlag.compareAndSet(false, true)) return
         Thread { try { checkNow(ctx) } finally { checkingFlag.set(false) } }.apply { isDaemon = true }.start()
+    }
+
+    /** 解析 GitHub Releases API 或自定义 update.json 清单响应；非更新版本返回 null。 */
+    internal fun parseReleaseJson(
+        jsonText: String,
+        current: String,
+        flavor: String = BuildConfig.FLAVOR,
+        source: String = "GitHub Release"
+    ): Info? {
+        val obj = JSONObject(jsonText)
+        val manifestAssets = obj.optJSONObject("assets")
+        if (manifestAssets != null) {
+            val latest = obj.optString("version").trim().removePrefix("v").removePrefix("V")
+            if (latest.isEmpty() || !isNewer(latest, current)) return null
+            val item = manifestAssets.optJSONObject(flavor) ?: return null
+            val url = item.optString("url").trim()
+            if (!url.startsWith("https://")) return null
+            val notes = obj.optString("notes").trim().ifEmpty { "Update" }
+            return Info(latest, current, obj.optBoolean("force", false) || notes.contains("[force]", true),
+                notes, url, item.optString("sha256").trim(), source)
+        }
+        val latest = obj.optString("tag_name").trim().removePrefix("v").removePrefix("V")
+        if (latest.isEmpty() || !isNewer(latest, current)) return null
+        val assets = obj.optJSONArray("assets") ?: return null
+        val prefix = if (flavor == "tv") "StudyOnTV-Android-TV-" else "StudyOnTV-Mobile-"
+        var matchedUrl = ""
+        var matchedSha = ""
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name").trim()
+            if (name.startsWith(prefix, ignoreCase = true) && name.endsWith(".apk", ignoreCase = true) &&
+                !name.contains("LocalOnly", ignoreCase = true) && !name.contains("Parent", ignoreCase = true)
+            ) {
+                val dl = asset.optString("browser_download_url").trim()
+                if (dl.startsWith("https://")) {
+                    matchedUrl = dl
+                    // GitHub 会给 Release 附件计算 digest（sha256:...），用于校验镜像下载的文件
+                    matchedSha = asset.optString("digest").takeIf { it.startsWith("sha256:", true) }?.substring(7)?.lowercase().orEmpty()
+                    break
+                }
+            }
+        }
+        if (matchedUrl.isEmpty()) return null
+        val rawBody = obj.optString("body").trim()
+        val force = rawBody.contains("[force]", ignoreCase = true)
+        val notes = rawBody.substringBefore("\n---").trim().ifEmpty { "Update" }
+        return Info(latest, current, force, notes, matchedUrl, matchedSha, source)
+    }
+
+    private fun fetchReleaseFromUrl(url: String, current: String, source: String): Info? {
+        if (LocalOnlyGuard.enabled) return null
+        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 6000
+            readTimeout = 8000
+            setRequestProperty("User-Agent", "StudyOnTV-Updater")
+            setRequestProperty("Accept", "application/vnd.github+json, application/json")
+        }
+        try {
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            require(code in 200..299) { "$source 返回 HTTP $code" }
+            require(text.length < 1_000_000) { "$source 响应过大" }
+            return parseReleaseJson(text, current, BuildConfig.FLAVOR, source)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    internal data class CheckSource(val label: String, val kind: String, val target: String)
+
+    /** 构造更新检查来源顺序：家长显式配置的自定义源优先，其次镜像，最后二改仓库 GitHub Release。(二改) 不查上游蒲公英。 */
+    internal fun planCheckSources(customApi: String, mirrors: List<String>): List<CheckSource> {
+        val out = ArrayList<CheckSource>()
+        val cleanCustom = customApi.trim()
+        if (cleanCustom.startsWith("https://")) {
+            out.add(CheckSource("自定义源", "custom", cleanCustom))
+        }
+        mirrors.forEach { mirror ->
+            val url = applyMirror(mirror, GITHUB_RELEASES_API)
+            if (url.isNotEmpty()) out.add(CheckSource("镜像", "mirror", url))
+        }
+        out.add(CheckSource("GitHub Release", "github", GITHUB_RELEASES_API))
+        return out
     }
 
     /** 同步检查；返回结果和每个来源的尝试记录（给管理面板显示） */
@@ -190,19 +313,32 @@ object Updater {
         }
         UpdateDownload.cleanupObsoleteApk(ctx)
         val current = currentVersion(ctx)
-        val started = System.currentTimeMillis()
+        val currentCode = currentVersionCode(ctx)
         var info: Info? = null
-        try {
-            val data = fetch(GITHUB_API)
-            info = data?.let { parse(it, current, "GitHub") }
-            log.put(JSONObject().put("source", "GitHub").put("ok", true).put("ms", System.currentTimeMillis() - started)
-                .put("message", if (info == null) "当前已是最新版本" else "v" + info.latest))
-        } catch (e: Exception) {
-            Diag.error("Update", "GitHub release check failed", e)
-            log.put(JSONObject().put("source", "GitHub").put("ok", false).put("ms", System.currentTimeMillis() - started)
-                .put("message", e.message?.take(160) ?: e.javaClass.simpleName))
+        var succeeded = false
+        val sources = planCheckSources(api(ctx), mirrors(ctx)).map { src ->
+            val fetcher: () -> Info? = { fetchReleaseFromUrl(src.target, current, src.label) }
+            src.label to fetcher
         }
-        Prefs.setUpdateInfo(ctx, info?.let { toJson(it).toString() } ?: "")
+
+        for ((label, fetcher) in sources) {
+            val started = System.currentTimeMillis()
+            try {
+                info = fetcher()
+                succeeded = true
+                log.put(JSONObject().put("source", label).put("ok", true).put("ms", System.currentTimeMillis() - started)
+                    .put("message", if (info == null) "当前已是最新版本" else "v" + info.latest))
+                break
+            } catch (e: Exception) {
+                Diag.warn("Update", "$label check failed: ${e.javaClass.simpleName}: ${e.message}")
+                log.put(JSONObject().put("source", label).put("ok", false).put("ms", System.currentTimeMillis() - started)
+                    .put("message", e.message?.take(160) ?: e.javaClass.simpleName))
+            }
+        }
+        if (succeeded) {
+            Prefs.setUpdateInfo(ctx, info?.let { toJson(it).toString() } ?: "")
+            UpdateDownload.cleanupObsoleteApk(ctx, info?.latest ?: "")
+        }
         Prefs.setUpdateCheckedAt(ctx, System.currentTimeMillis())
         Prefs.setUpdateLog(ctx, JSONObject().put("at", System.currentTimeMillis()).put("items", log).toString())
         preDownloadIfNeeded(ctx, info)
@@ -226,59 +362,6 @@ object Updater {
         } catch (e: Exception) {
             null
         }
-    }
-
-    private fun fetch(endpoint: String): JSONObject? {
-        val conn = URL(endpoint).openConnection() as HttpURLConnection
-        conn.connectTimeout = 5000
-        conn.readTimeout = 6000
-        conn.setRequestProperty("User-Agent", "StudyOnTV-Updater")
-        conn.setRequestProperty("Accept", "application/vnd.github+json, application/json")
-        return try {
-            val code = conn.responseCode
-            if (code !in 200..299) throw IllegalStateException(if (code == 403 || code == 429) "HTTP $code（请求太频繁或被限流）" else "HTTP $code")
-            val text = conn.inputStream.use { stream -> stream.readBytes().also { require(it.size < 2_000_000) { "响应过大" } } }
-            JSONObject(String(text, Charsets.UTF_8))
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private val flavorMarker get() = if (BuildConfig.FLAVOR == "tv") "-TV-" else "-Mobile-"
-
-    /** 同时支持 GitHub Release JSON 和 update.json 清单 */
-    private fun parse(data: JSONObject, current: String, source: String): Info? =
-        if (data.has("tag_name")) parseRelease(data, current, source) else parseManifest(data, current, source)
-
-    private fun parseRelease(release: JSONObject, current: String, source: String): Info? {
-        val tag = release.optString("tag_name").removePrefix("v").trim()
-        if (tag.isEmpty()) return null
-        val body = release.optString("body")
-        val assets = release.optJSONArray("assets")
-        val candidates = (0 until (assets?.length() ?: 0)).map { assets!!.getJSONObject(it) }
-        val selected = candidates.firstOrNull { it.optString("name").contains(flavorMarker, true) && it.optString("name").endsWith(".apk", true) }
-            ?: if (BuildConfig.FLAVOR == "tv") candidates.firstOrNull { it.optString("name").matches(Regex("StudyOnTV-v[0-9.]+\\.apk")) } else null
-        val url = selected?.optString("browser_download_url")?.takeIf { it.isNotEmpty() } ?: return null
-        // GitHub 会给 Release 附件计算 digest（sha256:...），用于校验镜像下载的文件
-        val digest = selected.optString("digest").takeIf { it.startsWith("sha256:", true) }?.substring(7).orEmpty()
-        val force = body.contains("[force]", true) || body.contains("force update", true)
-        return Info(tag, current, force && isNewer(tag, current), body.trim(), url, digest.lowercase(), source)
-    }
-
-    /**
-     * update.json 格式（由 scripts/make-update-manifest.mjs 生成）：
-     * {"version":"0.2.2","notes":"…","force":false,
-     *  "assets":{"tv":{"url":"https://github.com/…/StudyOnTV-TV-v0.2.2.apk","sha256":"…"},"mobile":{…}}}
-     *
-     */
-    private fun parseManifest(manifest: JSONObject, current: String, source: String): Info? {
-        val version = manifest.optString("version").removePrefix("v").trim()
-        if (version.isEmpty()) return null
-        val asset = manifest.optJSONObject("assets")?.optJSONObject(if (BuildConfig.FLAVOR == "tv") "tv" else "mobile") ?: return null
-        val url = asset.optString("url").takeIf { it.startsWith("https://") } ?: return null
-        val notes = manifest.optString("notes")
-        val force = manifest.optBoolean("force") || notes.contains("[force]", true)
-        return Info(version, current, force && isNewer(version, current), notes.trim(), url, asset.optString("sha256").lowercase(), source)
     }
 
     fun isNewer(latest: String, current: String): Boolean {
@@ -358,9 +441,11 @@ object Updater {
                 .put("canInstall", ApkInstaller.canInstall(ctx))
                 .put("installError", Prefs.updateInstallError(ctx))
                 .put("autoDownload", autoDownload)
+                .put("deviceUpdatePrompt", Prefs.deviceUpdatePrompt(ctx))
                 .put("apkReady", apkReady)
                 .put("downloadedVersion", downloadedVersion)
                 .put("silentCapability", silentCapability(ctx))
+                .put("runtime", RuntimeManager.status(ctx))
                 .put("log", log.optJSONArray("items") ?: JSONArray()),
             snap
         )
@@ -385,7 +470,11 @@ object Updater {
             Prefs.setAutoDownloadUpdate(ctx, effective)
             if (effective) {
                 preDownloadIfNeeded(ctx, cachedInfo(ctx), forceRetry = true)
+                RuntimeManager.autoApplyIfReady(ctx)
             }
+        }
+        if (input.has("deviceUpdatePrompt")) {
+            Prefs.setDeviceUpdatePrompt(ctx, input.optBoolean("deviceUpdatePrompt", true))
         }
         if (input.has("api") || input.has("mirrors")) {
             Prefs.setUpdateCheckedAt(ctx, 0)

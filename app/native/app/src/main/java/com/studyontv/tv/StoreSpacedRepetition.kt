@@ -108,16 +108,19 @@ internal fun LocalStore.repetitionStatsImpl(child: String): JSONObject {
 internal fun LocalStore.coverageImpl(
     sample: Int,
     child: String,
-    gradeSubjects: Map<String, List<String>>
+    gradeSubjects: Map<String, List<String>>,
+    subjects: List<String>,
+    levels: List<String>,
+    banks: List<String>
 ): JSONObject {
-    val banks = LinkedHashMap<String, IntArray>()
+    val bankCounts = LinkedHashMap<String, IntArray>()
     val pending = ArrayList<JSONObject>()
     var total = 0
     var covered = 0
     var untouched = 0
     val where = StringBuilder("questions.enabled=1")
     val args = mutableListOf(child)
-    val filter = LocalStore.buildScopeFilter(gradeSubjects = gradeSubjects)
+    val filter = LocalStore.buildScopeFilter(subjects = subjects, levels = levels, banks = banks, gradeSubjects = gradeSubjects)
     where.append(filter.clause)
     args.addAll(filter.args)
     readableDatabase.rawQuery(
@@ -132,7 +135,7 @@ internal fun LocalStore.coverageImpl(
             val answered = c.getInt(6)
             val correct = c.getInt(7)
             val bank = (c.getString(4) ?: "").ifBlank { "默认题库" }
-            val bucket = banks.getOrPut(bank) { intArrayOf(0, 0) }
+            val bucket = bankCounts.getOrPut(bank) { intArrayOf(0, 0) }
             total++
             bucket[0]++
             if (correct > 0) {
@@ -154,7 +157,7 @@ internal fun LocalStore.coverageImpl(
     val items = JSONArray()
     for (i in 0 until minOf(pending.size, sample)) items.put(pending[i])
     val bankList = JSONArray()
-    banks.entries.sortedByDescending { it.value[0] }.forEach { entry ->
+    bankCounts.entries.sortedByDescending { it.value[0] }.forEach { entry ->
         val counts = entry.value
         bankList.put(JSONObject().put("name", entry.key).put("total", counts[0]).put("covered", counts[1])
             .put("percent", if (counts[0] == 0) 0 else Math.round(counts[1] * 100f / counts[0])))

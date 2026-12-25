@@ -5,6 +5,9 @@ import android.content.Context
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import com.studyontv.host.A11yAction
+import com.studyontv.host.A11yWindowEvent
+import com.studyontv.host.WindowInfo
 
 class WatchAccessibilityService : AccessibilityService() {
     private var gate: GateOverlay? = null
@@ -50,44 +53,70 @@ class WatchAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (!DeviceBridge.isTv(this) && Foreground.learningActivity() != null && now - lastWindowsCheckAt >= 350L) {
+        if (event == null) return
+        val isWinChanged = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        val isStateChanged = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (!isWinChanged && !isStateChanged) return
+
+        val now = android.os.SystemClock.elapsedRealtime()
+        val pkg = if (isStateChanged) event.packageName?.toString() else null
+        val rawCls = if (isStateChanged) event.className?.toString() else null
+        // (二改) 极米等投影的输入法/系统栏临时窗口不代表前台应用切换
+        if (pkg == "com.android.systemui") return
+        val isIme = pkg != null && (pkg.contains("inputmethod") || pkg.contains("keyboard") || Foreground.isInputMethod(this, pkg))
+        val texts = if (isStateChanged && !isIme && pkg != null && pkg.contains("packageinstaller", ignoreCase = true)) {
+            collectInstallerTexts(event)
+        } else emptyList()
+
+        val snapshot = A11yWindowEvent(
+            isWindowsChanged = isWinChanged,
+            isWindowStateChanged = isStateChanged,
+            pkg = pkg,
+            className = rawCls,
+            texts = texts,
+            isTv = DeviceBridge.isTv(this),
+            isInputMethod = isIme,
+            hasLearningActivity = Foreground.learningActivity() != null || Foreground.hasMultiWindowActivity(),
+            hasResumedActivity = Foreground.hasResumedActivity(),
+            hasGate = GateService.hasGate(),
+            selfPackage = packageName,
+            selfLabels = selfLabels(),
+            nowElapsedMs = now,
+            lastWindowsCheckAt = lastWindowsCheckAt
+        )
+        when (RuntimeManager.withFallback { it.accessibility.decideWindowEvent(snapshot) }) {
+            A11yAction.IGNORE -> {
+                if (isStateChanged && !GateService.running && pkg != null && !isIme) {
+                    GateService.ensureRunning(this, "accessibility")
+                }
+            }
+            A11yAction.CHECK_FLOATING -> {
                 lastWindowsCheckAt = now
                 GateService.onForegroundChanged(this, null)
             }
-            return
-        }
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val pkg = event.packageName?.toString()
-            if (pkg != null && (pkg.contains("inputmethod") || pkg.contains("keyboard") || Foreground.isInputMethod(this, pkg))) return
-            // 系统栏、音量条、投影自带的悬浮菜单都会弹出临时窗口，真正的前台应用并没有变，不能当成切换
-            if (pkg == "com.android.systemui") return
-            if (pkg != null && pkg.contains("packageinstaller", ignoreCase = true)) {
-                val cls = event.className?.toString().orEmpty()
-                val eventTexts = event.text?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }.orEmpty()
-                val labels = selfLabels()
-                val matched = isSelfUninstallPrompt(cls, eventTexts, labels) ||
-                    checkUninstallWithNode(cls, eventTexts, labels, try { event.source } catch (_: Exception) { null }) ||
-                    checkUninstallWithNode(cls, eventTexts, labels, try { rootInActiveWindow } catch (_: Exception) { null })
-                if (matched && SystemSettingsGuard.onPotentialTamper(this)) {
+            A11yAction.TRIGGER_TAMPER_BACK -> {
+                if (SystemSettingsGuard.onPotentialTamper(this)) {
                     performGlobalAction(GLOBAL_ACTION_BACK)
-                    return
                 }
             }
-            val rawCls = event.className?.toString()
-            if (shouldIgnoreOverlayWindow(pkg, rawCls, SystemSettingsGuard.isVendorSecurityCenter(pkg))) return
-            // countdown / gate 悬浮窗不代表应用 Activity 在前台（#96）。
-            val ownOverlay = pkg == packageName && !Foreground.hasResumedActivity()
-            if (!ownOverlay && (!GateService.hasGate() || pkg != packageName)) {
-                val cls = rawCls?.takeIf { it.isNotBlank() }
-                Foreground.update(pkg, cls)
-                SystemSettingsGuard.onExternalWindowChanged(this, pkg)
+            A11yAction.UPDATE_FOREGROUND -> {
+                if (!GateService.hasGate() || pkg != packageName) {
+                    val cls = rawCls?.takeIf { it.isNotBlank() }
+                    Foreground.update(pkg, cls)
+                    SystemSettingsGuard.onExternalWindowChanged(this, pkg)
+                }
+                if (!GateService.running) GateService.ensureRunning(this, "accessibility")
+                GateService.onForegroundChanged(this, pkg)
             }
-            // 无障碍服务由系统常驻，顺便充当看门狗：管理服务被系统清理后在下一次切换应用时拉起
-            if (!GateService.running) GateService.ensureRunning(this, "accessibility")
-            if (!ownOverlay) GateService.onForegroundChanged(this, pkg)
         }
+    }
+
+    private fun collectInstallerTexts(event: AccessibilityEvent): List<String> {
+        val merged = ArrayList<String>(24)
+        event.text?.forEach { t -> t?.toString()?.takeIf { it.isNotBlank() }?.let { merged.add(it) } }
+        try { event.source } catch (_: Exception) { null }?.let { collectNodeTexts(it, merged) }
+        try { rootInActiveWindow } catch (_: Exception) { null }?.let { collectNodeTexts(it, merged) }
+        return merged
     }
     override fun onInterrupt() = Unit
 
@@ -116,6 +145,16 @@ class WatchAccessibilityService : AccessibilityService() {
         keyFilterApplied = false
         setKeyFilter(LearningNavigation.shouldBlockHome())
     }
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        trimHiddenGate(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        trimHiddenGate(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+    }
+
     override fun onDestroy() {
         navigationKeys.reset()
         Diag.info("A11y", "service destroyed connected=$connected")
@@ -138,19 +177,6 @@ class WatchAccessibilityService : AccessibilityService() {
         }
         cachedSelfLabels = labels
         return labels
-    }
-
-    private fun checkUninstallWithNode(
-        cls: String,
-        baseTexts: List<String>,
-        labels: Set<String>,
-        root: android.view.accessibility.AccessibilityNodeInfo?
-    ): Boolean {
-        if (root == null) return false
-        val merged = ArrayList<String>(baseTexts.size + 16)
-        merged.addAll(baseTexts)
-        collectNodeTexts(root, merged)
-        return isSelfUninstallPrompt(cls, merged, labels)
     }
 
     /** 有界广度优先收集窗口节点文本与内容描述，防止深层树阻塞回调并兼容 API < 34 节点回收 */
@@ -205,57 +231,23 @@ class WatchAccessibilityService : AccessibilityService() {
         private val DEFAULT_SELF_LABELS = setOf("题了个题", "StudyOnTV")
 
         /**
-         * 过滤非前台应用的浮层/吐司窗口（ST-001 / GitHub #187）：
-         * - Toast / PopupWindow / 输入法窗口不代表前台应用切换；
-         * - 国产安全中心（如 com.miui.securitycenter）常在微信等正常应用上方弹出隐私提示条、
-         *   剪贴板横幅、游戏加速等非 Activity 浮层，若不拦截会污染前台并触发 reason=settings 循环锁屏；
-         *   真正进入安全中心/应用管理/权限设置时其 className 含 Activity 或 Dialog。
+         * 过滤非前台应用的浮层/吐司窗口（ST-001 / GitHub #187），实际判定交由热更内核实现。
          */
         internal fun shouldIgnoreOverlayWindow(
             pkg: String?,
             className: String?,
             isVendorSecurityCenter: Boolean
-        ): Boolean {
-            if (pkg.isNullOrEmpty()) return true
-            val cls = className.orEmpty()
-            if (Foreground.isTransientClassName(cls)) return true
-            if (cls.startsWith("android.inputmethodservice.") ||
-                cls.endsWith("Toast", ignoreCase = true) ||
-                cls.contains("PopupWindow", ignoreCase = true) ||
-                cls.contains("PopupDecorView", ignoreCase = true)
-            ) {
-                return true
-            }
-            if (isVendorSecurityCenter) {
-                if (cls.isBlank()) return true
-                if (cls.startsWith("android.widget.") || cls.startsWith("android.view.")) return true
-                val isRealPage = cls.contains("Activity", ignoreCase = true) ||
-                    cls.contains("Dialog", ignoreCase = true)
-                if (!isRealPage) return true
-            }
-            return false
+        ): Boolean = RuntimeManager.withFallback {
+            it.accessibility.shouldIgnoreOverlayWindow(pkg, className, isVendorSecurityCenter)
         }
 
-        /**
-         * 判断 packageinstaller 窗口是否正在卸载本应用（ST-106）：
-         * 同时兼容中文/英文卸载提示、通用 AlertDialog 类名以及本应用本地化名称。
-         */
+        /** 判断 packageinstaller 窗口是否正在卸载本应用（ST-106），实际判定交由热更内核实现。 */
         internal fun isSelfUninstallPrompt(
             className: String,
             texts: Collection<String>,
             selfLabels: Set<String> = DEFAULT_SELF_LABELS
-        ): Boolean {
-            val effectiveLabels = buildSet {
-                addAll(DEFAULT_SELF_LABELS)
-                selfLabels.forEach { if (it.isNotBlank()) add(it.trim()) }
-            }
-            val mentionsSelf = texts.any { t ->
-                effectiveLabels.any { label -> t.contains(label, ignoreCase = true) }
-            }
-            if (!mentionsSelf) return false
-            return className.contains("Uninstall", ignoreCase = true) ||
-                className.contains("Delete", ignoreCase = true) ||
-                texts.any { it.contains("卸载") || it.contains("uninstall", ignoreCase = true) }
+        ): Boolean = RuntimeManager.withFallback {
+            it.accessibility.isSelfUninstallPrompt(className, texts, selfLabels)
         }
         @Volatile var blockedHomePresses = 0L
             private set
@@ -281,63 +273,67 @@ class WatchAccessibilityService : AccessibilityService() {
             manufacturer: String = android.os.Build.MANUFACTURER.orEmpty(),
             brand: String = android.os.Build.BRAND.orEmpty(),
             model: String = android.os.Build.MODEL.orEmpty()
-        ): Boolean {
-            val combined = "$manufacturer $brand $model".lowercase(java.util.Locale.US)
-            return "hisense" in combined || "vidaa" in combined || "vidda" in combined || "jamdeo" in combined
+        ): Boolean = RuntimeManager.withFallback {
+            it.accessibility.isHisenseVendor(manufacturer, brand, model)
         }
         internal fun shouldRequestKeyFilter(
             shouldBlockHome: Boolean,
             manufacturer: String = android.os.Build.MANUFACTURER.orEmpty(),
             brand: String = android.os.Build.BRAND.orEmpty(),
             model: String = android.os.Build.MODEL.orEmpty()
-        ): Boolean = shouldBlockHome && !isHisenseVendor(manufacturer, brand, model)
+        ): Boolean = RuntimeManager.withFallback {
+            it.accessibility.shouldRequestKeyFilter(shouldBlockHome, manufacturer, brand, model)
+        }
         fun keyFilterRequested(): Boolean = connected && ((instance?.serviceInfo?.flags ?: 0) and
             android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
         fun showGate(reason: String): Boolean = instance?.gate?.show(reason) == true
         fun hideGate() { instance?.gate?.hide() }
         fun suspendGate() { instance?.gate?.suspend() }
+        fun trimHiddenGate(level: Int) {
+            val g = instance?.gate ?: return
+            if (!g.hasCachedWebView || !GateService.shouldTrimHiddenOverlay(level, g.isShowing, InputSupport.active || AnswerInput.isSettling())) return
+            runCatching {
+                g.destroy()
+                Diag.info("Gate", "trimmed hidden accessibility overlay webview level=$level")
+            }
+        }
         internal const val WINDOW_TYPE_APPLICATION = 1
 
-        /**
-         * 从当前同屏可见窗口快照中识别浮在基准应用（本应用学习页或桌面）上方的第三方画中画 / 厂商小窗：
-         * - 仅匹配 TYPE_APPLICATION 且尺寸非零的外部应用窗口；
-         * - 必须满足处于画中画模式，或层级严格高于基准窗口（避免切页过渡帧把底层退出中的应用误判成浮窗）；
-         * - 自动排除系统临时窗口、输入法、安全中心、桌面、通话与白名单应用。
-         */
+        /** 从当前同屏可见窗口快照中识别浮在基准应用上方的第三方画中画 / 厂商小窗，策略由热更内核实现。 */
         internal fun findFloatingExternalPackage(
             windows: List<WindowSnapshot>,
             anchorPackage: String,
             selfPackage: String,
             isExcluded: (String) -> Boolean
-        ): String? {
-            val anchorLayer = windows
-                .filter { it.windowType == WINDOW_TYPE_APPLICATION && it.pkg == anchorPackage && it.width > 0 && it.height > 0 }
-                .maxOfOrNull { it.layer }
-            return windows
-                .filter { win ->
-                    val pkg = win.pkg
-                    win.windowType == WINDOW_TYPE_APPLICATION &&
-                        win.width > 0 && win.height > 0 &&
-                        !pkg.isNullOrEmpty() &&
-                        pkg != selfPackage &&
-                        pkg != anchorPackage &&
-                        !isExcluded(pkg) &&
-                        (win.inPictureInPicture || (anchorLayer != null && win.layer > anchorLayer))
-                }
-                .maxByOrNull { it.layer }
-                ?.pkg
+        ): String? = RuntimeManager.withFallback {
+            it.accessibility.findFloatingExternalPackage(
+                windows = windows.map { w -> WindowInfo(w.pkg, w.windowType, w.layer, w.inPictureInPicture, w.width, w.height) },
+                anchorPackage = anchorPackage,
+                selfPackage = selfPackage,
+                isExcluded = isExcluded
+            )
         }
 
-        /** 读取同屏窗口列表，检测是否有未豁免的第三方小窗 / 画中画正浮在 [anchorPackage] 上方 */
-        @Suppress("DEPRECATION")
-        fun floatingExternalPackage(
-            context: Context,
-            anchorPackage: String,
+        /** 从当前同屏可见窗口快照中识别与自家分屏/小窗并排显示的外部应用。 */
+        internal fun findCoexistingExternalPackage(
+            windows: List<WindowSnapshot>,
+            selfPackage: String,
             isExcluded: (String) -> Boolean
-        ): String? {
-            val svc = instance ?: return null
-            if (!connected) return null
-            val rawWindows = try { svc.windows } catch (_: Exception) { null } ?: return null
+        ): String? = windows
+            .filter { win ->
+                val pkg = win.pkg
+                win.windowType == WINDOW_TYPE_APPLICATION &&
+                    win.width > 0 && win.height > 0 &&
+                    !pkg.isNullOrEmpty() &&
+                    pkg != selfPackage &&
+                    !isExcluded(pkg)
+            }
+            .maxByOrNull { it.layer }
+            ?.pkg
+
+        @Suppress("DEPRECATION")
+        private fun collectApplicationWindows(svc: WatchAccessibilityService): List<WindowSnapshot> {
+            val rawWindows = try { svc.windows } catch (_: Throwable) { null } ?: return emptyList()
             val snapshots = ArrayList<WindowSnapshot>(rawWindows.size)
             val rect = android.graphics.Rect()
             for (win in rawWindows) {
@@ -366,14 +362,31 @@ class WatchAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-            return findFloatingExternalPackage(snapshots, anchorPackage, context.packageName, isExcluded)
+            return snapshots
         }
 
-        /**
-         * 校验 rootInActiveWindow 读到的窗口是否可作为前台应用（ST-109）：
-         * - 排除自身、临时窗口、输入法及非 TYPE_APPLICATION 的系统浮层窗口；
-         * - 国产安全中心必须明确为 TYPE_APPLICATION，防止隐私横幅/安全浮层穿透污染前台。
-         */
+        /** 读取同屏窗口列表，检测是否有未豁免的第三方应用与自家分屏/小窗同屏显示 */
+        fun coexistingExternalPackage(
+            context: Context,
+            isExcluded: (String) -> Boolean
+        ): String? {
+            val svc = instance ?: return null
+            if (!connected || android.os.Build.VERSION.SDK_INT < 21) return null
+            return findCoexistingExternalPackage(collectApplicationWindows(svc), context.packageName, isExcluded)
+        }
+
+        /** 读取同屏窗口列表，检测是否有未豁免的第三方小窗 / 画中画正浮在 [anchorPackage] 上方 */
+        fun floatingExternalPackage(
+            context: Context,
+            anchorPackage: String,
+            isExcluded: (String) -> Boolean
+        ): String? {
+            val svc = instance ?: return null
+            if (!connected || android.os.Build.VERSION.SDK_INT < 21) return null
+            return findFloatingExternalPackage(collectApplicationWindows(svc), anchorPackage, context.packageName, isExcluded)
+        }
+
+        /** 校验 rootInActiveWindow 读到的窗口是否可作为前台应用（ST-109），策略由热更内核实现。 */
         internal fun isAcceptableActiveWindow(
             pkg: String?,
             selfPackage: String,
@@ -381,11 +394,8 @@ class WatchAccessibilityService : AccessibilityService() {
             isInputMethod: Boolean,
             isVendorSecurityCenter: Boolean,
             windowType: Int?
-        ): Boolean {
-            if (pkg.isNullOrEmpty() || pkg == selfPackage || isTransient || isInputMethod) return false
-            if (windowType != null && windowType != WINDOW_TYPE_APPLICATION) return false
-            if (isVendorSecurityCenter && windowType != WINDOW_TYPE_APPLICATION) return false
-            return true
+        ): Boolean = RuntimeManager.withFallback {
+            it.accessibility.isAcceptableActiveWindow(pkg, selfPackage, isTransient, isInputMethod, isVendorSecurityCenter, windowType)
         }
 
         /** 实时读取当前活动窗口包名：同一应用停留超过 30 分钟无切窗事件时用于续命，避免白名单应用误掉回 pkg=null */
@@ -397,16 +407,18 @@ class WatchAccessibilityService : AccessibilityService() {
             var windowType: Int? = null
             try {
                 pkg = root.packageName?.toString()
-                windowType = try {
-                    val win = root.window
-                    if (win != null) {
-                        val type = win.type
-                        if (android.os.Build.VERSION.SDK_INT < 34) {
-                            try { win.recycle() } catch (_: Exception) { }
-                        }
-                        type
-                    } else null
-                } catch (_: Exception) { null }
+                windowType = if (android.os.Build.VERSION.SDK_INT >= 21) {
+                    try {
+                        val win = root.window
+                        if (win != null) {
+                            val type = win.type
+                            if (android.os.Build.VERSION.SDK_INT < 34) {
+                                try { win.recycle() } catch (_: Throwable) { }
+                            }
+                            type
+                        } else null
+                    } catch (_: Throwable) { null }
+                } else null
             } finally {
                 if (android.os.Build.VERSION.SDK_INT < 34) {
                     try { root.recycle() } catch (_: Exception) { }

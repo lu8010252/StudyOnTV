@@ -12,13 +12,21 @@ internal fun LocalStore.presentedImpl(id: String, child: String) {
     )
 }
 
-internal fun LocalStore.answeredImpl(id: String, correct: Boolean, child: String) {
+internal fun LocalStore.answeredImpl(id: String, correct: Boolean, child: String, wrongAnswer: String = "") {
     val flag = if (correct) 1 else 0
+    val cleanWrong = wrongAnswer.trim().take(200)
     writableDatabase.execSQL("INSERT OR IGNORE INTO question_stats(qid,child) VALUES(?,?)", arrayOf(id, child))
-    writableDatabase.execSQL(
-        "UPDATE question_stats SET answered=answered+1,correct=correct+?,last_correct=?,last_at=? WHERE qid=? AND child=?",
-        arrayOf<Any>(flag, flag, clockReading().millis, id, child)
-    )
+    if (!correct && cleanWrong.isNotEmpty()) {
+        writableDatabase.execSQL(
+            "UPDATE question_stats SET answered=answered+1,correct=correct+?,last_correct=?,last_at=?,last_wrong_answer=? WHERE qid=? AND child=?",
+            arrayOf<Any>(flag, flag, clockReading().millis, cleanWrong, id, child)
+        )
+    } else {
+        writableDatabase.execSQL(
+            "UPDATE question_stats SET answered=answered+1,correct=correct+?,last_correct=?,last_at=? WHERE qid=? AND child=?",
+            arrayOf<Any>(flag, flag, clockReading().millis, id, child)
+        )
+    }
 }
 
 internal fun LocalStore.idsInBankImpl(bank: String): List<String> {
@@ -119,7 +127,8 @@ internal fun LocalStore.pickQuestionImpl(
     gradeSubjects: Map<String, List<String>>,
     explicitSubjectFilter: Boolean,
     excludeIds: Collection<String>,
-    minStar: Int
+    types: Set<String> = emptySet(),
+    minStar: Int = 1
 ): JSONObject? {
     val items = pickDeck(
         count = 1, subjects = subjects, levels = levels, selectedLevel = selectedLevel,
@@ -127,7 +136,7 @@ internal fun LocalStore.pickQuestionImpl(
         coverageFirst = coverageFirst, newFirst = newFirst, excludeId = excludeId,
         onlyWrong = onlyWrong, missedOnly = missedOnly, child = child,
         gradeSubjects = gradeSubjects, explicitSubjectFilter = explicitSubjectFilter, excludeIds = excludeIds,
-        minStar = minStar
+        types = types, minStar = minStar
     )
     return if (items.length() > 0) items.getJSONObject(0) else null
 }
@@ -150,13 +159,17 @@ internal fun LocalStore.pickDeckImpl(
     gradeSubjects: Map<String, List<String>>,
     explicitSubjectFilter: Boolean,
     excludeIds: Collection<String>,
-    minStar: Int
+    types: Set<String> = emptySet(),
+    minStar: Int = 1
 ): JSONArray {
     val where = StringBuilder("questions.enabled=1")
     val args = mutableListOf<String>()
     appendScopeFilters(where, args, subjects, levels, selectedLevel, banks, gradeSubjects, explicitSubjectFilter)
     // (二改) 最低星级：调用方在挑不出题时会放宽到 1 星
     if (minStar > 1) { where.append(" AND questions.difficulty>=?"); args.add(minStar.toString()) }
+    if (types.isNotEmpty()) {
+        where.append(" AND questions.type IN (${types.joinToString(",") { DatabaseUtils.sqlEscapeString(it) }})")
+    }
     if (!excludeId.isNullOrEmpty()) {
         where.append(" AND questions.id!=?")
         args.add(excludeId)
@@ -274,7 +287,14 @@ internal fun LocalStore.readQuestions(sql: String, args: Array<String>): JSONArr
                 .put("stats", JSONObject().put("presented", c.getInt(c.getColumnIndexOrThrow("presented")))
                     .put("answered", c.getInt(c.getColumnIndexOrThrow("answered_count")))
                     .put("correct", c.getInt(c.getColumnIndexOrThrow("correct_count")))
-                    .put("lastCorrect", c.getInt(c.getColumnIndexOrThrow("last_correct")).let { if (it < 0) JSONObject.NULL else it == 1 }))
+                    .put("lastCorrect", c.getInt(c.getColumnIndexOrThrow("last_correct")).let { if (it < 0) JSONObject.NULL else it == 1 })
+                    .apply {
+                        val lwIdx = c.getColumnIndex("last_wrong_answer")
+                        if (lwIdx >= 0) {
+                            val lw = c.getString(lwIdx).orEmpty()
+                            if (lw.isNotEmpty()) put("lastWrongAnswer", lw)
+                        }
+                    })
             if (!item.has("type")) item.put("type", (c.getString(c.getColumnIndexOrThrow("type")) ?: "").ifBlank { "single" })
             out.put(item)
         }
@@ -293,13 +313,20 @@ internal fun LocalStore.questionPageImpl(
     difficulty: Int?,
     answerStatus: QuestionAnswerStatus,
     enabledOnly: Boolean,
+    pausedOnly: Boolean = false,
     sortBy: String,
     limit: Int,
     offset: Int,
     inlineMedia: Boolean,
     child: String
 ): JSONObject {
-    val where = StringBuilder(if (enabledOnly) "questions.enabled=1" else "1=1")
+    val where = StringBuilder(
+        when {
+            pausedOnly -> "questions.enabled=0"
+            enabledOnly -> "questions.enabled=1"
+            else -> "1=1"
+        }
+    )
     val args = mutableListOf<String>()
     if (!subject.isNullOrEmpty()) { where.append(" AND questions.subject=?"); args.add(subject) }
     if (!level.isNullOrEmpty()) { where.append(" AND questions.level=?"); args.add(level) }
@@ -333,7 +360,8 @@ internal fun LocalStore.questionPageImpl(
     val start = offset.coerceAtLeast(0)
     val rawItems = readQuestions(
         "SELECT questions.*,COALESCE(stats.presented,0) AS presented,COALESCE(stats.answered,0) AS answered_count," +
-            "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_correct,-1) AS last_correct " +
+            "COALESCE(stats.correct,0) AS correct_count,COALESCE(stats.last_correct,-1) AS last_correct," +
+            "COALESCE(stats.last_wrong_answer,'') AS last_wrong_answer " +
             "FROM $source WHERE $where ORDER BY $order LIMIT $page OFFSET $start",
         queryArgs
     )
@@ -343,14 +371,66 @@ internal fun LocalStore.questionPageImpl(
     return JSONObject().put("items", items).put("total", total).put("offset", start).put("limit", page)
 }
 
-/** 题库页的筛选项和计数：题库名 / 科目 / 年级 + 总题数、启用、暂停、当前孩子的错题数。 */
-internal fun LocalStore.questionMetaImpl(child: String): JSONObject {
+/** 单次扫描聚合 `/api/questions/meta` 字段，供题库总览与单测共用。 */
+internal class QuestionMetaAccumulator {
     val banks = sortedSetOf<String>()
-    val subjects = sortedSetOf<String>()
-    val levels = sortedSetOf<String>()
+    private val subjects = sortedSetOf<String>()
+    private val levels = sortedSetOf<String>()
+    private val bankStats = LinkedHashMap<String, IntArray>()
     var total = 0
+        private set
     var enabled = 0
-    var wrong = 0
+        private set
+    private var wrong = 0
+
+    fun add(rawBank: String?, rawSubject: String?, rawLevel: String?, isEnabled: Boolean, isWrong: Boolean) {
+        total++
+        val bank = (rawBank ?: "").ifBlank { "默认题库" }
+        banks.add(bank)
+        (rawSubject ?: "").takeIf { it.isNotBlank() }?.let { subjects.add(it) }
+        (rawLevel ?: "").takeIf { it.isNotBlank() }?.let { levels.add(it) }
+        if (isEnabled) enabled++
+        if (isWrong) wrong++
+        val stat = bankStats.getOrPut(bank) { intArrayOf(0, 0, 0) }
+        stat[0]++
+        if (isEnabled) stat[1]++
+        if (isWrong) stat[2]++
+    }
+
+    fun toJson(activeScopeCount: Int): JSONObject {
+        val statsJson = JSONObject()
+        for (bank in banks) {
+            val s = bankStats[bank] ?: continue
+            statsJson.put(bank, JSONObject().put("total", s[0]).put("enabled", s[1]).put("wrong", s[2]))
+        }
+        return JSONObject()
+            .put("banks", JSONArray(banks.toList()))
+            .put("subjects", JSONArray(subjects.toList()))
+            .put("levels", JSONArray(levels.toList()))
+            .put("total", total).put("enabled", enabled).put("paused", total - enabled).put("wrong", wrong)
+            .put("bankStats", statsJson)
+            .put("activeScopeCount", activeScopeCount)
+    }
+}
+
+/** 与 pickDeck / effectiveBanks 同口径构建当前孩子的生效出题范围 SQL 条件。 */
+internal fun buildQuestionMetaScopeFilter(
+    config: JSONObject,
+    existingBanks: Set<String>
+): LocalStore.Companion.SqlFilter {
+    val selectedBanks = scopeValues(config, "quizBanks")
+    val effectiveBanks = if (selectedBanks.any { it in existingBanks }) selectedBanks else emptyList()
+    return LocalStore.buildScopeFilter(
+        subjects = scopeValues(config, "quizSubjects"),
+        levels = scopeValues(config, "quizLevels"),
+        banks = effectiveBanks,
+        gradeSubjects = LocalStore.parseGradeSubjects(config.optJSONObject("gradeSubjects"))
+    )
+}
+
+/** 题库页的筛选项和计数：题库名 / 科目 / 年级 + 总题数、启用、暂停、当前孩子的错题数、分库统计与命中范围题数。 */
+internal fun LocalStore.questionMetaImpl(child: String): JSONObject {
+    val acc = QuestionMetaAccumulator()
     readableDatabase.rawQuery(
         "SELECT questions.bank,questions.subject,questions.level,questions.enabled," +
             "CASE WHEN stats.last_correct=0 THEN 1 ELSE 0 END AS wrong " +
@@ -358,19 +438,19 @@ internal fun LocalStore.questionMetaImpl(child: String): JSONObject {
         arrayOf(child)
     ).use { c ->
         while (c.moveToNext()) {
-            total++
-            (c.getString(0) ?: "").ifBlank { "默认题库" }.let { banks.add(it) }
-            (c.getString(1) ?: "").takeIf { it.isNotBlank() }?.let { subjects.add(it) }
-            (c.getString(2) ?: "").takeIf { it.isNotBlank() }?.let { levels.add(it) }
-            if (c.getInt(3) != 0) enabled++
-            if (c.getInt(4) == 1) wrong++
+            acc.add(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) != 0, c.getInt(4) == 1)
         }
     }
-    return JSONObject()
-        .put("banks", JSONArray(banks.toList()))
-        .put("subjects", JSONArray(subjects.toList()))
-        .put("levels", JSONArray(levels.toList()))
-        .put("total", total).put("enabled", enabled).put("paused", total - enabled).put("wrong", wrong)
+    val scopeFilter = buildQuestionMetaScopeFilter(config(child), acc.banks)
+    val activeScopeCount = when {
+        acc.enabled == 0 -> 0
+        scopeFilter.clause.isEmpty() -> acc.enabled
+        else -> readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM questions WHERE questions.enabled=1${scopeFilter.clause}",
+            scopeFilter.args.toTypedArray()
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    }
+    return acc.toJson(activeScopeCount)
 }
 
 internal fun LocalStore.countQuestionsImpl(): Int =

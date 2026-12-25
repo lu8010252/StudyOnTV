@@ -15,38 +15,8 @@ import android.provider.Settings
  * 给孩子看平板期间，同样需要守住系统设置入口（仅在关闭总管控、无限时关闭管控或家长刚验证密码时放行）。
  */
 object SystemSettingsGuard {
-    /** 原生/电视系统设置核心包名 */
-    private val CORE_SETTINGS = setOf(
-        "com.android.settings",
-        "com.android.tv.settings",
-        "com.google.android.tv.settings",
-        // 三星
-        "com.samsung.accessibility"
-    )
-
-    /** 国产平板/手机厂商的「应用管理 / 安全中心 / 手机管家」包名（常在其他应用上方弹出非 Activity 隐私浮层，需区分真实页面与浮层） */
-    private val VENDOR_SECURITY_CENTERS = setOf(
-        // 小米 / 红米（MIUI / HyperOS）：应用详情与应用管理实际运行在手机管家
-        "com.miui.securitycenter",
-        "com.miui.guardprovider",
-        // OPPO / 一加 / 真我（ColorOS）
-        "com.coloros.safecenter",
-        "com.oplus.safecenter",
-        "com.oplus.appdetail",
-        // vivo / iQOO（OriginOS）
-        "com.vivo.permissionmanager",
-        "com.iqoo.secure",
-        // 华为 / 荣耀（HarmonyOS / MagicOS）
-        "com.huawei.systemmanager",
-        "com.hihonor.systemmanager",
-        // 联想拯救者 / 小新平板（ZUI）
-        "com.zui.safecenter"
-    )
-
-    /** 系统设置及主流电视 / 国产平板手机的「应用管理 / 安全中心」包名 */
-    private val KNOWN = CORE_SETTINGS + VENDOR_SECURITY_CENTERS
-
-    fun isVendorSecurityCenter(pkg: String?): Boolean = pkg != null && pkg in VENDOR_SECURITY_CENTERS
+    fun isVendorSecurityCenter(pkg: String?): Boolean =
+        RuntimeManager.withFallback { it.accessControl.isVendorSecurityCenter(pkg) }
     const val GRACE_MS = 120_000L
     const val TAMPER_CLEAR_GUARD_MS = 1_500L
     /** 仅悬浮窗（无法识别前台包名 pkg == null）模式下防卸载锁的最长存活时间，避免永久锁死 */
@@ -96,15 +66,10 @@ object SystemSettingsGuard {
     ) {
         val flaggedAt = tamperAt
         if (flaggedAt <= 0L) return
-        val elapsed = now - flaggedAt
-        if (pkg.isNullOrEmpty()) {
-            if (elapsed >= TAMPER_MAX_DURATION_MS) tamperAt = 0L
-            return
+        val shouldClear = RuntimeManager.withFallback {
+            it.accessControl.shouldClearTamper(flaggedAt, pkg, selfPackage, Foreground.isTransient(pkg), isSettingsPkg, now)
         }
-        if (elapsed < TAMPER_CLEAR_GUARD_MS) return
-        if (pkg == selfPackage || Foreground.isTransient(pkg)) return
-        if (pkg.contains("packageinstaller", ignoreCase = true) || isSettingsPkg) return
-        tamperAt = 0L
+        if (shouldClear) tamperAt = 0L
     }
 
     /** 周期同步当前前台包名与 tamper 状态：离开设置/安装器满 1.5s 自动清除，无包名识别能力时超上限自动过期 */
@@ -191,7 +156,7 @@ object SystemSettingsGuard {
 
     fun isSettings(context: Context, pkg: String): Boolean {
         ensureResolved(context)
-        return pkg in KNOWN || pkg in resolvedPackages
+        return RuntimeManager.withFallback { it.accessControl.isKnownSettingsPackage(pkg) } || pkg in resolvedPackages
     }
 
     internal fun evaluateBlocked(

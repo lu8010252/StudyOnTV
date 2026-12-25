@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.UserManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -123,8 +124,44 @@ class RevivalListener : NotificationListenerService() {
         /** 首次立即检查，之后逐步拉长，约 2 分钟收口（与 Aerial 的复活窗口同量级）。 */
         private val DELAYS = longArrayOf(2_000, 5_000, 10_000, 20_000, 40_000, 60_000)
 
+        /** 已授通知使用权但长期未绑定时，主动请求系统重绑的冷却间隔。 */
+        internal const val REBIND_COOLDOWN_MS = 10 * 60 * 1000L
+
         @Volatile var connected = false
             private set
+
+        @Volatile private var lastRebindAt = -1L
+
+        internal fun shouldRequestRebind(
+            sdkInt: Int,
+            enabled: Boolean,
+            connected: Boolean,
+            lastRebindAt: Long,
+            nowMs: Long,
+            cooldownMs: Long = REBIND_COOLDOWN_MS
+        ): Boolean = sdkInt >= 24 && enabled && !connected && (lastRebindAt < 0L || nowMs - lastRebindAt > cooldownMs)
+
+        /**
+         * 通知使用权在系统列表里但服务一直未连接时，主动调用 Android 7+ requestRebind 请系统重新绑定。
+         * 已连接或冷却期内不做任何 Settings 读取，保证每秒 mediaTick 零开销。
+         */
+        fun requestRebindIfStalled(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || connected) return
+            val now = SystemClock.elapsedRealtime()
+            val prev = lastRebindAt
+            if (prev >= 0L && now - prev <= REBIND_COOLDOWN_MS) return
+            val app = context.applicationContext ?: context
+            if (!shouldRequestRebind(Build.VERSION.SDK_INT, enabled(app), connected, prev, now)) return
+            lastRebindAt = now
+            try {
+                requestRebind(ComponentName(app, RevivalListener::class.java))
+                android.util.Log.i("StudyOnTV-Revival", "requested rebind (enabled but disconnected)")
+                runCatching { Diag.info("Service", "RevivalListener: requested rebind (enabled but disconnected)") }
+            } catch (e: Exception) {
+                android.util.Log.w("StudyOnTV-Revival", "requestRebind failed: ${e.javaClass.simpleName}")
+                runCatching { Diag.warn("Service", "RevivalListener: requestRebind failed ${e.javaClass.simpleName}") }
+            }
+        }
 
         /** 是否已在系统的“通知使用权”列表里（不代表当前已连接）。 */
         fun enabled(context: Context): Boolean = try {

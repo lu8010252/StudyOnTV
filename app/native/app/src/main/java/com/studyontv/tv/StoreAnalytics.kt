@@ -90,14 +90,12 @@ internal fun LocalStore.studySummaryImpl(child: String): JSONObject {
         .put("totalQuestions", totalQuestions)
 }
 
-/** 家长端完整学情分析：记忆成熟度分布、学科/题库掌握率、近 N 日趋势、高频错题与未来 7 天复习预测。 */
-internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObject {
-    val windowDays = days.coerceIn(7, 60)
-    val nowMs = clockReading().millis
-    val wrongOnly = config(child).optString("spacedScope") == "wrong_only"
-    val childZone = timeZoneFor(child)
-    val todayStart = LocalStore.startOfDayMillis(nowMs, childZone)
-
+/** 学情分析的题目维度聚合器：活跃题池指标仅统计启用题，累计作答与正确率纳入全部题目（含掌握后自动停用的题，#234）。 */
+internal class AnalyticsQuestionAccumulator(
+    private val nowMs: Long,
+    private val wrongOnly: Boolean,
+    private val forecastBounds: Array<Triple<Long, Long, String>>
+) {
     class SubjectStat(val subject: String) {
         var total = 0; var answered = 0; var correct = 0; var wrong = 0; var mastered = 0
         val accuracy: Int get() = if (answered > 0) Math.round(correct * 100f / answered) else 0
@@ -110,6 +108,104 @@ internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObj
     val subjects = LinkedHashMap<String, SubjectStat>()
     val banks = LinkedHashMap<String, BankStat>()
     val hardCandidates = ArrayList<Pair<Long, JSONObject>>()
+    val forecastCounts = IntArray(forecastBounds.size)
+    var totalQuestions = 0; var unseen = 0; var learning = 0; var young = 0; var mature = 0
+    var studiedQuestions = 0; var wrongCount = 0; var dueNow = 0
+    var totalAnswered = 0; var totalCorrect = 0
+
+    val accuracyPercent: Int get() = if (totalAnswered > 0) Math.round(totalCorrect * 100f / totalAnswered) else 0
+
+    fun add(
+        qid: String,
+        stem: String,
+        rawSubject: String,
+        level: String,
+        rawBank: String,
+        type: String,
+        tip: String,
+        enabled: Boolean,
+        presented: Int,
+        answered: Int,
+        correct: Int,
+        lastAt: Long,
+        lastCorrect: Int,
+        hasProgress: Boolean,
+        intervalDays: Long,
+        dueAt: Long
+    ) {
+        val subjectKey = rawSubject.trim().ifEmpty { "未分类" }
+        val bankKey = rawBank.trim().ifEmpty { "默认题库" }
+        totalAnswered += answered
+        totalCorrect += correct
+        if (enabled || answered > 0) {
+            subjects.getOrPut(subjectKey) { SubjectStat(subjectKey) }.apply {
+                this.answered += answered
+                this.correct += correct
+            }
+            banks.getOrPut(bankKey) { BankStat(bankKey) }.apply {
+                this.answered += answered
+                this.correct += correct
+            }
+        }
+        if (!enabled) return
+
+        totalQuestions++
+        if (lastCorrect == 0) wrongCount++
+        val isMastered = hasProgress && intervalDays >= 21
+        if (!hasProgress && answered == 0) {
+            unseen++
+        } else if (!hasProgress) {
+            learning++
+        } else {
+            when {
+                intervalDays <= 1L -> learning++
+                intervalDays <= 20L -> young++
+                else -> mature++
+            }
+            if (LocalStore.inSpacedScope(wrongOnly, lastCorrect, answered, correct)) {
+                if (dueAt <= nowMs) dueNow++
+                for (d in forecastBounds.indices) {
+                    val (fStart, fEnd, _) = forecastBounds[d]
+                    val hit = if (d == 0) dueAt < fEnd else dueAt in fStart until fEnd
+                    if (hit) { forecastCounts[d]++; break }
+                }
+            }
+        }
+        if (hasProgress || answered > 0) studiedQuestions++
+
+        subjects.getOrPut(subjectKey) { SubjectStat(subjectKey) }.apply {
+            total++
+            if (lastCorrect == 0) wrong++
+            if (isMastered) mastered++
+        }
+        banks.getOrPut(bankKey) { BankStat(bankKey) }.apply {
+            total++
+            if (correct > 0) covered++
+            if (lastCorrect == 0) wrong++
+        }
+
+        val wrongTimes = answered - correct
+        if (wrongTimes > 0) {
+            val sortScore = wrongTimes.toLong() * 1_000_000_000_000L + (lastAt.coerceAtLeast(0L) / 1000L)
+            hardCandidates.add(
+                sortScore to JSONObject()
+                    .put("id", qid).put("q", stem).put("subject", rawSubject.trim()).put("level", level)
+                    .put("bank", bankKey).put("type", type.ifBlank { "single" }).put("presented", presented)
+                    .put("answered", answered).put("correct", correct).put("wrongTimes", wrongTimes)
+                    .put("lastCorrect", if (lastCorrect < 0) JSONObject.NULL else (lastCorrect == 1))
+                    .put("tip", tip)
+            )
+        }
+    }
+}
+
+/** 家长端完整学情分析：记忆成熟度分布、学科/题库掌握率、近 N 日趋势、高频错题与未来 7 天复习预测。 */
+internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObject {
+    val windowDays = days.coerceIn(7, 60)
+    val nowMs = clockReading().millis
+    val wrongOnly = config(child).optString("spacedScope") == "wrong_only"
+    val childZone = timeZoneFor(child)
+    val todayStart = LocalStore.startOfDayMillis(nowMs, childZone)
 
     // 未来 7 天每天的起止时刻（按该孩子配置的时区切分日界线）
     val forecastBounds = Array(7) { offset ->
@@ -126,102 +222,37 @@ internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObj
         dayStart.add(Calendar.DAY_OF_YEAR, 1)
         Triple(start, dayStart.timeInMillis, label)
     }
-    val forecastCounts = IntArray(7)
-
-    var totalQuestions = 0
-    var unseen = 0
-    var learning = 0
-    var young = 0
-    var mature = 0
-    var studiedQuestions = 0
-    var wrongCount = 0
-    var dueNow = 0
-    var totalAnswered = 0
-    var totalCorrect = 0
+    val acc = AnalyticsQuestionAccumulator(nowMs, wrongOnly, forecastBounds)
 
     readableDatabase.rawQuery(
         "SELECT questions.id,questions.stem,questions.subject,questions.level,questions.bank,questions.type,questions.tip," +
             "COALESCE(stats.presented,0),COALESCE(stats.answered,0),COALESCE(stats.correct,0)," +
             "COALESCE(stats.last_at,0),COALESCE(stats.last_correct,-1)," +
-            "progress.qid IS NOT NULL,COALESCE(progress.interval_days,0),COALESCE(progress.due_at,0) " +
+            "progress.qid IS NOT NULL,COALESCE(progress.interval_days,0),COALESCE(progress.due_at,0),questions.enabled " +
             "FROM questions " +
             "LEFT JOIN question_stats stats ON questions.id=stats.qid AND stats.child=? " +
-            "LEFT JOIN question_progress progress ON questions.id=progress.qid AND progress.child=? " +
-            "WHERE questions.enabled=1",
+            "LEFT JOIN question_progress progress ON questions.id=progress.qid AND progress.child=?",
         arrayOf(child, child)
     ).use { c ->
         while (c.moveToNext()) {
-            totalQuestions++
-            val qid = c.getString(0) ?: ""
-            val stem = c.getString(1) ?: ""
-            val rawSubject = (c.getString(2) ?: "").trim()
-            val subjectKey = rawSubject.ifEmpty { "未分类" }
-            val level = c.getString(3) ?: ""
-            val bankKey = (c.getString(4) ?: "").trim().ifEmpty { "默认题库" }
-            val type = (c.getString(5) ?: "").ifBlank { "single" }
-            val tip = c.getString(6) ?: ""
-            val presented = c.getInt(7)
-            val answered = c.getInt(8)
-            val correct = c.getInt(9)
-            val lastAt = c.getLong(10)
-            val lastCorrect = c.getInt(11)
-            val hasProgress = c.getInt(12) != 0
-            val intervalDays = c.getLong(13)
-            val dueAt = c.getLong(14)
-
-            totalAnswered += answered
-            totalCorrect += correct
-            if (lastCorrect == 0) wrongCount++
-
-            val isMastered = hasProgress && intervalDays >= 21
-            if (!hasProgress && answered == 0) {
-                unseen++
-            } else if (!hasProgress) {
-                learning++
-            } else {
-                when {
-                    intervalDays <= 1L -> learning++
-                    intervalDays <= 20L -> young++
-                    else -> mature++
-                }
-                if (LocalStore.inSpacedScope(wrongOnly, lastCorrect, answered, correct)) {
-                    if (dueAt <= nowMs) dueNow++
-                    for (d in 0 until 7) {
-                        val (fStart, fEnd, _) = forecastBounds[d]
-                        val hit = if (d == 0) dueAt < fEnd else dueAt in fStart until fEnd
-                        if (hit) { forecastCounts[d]++; break }
-                    }
-                }
-            }
-            if (hasProgress || answered > 0) studiedQuestions++
-
-            subjects.getOrPut(subjectKey) { SubjectStat(subjectKey) }.apply {
-                total++
-                this.answered += answered
-                this.correct += correct
-                if (lastCorrect == 0) wrong++
-                if (isMastered) mastered++
-            }
-            banks.getOrPut(bankKey) { BankStat(bankKey) }.apply {
-                total++
-                this.answered += answered
-                this.correct += correct
-                if (correct > 0) covered++
-                if (lastCorrect == 0) wrong++
-            }
-
-            val wrongTimes = answered - correct
-            if (wrongTimes > 0) {
-                val sortScore = wrongTimes.toLong() * 1_000_000_000_000L + (lastAt.coerceAtLeast(0L) / 1000L)
-                hardCandidates.add(
-                    sortScore to JSONObject()
-                        .put("id", qid).put("q", stem).put("subject", rawSubject).put("level", level)
-                        .put("bank", bankKey).put("type", type).put("presented", presented)
-                        .put("answered", answered).put("correct", correct).put("wrongTimes", wrongTimes)
-                        .put("lastCorrect", if (lastCorrect < 0) JSONObject.NULL else (lastCorrect == 1))
-                        .put("tip", tip)
-                )
-            }
+            acc.add(
+                qid = c.getString(0) ?: "",
+                stem = c.getString(1) ?: "",
+                rawSubject = c.getString(2) ?: "",
+                level = c.getString(3) ?: "",
+                rawBank = c.getString(4) ?: "",
+                type = c.getString(5) ?: "",
+                tip = c.getString(6) ?: "",
+                enabled = c.getInt(15) != 0,
+                presented = c.getInt(7),
+                answered = c.getInt(8),
+                correct = c.getInt(9),
+                lastAt = c.getLong(10),
+                lastCorrect = c.getInt(11),
+                hasProgress = c.getInt(12) != 0,
+                intervalDays = c.getLong(13),
+                dueAt = c.getLong(14)
+            )
         }
     }
 
@@ -304,8 +335,8 @@ internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObj
     }
 
     val bySubjectArr = JSONArray()
-    subjects.values.sortedWith(
-        compareByDescending<SubjectStat> { it.wrong }
+    acc.subjects.values.filter { it.total > 0 }.sortedWith(
+        compareByDescending<AnalyticsQuestionAccumulator.SubjectStat> { it.wrong }
             .thenBy { if (it.answered > 0) it.accuracy else 101 }
             .thenByDescending { it.total }
     ).forEach { s ->
@@ -318,7 +349,7 @@ internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObj
     }
 
     val byBankArr = JSONArray()
-    banks.values.sortedByDescending { it.total }.forEach { b ->
+    acc.banks.values.filter { it.total > 0 }.sortedByDescending { it.total }.forEach { b ->
         byBankArr.put(
             JSONObject()
                 .put("bank", b.bank).put("total", b.total)
@@ -326,9 +357,9 @@ internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObj
         )
     }
 
-    hardCandidates.sortByDescending { it.first }
+    acc.hardCandidates.sortByDescending { it.first }
     val hardArr = JSONArray()
-    for (i in 0 until minOf(20, hardCandidates.size)) hardArr.put(hardCandidates[i].second)
+    for (i in 0 until minOf(20, acc.hardCandidates.size)) hardArr.put(acc.hardCandidates[i].second)
 
     val forecastArr = JSONArray()
     for (d in 0 until 7) {
@@ -336,31 +367,31 @@ internal fun LocalStore.learningAnalyticsImpl(days: Int, child: String): JSONObj
             JSONObject()
                 .put("dayOffset", d)
                 .put("label", forecastBounds[d].third)
-                .put("dueCount", forecastCounts[d])
+                .put("dueCount", acc.forecastCounts[d])
         )
     }
 
     val overview = JSONObject()
-        .put("totalQuestions", totalQuestions)
-        .put("studiedQuestions", studiedQuestions)
-        .put("masteredQuestions", mature)
-        .put("learningQuestions", (studiedQuestions - mature).coerceAtLeast(0))
-        .put("wrongCount", wrongCount)
-        .put("dueNow", dueNow)
+        .put("totalQuestions", acc.totalQuestions)
+        .put("studiedQuestions", acc.studiedQuestions)
+        .put("masteredQuestions", acc.mature)
+        .put("learningQuestions", (acc.studiedQuestions - acc.mature).coerceAtLeast(0))
+        .put("wrongCount", acc.wrongCount)
+        .put("dueNow", acc.dueNow)
         .put("streakDays", computeStreakDays(child))
-        .put("totalAnswered", totalAnswered)
-        .put("totalCorrect", totalCorrect)
-        .put("accuracyPercent", if (totalAnswered > 0) Math.round(totalCorrect * 100f / totalAnswered) else 0)
+        .put("totalAnswered", acc.totalAnswered)
+        .put("totalCorrect", acc.totalCorrect)
+        .put("accuracyPercent", acc.accuracyPercent)
         .put("recent7dAccuracy", if (recent7Ans > 0) Math.round(recent7Cor * 100f / recent7Ans) else 0)
         .put("prev7dAccuracy", if (prev7Ans > 0) Math.round(prev7Cor * 100f / prev7Ans) else 0)
         .put("todayAnswered", todayAnswered)
         .put("todayCorrect", todayCorrect)
 
     val maturity = JSONObject()
-        .put("unseen", unseen)
-        .put("learning", learning)
-        .put("young", young)
-        .put("mature", mature)
+        .put("unseen", acc.unseen)
+        .put("learning", acc.learning)
+        .put("young", acc.young)
+        .put("mature", acc.mature)
 
     return JSONObject()
         .put("overview", overview)

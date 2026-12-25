@@ -116,10 +116,21 @@ internal fun LearningEngine.resolveWindow(config: JSONObject, cal: Calendar): Sc
 
 internal fun LearningEngine.activeWindow(config: JSONObject): ScheduleWindow? = resolveWindow(config, now())
 
-internal fun LearningEngine.limitConfig(config: JSONObject): JSONObject {
-    val point = activeWindow(config) ?: return config
-    if (point.mode != "counted") return config
-    return JSONObject(config.toString()).put("dailyMinutes", point.dailyMinutes)
+internal fun LearningEngine.isHolidayAt(cal: Calendar): Boolean =
+    try { HolidayService.isHoliday(DeviceRuntime.appContext, cal) } catch (_: Throwable) { false }
+
+internal fun LearningEngine.effectiveDailyMinutes(config: JSONObject, cal: Calendar = now()): Int {
+    val rawDay = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val holiday = isHolidayAt(cal)
+    return RuntimeManager.withFallback {
+        it.learning.resolveDailyLimitMinutes(config.toString(), rawDay, holiday)
+    }
+}
+
+internal fun LearningEngine.limitConfig(config: JSONObject, point: ScheduleWindow? = activeWindow(config)): JSONObject {
+    val minutes = if (point != null && point.mode == "counted") point.dailyMinutes else effectiveDailyMinutes(config)
+    return if (minutes == config.optInt("dailyMinutes", 40)) config
+    else JSONObject(config.toString()).put("dailyMinutes", minutes)
 }
 
 internal fun LearningEngine.weekSlots(config: JSONObject): List<String>? {
