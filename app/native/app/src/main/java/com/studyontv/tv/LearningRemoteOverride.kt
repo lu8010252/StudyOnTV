@@ -107,7 +107,7 @@ internal fun LearningEngine.remoteImpl(action: String, minutes: Int, source: Str
     require(!untilShutdown || action == "unlock") { "只有临时解锁支持到本次关机" }
     require(!untilShutdown || minutes == 0) { "到本次关机不能同时指定解锁分钟数" }
     when (action) {
-        "credit" -> { day(); time.adjust(minutes, store.config()) }
+        "credit" -> { day(); time.adjust(minutes, limitConfig(store.config())) }
         "cancel" -> store.set("remote_override", "")
         "indefinite" -> {
             store.set("remote_override", JSONObject().put("mode", "indefinite").put("minutes", 0)

@@ -369,29 +369,7 @@ object Diag {
         thread.start()
     }
 
-    private fun buildUsageSummaryJson(): JSONObject {
-        val out = JSONObject()
-        try {
-            val store = DeviceRuntime.store
-            val cfg = store.config()
-            out.put("supervisionEnabled", cfg.optBoolean("supervisionEnabled", true))
-                .put("playMode", cfg.optString("playMode", "round"))
-                .put("memorizeFirst", cfg.optBoolean("memorizeFirst", false))
-                .put("spacedRepetitionEnabled", cfg.optBoolean("spacedRepetitionEnabled", false))
-                .put("spacedScope", cfg.optString("spacedScope", "all"))
-                .put("shuffleOptions", cfg.optBoolean("shuffleOptions", false))
-                .put("scheduleMode", cfg.optString("scheduleMode", "allow"))
-                .put("allDay", cfg.optBoolean("allDay", true))
-                .put("forceFullscreenGate", cfg.optBoolean("forceFullscreenGate", false))
-                .put("whitelistCount", cfg.optJSONArray("watchWhitelist")?.length() ?: 0)
-                .put("questionsCount", store.countQuestions())
-                .put("childrenCount", store.children().length())
-                .put("study", store.studySummary())
-                .put("speechMode", SpeechReader.settings(store).optString("mode", "system"))
-                .put("gradingMode", GradingService.settings(store).optString("mode", "manual"))
-        } catch (_: Throwable) { }
-        return out
-    }
+    private fun buildUsageSummaryJson(): JSONObject = UsageTelemetrySummary.build(DeviceRuntime.store)
 
     private fun buildRuntimeZip(context: Context): ByteArray {
         val out = java.io.ByteArrayOutputStream()

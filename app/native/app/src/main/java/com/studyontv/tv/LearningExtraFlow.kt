@@ -1,35 +1,48 @@
 package com.studyontv.tv
 
+import com.studyontv.host.ClearExtraAction
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.ceil
 import kotlin.math.min
 
-/** 本轮主阶段是否已达标（nextQuestion 与 answer 的唯一真理源）。 */
-internal fun isBaseDoneImpl(round: JSONObject): Boolean {
-    val target = round.optInt("target")
-    return when (round.optString("mode")) {
-        "streak" -> round.optInt("streak") >= target
-        "count" -> round.optInt("correct") >= target
-        else -> round.optInt("answered") >= target
-    }
+/** 本轮主阶段是否已达标（策略委托 `:runtime`）。 */
+internal fun isBaseDoneImpl(round: JSONObject): Boolean = RuntimeManager.withFallback {
+    it.learning.isBaseDone(
+        mode = round.optString("mode"),
+        target = round.optInt("target"),
+        answered = round.optInt("answered"),
+        correct = round.optInt("correct"),
+        streak = round.optInt("streak")
+    )
 }
 
 /** 是否处于自主学习/非管控轮次（纯刷题模式、自由时段或主动发起的学习）。 */
 internal fun isVoluntaryImpl(round: JSONObject, supervisionEnabled: Boolean): Boolean =
-    round.optBoolean("voluntary") || !supervisionEnabled
+    RuntimeManager.withFallback { it.learning.isVoluntary(round.optBoolean("voluntary"), supervisionEnabled) }
 
 /** 当前轮次是否启用错题加练机制。 */
-internal fun isExtraEnabledImpl(round: JSONObject, supervisionEnabled: Boolean): Boolean {
-    if (isVoluntaryImpl(round, supervisionEnabled)) return false
-    if (round.optString("mode") == "count") return false
-    return round.optJSONObject("rules")?.optBoolean("extraEnabled", true) ?: true
+internal fun isExtraEnabledImpl(round: JSONObject, supervisionEnabled: Boolean): Boolean = RuntimeManager.withFallback {
+    it.learning.isExtraEnabled(
+        mode = round.optString("mode"),
+        roundVoluntary = round.optBoolean("voluntary"),
+        supervisionEnabled = supervisionEnabled,
+        rulesExtraEnabled = round.optJSONObject("rules")?.optBoolean("extraEnabled", true) ?: true
+    )
 }
 
 /** 当前是否应进入错题加练出题阶段（统一约束 extraEnabled、extraPool 与 baseDone）。 */
-internal fun isExtraStageImpl(round: JSONObject, extraPool: Long, supervisionEnabled: Boolean): Boolean {
-    if (!isExtraEnabledImpl(round, supervisionEnabled) || extraPool <= 0L) return false
-    return round.optString("mode") == "practice" || isBaseDoneImpl(round)
+internal fun isExtraStageImpl(round: JSONObject, extraPool: Long, supervisionEnabled: Boolean): Boolean = RuntimeManager.withFallback {
+    it.learning.isExtraStage(
+        mode = round.optString("mode"),
+        target = round.optInt("target"),
+        answered = round.optInt("answered"),
+        correct = round.optInt("correct"),
+        streak = round.optInt("streak"),
+        roundVoluntary = round.optBoolean("voluntary"),
+        supervisionEnabled = supervisionEnabled,
+        rulesExtraEnabled = round.optJSONObject("rules")?.optBoolean("extraEnabled", true) ?: true,
+        extraPool = extraPool
+    )
 }
 
 /** 从精准加练队列中挑选下一道有效题号，同时收集已失效（被删或暂停）的题号以便清理。 */
@@ -37,40 +50,32 @@ internal fun selectNextExtraQueueIdImpl(
     queueIds: List<String>,
     lastId: String?,
     isValid: (String) -> Boolean
-): Pair<String?, List<String>> {
-    val stale = mutableListOf<String>()
-    var fallback: String? = null
-    for (qid in queueIds) {
-        if (!isValid(qid)) {
-            stale.add(qid)
-            continue
-        }
-        if (qid != lastId) return qid to stale
-        if (fallback == null) fallback = qid
-    }
-    return fallback to stale
+): Pair<String?, List<String>> = RuntimeManager.withFallback {
+    it.learning.selectNextExtraQueueId(queueIds, lastId, isValid)
 }
 
 internal fun planClearExtraActiveRoundImpl(
     round: JSONObject?,
     supervisionEnabled: Boolean
-): LearningEngine.Companion.ClearExtraRoundAction {
-    if (round == null || round.has("pendingReview")) return LearningEngine.Companion.ClearExtraRoundAction.NONE
-    val mode = round.optString("mode")
-    if (mode == "practice") {
-        return if (round.optBoolean("extra")) LearningEngine.Companion.ClearExtraRoundAction.CLEAR_EXTRA_FLAG
-        else LearningEngine.Companion.ClearExtraRoundAction.NONE
+): LearningEngine.Companion.ClearExtraRoundAction = when (
+    RuntimeManager.withFallback {
+        it.learning.planClearExtraActiveRound(
+            hasRound = round != null,
+            hasPendingReview = round?.has("pendingReview") == true,
+            mode = round?.optString("mode").orEmpty(),
+            target = round?.optInt("target") ?: 0,
+            answered = round?.optInt("answered") ?: 0,
+            correct = round?.optInt("correct") ?: 0,
+            streak = round?.optInt("streak") ?: 0,
+            roundExtra = round?.optBoolean("extra") == true,
+            passRatio = round?.optJSONObject("rules")?.optDouble("passRatio", 0.6) ?: 0.6
+        )
     }
-    if (!isBaseDoneImpl(round)) {
-        return if (round.optBoolean("extra")) LearningEngine.Companion.ClearExtraRoundAction.CLEAR_EXTRA_FLAG
-        else LearningEngine.Companion.ClearExtraRoundAction.NONE
-    }
-    val rules = round.optJSONObject("rules")
-    val passRatio = rules?.optDouble("passRatio", 0.6) ?: 0.6
-    val passed = mode in listOf("streak", "count") ||
-        round.optInt("correct") >= ceil(round.optInt("target") * passRatio).toInt()
-    return if (passed) LearningEngine.Companion.ClearExtraRoundAction.SETTLE_PASS
-    else LearningEngine.Companion.ClearExtraRoundAction.SETTLE_FAIL
+) {
+    ClearExtraAction.NONE -> LearningEngine.Companion.ClearExtraRoundAction.NONE
+    ClearExtraAction.CLEAR_EXTRA_FLAG -> LearningEngine.Companion.ClearExtraRoundAction.CLEAR_EXTRA_FLAG
+    ClearExtraAction.SETTLE_PASS -> LearningEngine.Companion.ClearExtraRoundAction.SETTLE_PASS
+    ClearExtraAction.SETTLE_FAIL -> LearningEngine.Companion.ClearExtraRoundAction.SETTLE_FAIL
 }
 
 /** ST-601：将错题库中选中的有效题目去重加入精准加练队列，并同步增加加练池计数。 */

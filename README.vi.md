@@ -31,7 +31,7 @@ Cài đúng phiên bản APK cho từng thiết bị trong gia đình (dùng chu
   - **Bản TV (`tv`)**: Dành cho Android TV, Google TV, TV Box, máy chiếu thông minh.
   - **Bản Điện thoại / Máy tính bảng (`mobile`)**: Dành cho điện thoại và máy tính bảng Android của bé.
   - **Ứng dụng Phụ huynh (`parent`)**: Cài trên điện thoại Android của phụ huynh để tự động dò thiết bị trong mạng LAN, cài đặt không dây và cấp quyền ADB cho TV mà không cần USB hay máy tính.
-  - **Phiên bản bảo mật nội bộ Local-Only (`-PlocalOnly=true`)**: Bản dựng không kết nối internet ngoài, phù hợp cho gia đình ưu tiên quyền riêng tư tuyệt đối (tắt kiểm tra cập nhật trực tuyến và gửi báo cáo ra ngoài).
+  - **Phiên bản riêng tư Local-Only (`-PlocalOnly=true`)**: Bản dựng không kết nối internet ngoài, phù hợp cho gia đình ưu tiên quyền riêng tư tuyệt đối (tắt kiểm tra cập nhật trực tuyến và gửi báo cáo ra ngoài).
 
 **Cách cài đặt nhanh**:
 - **Điện thoại / Máy tính bảng của bé**: Tải và cài trực tiếp APK bản `mobile`.
@@ -123,6 +123,16 @@ StudyOnTV giúp trẻ **học bài trước khi xem TV**: hoàn thành nhiệm v
 
 ---
 
+## Ngân hàng đề
+
+- Thêm, xóa câu hỏi ngay trên điện thoại, hiệu lực tức thì
+- **Ngân hàng đề trực tuyến**: Trong bảng điều khiển, vào “Ngân hàng đề → Ngân hàng đề trực tuyến” để nhập trực tiếp từ kho đề chia sẻ, hoặc thêm nguồn đề riêng của bạn
+- **Xuất JSON** gửi cho phụ huynh khác, đối phương chỉ cần dán vào mục “Nhập” là dùng ngay
+- Tích hợp sẵn 50 câu: điền khuyết thơ Đường, cộng trừ trong phạm vi 100, từ vựng tiếng Anh cơ bản
+- Cho AI tạo đề hàng loạt: gửi [hướng dẫn API](./docs/ai-api.md) cho các Agent như WorkBuddy / Codex để Agent ghi câu hỏi thẳng vào thiết bị được quản lý
+
+---
+
 ## Kiến trúc hoạt động & Bảo mật
 
 ```
@@ -153,6 +163,9 @@ Thiết bị của phụ huynh
 
 **Hỏi: Đổi TV mới có bị mất ngân hàng câu hỏi và cài đặt không?**  
 Đáp: Không. Bạn có thể vào *Cài đặt → Thiết bị* để xuất bản sao lưu toàn máy (JSON) và khôi phục sang thiết bị mới.
+
+**Hỏi: Dữ liệu có bị gửi lên mạng không?**  
+Đáp: Ngân hàng đề và lịch sử học tập được lưu trên thiết bị được quản lý. Khi bật chấm bài bằng AI, câu hỏi và bài làm sẽ được gửi tới dịch vụ do phụ huynh cấu hình; cấu hình thống kê bên thứ ba có sẵn trong dự án xem thêm tại [thuyết minh thống kê](./docs/analytics.md).
 
 👉 **[Xem thêm toàn bộ câu hỏi thường gặp → Website & FAQ](https://chadyi.github.io/StudyOnTV/en/faq/)**
 

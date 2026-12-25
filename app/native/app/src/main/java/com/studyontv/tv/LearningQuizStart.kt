@@ -51,6 +51,38 @@ internal fun planFlashcardRateImpl(
     return LearningEngine.Companion.FlashcardRatePlan(q, correct, alreadyRated = false, finished = finished, ratedSet.toList(), correctSet.toList(), deckIds.size)
 }
 
+/** 答题启动分流状态机：统一处理锁屏拦截、自由/达标观看放行与自主刷题（voluntary）判定。 */
+internal fun planStartDecisionImpl(
+    supervision: Boolean,
+    playMode: String,
+    explicitStudy: Boolean,
+    free: Boolean,
+    reason: String,
+    remainingSeconds: Long,
+    freeQuotaSeconds: Long,
+    dailyGoalDone: Boolean,
+    hasGradedReviewFeedback: Boolean
+): LearningEngine.Companion.StartDecision {
+    if (supervision && reason in listOf("locked", "rest")) {
+        return LearningEngine.Companion.StartDecision(LearningEngine.Companion.StartAction.BLOCKED)
+    }
+    if (supervision && !explicitStudy && free && playMode != "practice") {
+        return LearningEngine.Companion.StartDecision(LearningEngine.Companion.StartAction.FREE, voluntary = true)
+    }
+    if (hasGradedReviewFeedback) {
+        return LearningEngine.Companion.StartDecision(LearningEngine.Companion.StartAction.REVIEWED)
+    }
+    if (supervision && !explicitStudy && playMode != "practice" && reason in listOf("quota", "rounds", "schedule")) {
+        return LearningEngine.Companion.StartDecision(LearningEngine.Companion.StartAction.BLOCKED)
+    }
+    val canWatchNow = remainingSeconds > 0L || freeQuotaSeconds > 0L || dailyGoalDone
+    if (supervision && !explicitStudy && canWatchNow && playMode != "practice") {
+        return LearningEngine.Companion.StartDecision(LearningEngine.Companion.StartAction.WATCHING, voluntary = true)
+    }
+    val voluntary = !supervision || free || canWatchNow || reason in listOf("quota", "rounds", "schedule")
+    return LearningEngine.Companion.StartDecision(LearningEngine.Companion.StartAction.PROCEED, voluntary = voluntary)
+}
+
 internal fun LearningEngine.startImpl(options: JSONObject): JSONObject {
     val st = status()
     val c = store.config()
@@ -78,23 +110,31 @@ internal fun LearningEngine.startImpl(options: JSONObject): JSONObject {
         }
         return held.put("heldFeedback", true).put("status", st)
     }
-    if (supervision && st.getString("reason") in listOf("locked", "rest")) {
-        return JSONObject().put("blocked", st.getString("reason")).put("status", st)
-    }
-    if (supervision && !explicitStudy && st.optBoolean("free") && c.getString("playMode") != "practice") {
-        return JSONObject().put("free", true).put("status", st).put("study", store.studySummary())
-    }
     val feedbackId = store.get("review_feedback")
     val feedback = feedbackId.takeIf { it.isNotEmpty() }?.let { store.review(it) }
-    if (feedback?.optString("state") == "graded") return JSONObject().put("reviewed", true).put("status", st)
-        .put("reviewId", feedbackId).put("score", feedback.getDouble("score"))
-        .put("feedback", feedback.optString("feedback")).put("result", feedback.getJSONObject("result"))
-    if (supervision && !explicitStudy && c.getString("playMode") != "practice" && st.getString("reason") in listOf("quota", "rounds", "schedule")) {
-        return JSONObject().put("blocked", st.getString("reason")).put("status", st)
-    }
-    val hasWatchQuota = st.optLong("remainingSeconds") > 0L || st.optLong("freeQuotaSeconds") > 0L
-    if (supervision && !explicitStudy && hasWatchQuota && c.getString("playMode") != "practice") {
-        return JSONObject().put("watching", true).put("status", st).put("study", store.studySummary())
+    val decision = LearningEngine.planStartDecision(
+        supervision = supervision,
+        playMode = c.getString("playMode"),
+        explicitStudy = explicitStudy,
+        free = st.optBoolean("free"),
+        reason = st.getString("reason"),
+        remainingSeconds = st.optLong("remainingSeconds"),
+        freeQuotaSeconds = st.optLong("freeQuotaSeconds"),
+        dailyGoalDone = st.optBoolean("dailyGoalDone"),
+        hasGradedReviewFeedback = feedback?.optString("state") == "graded"
+    )
+    when (decision.action) {
+        LearningEngine.Companion.StartAction.BLOCKED ->
+            return JSONObject().put("blocked", st.getString("reason")).put("status", st)
+        LearningEngine.Companion.StartAction.FREE ->
+            return JSONObject().put("free", true).put("status", st).put("study", store.studySummary())
+        LearningEngine.Companion.StartAction.REVIEWED ->
+            return JSONObject().put("reviewed", true).put("status", st)
+                .put("reviewId", feedbackId).put("score", feedback!!.getDouble("score"))
+                .put("feedback", feedback.optString("feedback")).put("result", feedback.getJSONObject("result"))
+        LearningEngine.Companion.StartAction.WATCHING ->
+            return JSONObject().put("watching", true).put("status", st).put("study", store.studySummary())
+        LearningEngine.Companion.StartAction.PROCEED -> Unit
     }
     var round = active()
     healPendingReview(round)
@@ -107,17 +147,20 @@ internal fun LearningEngine.startImpl(options: JSONObject): JSONObject {
     if (round != null && round.optInt("answered") == 0 && round.optJSONObject("rules")?.optInt("version") != c.optInt("version")) {
         round = null
     }
-    // 自主学习（无管控或空闲时从学习主页点不同专项）允许切换专项；强制解锁中的半途任务不允许重置逃课
-    if (round != null && explicitStudy && (!supervision || round.optBoolean("voluntary"))) {
+    val voluntary = decision.voluntary
+    // 自主学习（无管控、已达标或空闲时从学习主页点不同专项）允许切换专项；强制解锁中的半途任务不允许重置逃课
+    if (round != null && explicitStudy && (!supervision || voluntary || round.optBoolean("voluntary"))) {
         val changed = (focus.isNotEmpty() && focus != round.optString("focus")) ||
             requestedSubject != round.optString("subjectFilter") ||
             requestedBank != round.optString("bankFilter") ||
             (options.has("memorizeFirst") && wantMemorizeFirst != round.optBoolean("memorizeFirst"))
         if (changed) round = null
     }
+    if (round != null && voluntary && !round.optBoolean("voluntary")) {
+        round.put("voluntary", true)
+        store.set("active_round", round.toString())
+    }
 
-    val voluntary = !supervision || st.optBoolean("free") || hasWatchQuota ||
-        st.getString("reason") in listOf("quota", "rounds", "schedule")
     val desiredMode = if (voluntary && c.getString("playMode") == "practice" && !wantMemorizeFirst && focus.isEmpty()) "practice"
         else if (voluntary && focus.isNotEmpty()) "round"
         else c.getString("playMode")
@@ -242,6 +285,7 @@ internal fun LearningEngine.rateFlashcardImpl(roundId: String, qid: String, qual
             .put("status", status())
             .put("study", store.studySummary())
     }
+    day()
     val db = store.writableDatabase
     db.beginTransaction()
     try {

@@ -23,13 +23,21 @@ object DeviceRuntime {
         Diag.info("App", "start version=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) sdk=${android.os.Build.VERSION.SDK_INT} model=${android.os.Build.MODEL}")
         // 要在 GateService.onCreate 之前读：用未清除的「服务在跑」标记判断上一个进程是不是被系统清理（#120）
         ProcessHealth.noteProcessStart(app)
+        RuntimeManager.init(app)
         (app as android.app.Application).registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: android.app.Activity) {
                 Foreground.resumeOwn(activity)
-                GateService.onOwnActivityResumed()
+                if (activity is MainActivity) AnswerInput.onHostActivityResumed()
+                GateService.onOwnActivityResumed(
+                    isLearningActivity = activity is MainActivity,
+                    isMultiWindow = Foreground.isActivityMultiWindow(activity)
+                )
                 DebugCaptureOverlay.attachToActivity(activity)
             }
-            override fun onActivityPaused(activity: android.app.Activity) { Foreground.pauseOwn(activity) }
+            override fun onActivityPaused(activity: android.app.Activity) {
+                Foreground.pauseOwn(activity)
+                AnswerInput.onActivityPaused(activity)
+            }
             override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) = Unit
             override fun onActivityStarted(activity: android.app.Activity) = Unit
             override fun onActivityStopped(activity: android.app.Activity) = Unit
@@ -69,6 +77,7 @@ object DeviceRuntime {
         val serverMs = SystemClock.elapsedRealtime() - tServer
         val totalMs = SystemClock.elapsedRealtime() - t0
         Diag.info("Startup", "runtime=${totalMs}ms store=${storeMs}ms seed=${seedMs}ms engine=${engineMs}ms server=${serverMs}ms")
+        RuntimeManager.markBootHealthy(app)
 
         // 将不阻塞首屏呈现的自愈、批改恢复、诊断上报与静默检查更新移出冷启动主线程
         Thread({
@@ -83,6 +92,7 @@ object DeviceRuntime {
             runCatching {
                 GuardSync.ensure(app)
                 GuardSync.heal(app)
+                RevivalListener.requestRebindIfStalled(app)
             }
             runCatching {
                 if (GradingService.settings(store).optString("mode") == "ai") {
@@ -94,6 +104,7 @@ object DeviceRuntime {
             }
             runCatching { Diag.uploadRuntimeLogsIfDue(app) }
             runCatching { Updater.check(app) { } }
+            runCatching { RuntimeManager.startCheck(app) }
             val bgMs = SystemClock.elapsedRealtime() - bgStart
             Diag.info("Startup", "postInit=${bgMs}ms")
         }, "sotv-post-init").apply {

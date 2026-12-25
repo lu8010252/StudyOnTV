@@ -24,5 +24,7 @@ data class GateTickState(
     /** 是否有需要拦截的场景（前台应用不可豁免） */
     val protecting: Boolean,
     /** 手机/平板上检测到第三方画中画或厂商小窗正浮在本应用学习页或桌面之上 */
-    val floatingCoexist: Boolean = false
+    val floatingCoexist: Boolean = false,
+    /** 手机/平板上自家 Activity 正处于分屏或自由小窗态，仅占部分屏幕，必须改用满屏覆盖层压住另一半应用 */
+    val ownMultiWindow: Boolean = false
 )

@@ -146,6 +146,35 @@ object ApkInstaller {
         return f.exists() && (sizeHint <= 0 || f.length() == sizeHint) && validateArchive(ctx, f) == null
     }
 
+    /**
+     * 校验缓存 APK 文件是否与目标版本 SHA-256 摘要一致。
+     * expectedSha256 为空时不强制比对；非空时忽略大小写比对，不匹配或不可读时按需清理过期缓存。
+     */
+    fun isCachedApkMatching(file: File, expectedSha256: String, deleteOnMismatch: Boolean = true): Boolean {
+        if (!file.exists() || !file.isFile) return false
+        val expected = expectedSha256.trim()
+        if (expected.isEmpty()) return true
+        val actual = try {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    digest.update(buf, 0, n)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            ""
+        }
+        val matched = actual.isNotEmpty() && actual.equals(expected, ignoreCase = true)
+        if (!matched && deleteOnMismatch) {
+            try { file.delete() } catch (_: Exception) { }
+        }
+        return matched
+    }
+
     /** 依次尝试直连和各个加速镜像，任一线路成功即返回；若蒲公英签名链接过期返回 HTML，自动刷新一次下载地址重试 */
     fun download(ctx: Context, url: String, sha256: String, onSource: (String) -> Unit, onProgress: (Int) -> Unit): File? {
         checkLocalOnlyBlocked()?.let { lastError = it; return null }
@@ -284,7 +313,9 @@ object ApkInstaller {
         // 小米电视会在 startActivity 之后几十毫秒内停掉本应用，挂在 UID 上的临时 URI 授权
         // 会被 system_server 同步撤销，安装器读不到文件就崩溃 —— 用户看到「检测安装包失败」。
         // 这一步失败不算错，后面仍可退回私有 provider，只是失去这层保护。
-        lastPublicUri = ApkExporter.publishToDownloads(ctx, file, archiveVersionName(ctx, file))
+        lastPublicUri = if (ApkExporter.supportsPublicDownloads()) {
+            ApkExporter.publishToDownloads(ctx, file, archiveVersionName(ctx, file))
+        } else null
         // Android 9 及以下没有公共「下载」目录（写那里要 WRITE_EXTERNAL_STORAGE），只能退回私有
         // provider；而 provider 的临时 URI 授权挂在授权方 UID 上，小米电视会在 startActivity 后
         // 立刻清掉本应用，system_server 随即撤销授权，安装器读包时抛 SecurityException（#220）。
@@ -311,6 +342,33 @@ object ApkInstaller {
      */
     internal fun usesSessionInstall(sdk: Int = Build.VERSION.SDK_INT): Boolean =
         !ApkExporter.supportsPublicDownloads(sdk)
+
+    /**
+     * 本次安装提交的系统会话是否仍在系统里等待确认。
+     *
+     * 小米等 ROM 在会话 commit、确认页出现后会立刻杀掉本进程；进程重启时确认页通常还开着。
+     * 不能简单判断「本应用还有没有 active 会话」：早期失败/取消的会话可能长期残留，
+     * 会把新一次安装失败也误判成「仍在等待用户确认」。这里只认 commit 前落盘的那个 sessionId。
+     */
+    fun hasPendingInstallSession(ctx: Context): Boolean {
+        val expected = Prefs.installSessionId(ctx)
+        if (expected <= 0) return false
+        return try {
+            val sessions = ctx.packageManager.packageInstaller.mySessions
+            Diag.info(
+                "Install",
+                "pending session check id=$expected sessions=" +
+                    sessions.joinToString(",") { "${it.sessionId}:${it.isActive}" }
+            )
+            // 注意：API 28 上 commit/seal 之后 SessionInfo.isActive 会变成 false，
+            // 但会话仍留在 mySessions 里等待用户确认。这里只按 sessionId 判断，
+            // 会话完成或失败后会被系统从 mySessions 移除。
+            sessions.any { it.sessionId == expected }
+        } catch (e: Exception) {
+            Diag.warn("Install", "mySessions failed: ${e.javaClass.simpleName} ${e.message}")
+            false
+        }
+    }
 
     @Suppress("DEPRECATION")
     private fun archiveVersionName(ctx: Context, file: File): String =
@@ -361,10 +419,14 @@ object ApkInstaller {
             val params = android.content.pm.PackageInstaller.SessionParams(
                 android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             params.setAppPackageName(ctx.packageName)
+            params.setSize(file.length())
             if (Build.VERSION.SDK_INT >= 31) {
                 params.setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
             sessionId = installer.createSession(params)
+            // 在 commit 之前同步落盘：ROM 可能在 session.commit() 后立刻杀进程，重启时靠这个 ID
+            // 识别「系统里仍在等待确认的是本次安装」，而不是历史遗留会话。
+            Prefs.setInstallSessionId(ctx, sessionId)
             installer.openSession(sessionId).use { session ->
                 file.inputStream().use { input ->
                     session.openWrite("base.apk", 0, file.length()).use { output ->
@@ -384,6 +446,7 @@ object ApkInstaller {
             return true
         } catch (e: Exception) {
             if (sessionId >= 0) try { installer.abandonSession(sessionId) } catch (_: Exception) { }
+            Prefs.setInstallSessionId(ctx, -1)
             Diag.warn("Install", "session install failed, falling back to ACTION_VIEW: ${e.javaClass.simpleName} ${e.message}")
             lastError = "安装会话失败：" + (e.message ?: e.javaClass.simpleName).take(80)
             return false
@@ -391,11 +454,42 @@ object ApkInstaller {
     }
 
     /** 会话走不通时（例如电视限制了后台拉起确认页）退回系统安装器 */
-    fun fallbackToView(ctx: Context): Boolean {
+    fun fallbackToView(ctx: Context, targetFile: File? = null): Boolean {
         checkLocalOnlyBlocked()?.let { lastError = it; return false }
-        val file = apkFile(ctx)
-        if (!file.exists()) { lastError = "安装包已丢失，请重新下载"; return false }
-        return installView(ctx, file)
+        val file = targetFile?.takeIf { it.exists() && it.isFile && it.length() > 0L } ?: apkFile(ctx)
+        if (!file.exists() || !file.isFile || file.length() <= 0L) {
+            lastError = "安装包已丢失，请重新下载"
+            return false
+        }
+        GateService.allowInstallPage()
+        if (lastPublicUri == null && ApkExporter.supportsPublicDownloads()) {
+            lastPublicUri = ApkExporter.publishToDownloads(ctx, file, archiveVersionName(ctx, file))
+        }
+        val ok = installView(ctx, file)
+        if (ok) lastInstallUsedSession = false
+        return ok
+    }
+
+    /** Android 5/6 (SDK < 24) 走 file:// 时，私有 cacheDir 权限 0700 会导致系统安装器无权读取（#227）；优先复制到免权限 externalCacheDir */
+    private fun legacyReadableFile(ctx: Context, file: File): File {
+        val extDir = try { ctx.externalCacheDir } catch (_: Exception) { null }
+        if (extDir != null && (extDir.exists() || extDir.mkdirs())) {
+            val shared = File(extDir, "studyontv-update.apk")
+            val copied = runCatching {
+                file.inputStream().use { input ->
+                    shared.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                }
+                shared.setReadable(true, false)
+                shared.length() == file.length()
+            }.getOrDefault(false)
+            if (copied) return shared
+        }
+        runCatching {
+            ctx.cacheDir.setExecutable(true, false)
+            file.parentFile?.setExecutable(true, false)
+            file.setReadable(true, false)
+        }
+        return file
     }
 
     /** 老路径：把安装包交给系统安装器。没有安装结果的回调，只能保证「已调起」 */
@@ -405,7 +499,7 @@ object ApkInstaller {
             val uri: Uri = public ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 ApkProvider.uriFor(ctx, file)
             } else {
-                Uri.fromFile(file)
+                Uri.fromFile(legacyReadableFile(ctx, file))
             }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")

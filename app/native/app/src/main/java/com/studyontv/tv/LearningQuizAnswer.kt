@@ -47,6 +47,23 @@ internal fun LearningEngine.skipPendingImpl(): JSONObject {
     return publicRound(round)
 }
 
+/** 主观题批改失败在自动切题或错题倒计时场景下统一补充 reviewId 与批改评语，防止 continueFeedback 漏清 review_feedback。 */
+internal fun applyGradedHeldFeedback(
+    result: JSONObject,
+    reviewId: String,
+    score: Double,
+    feedback: String,
+    hasFeedbackDeadline: Boolean
+): Boolean {
+    val wrongAnswerNext = result.optBoolean("wrongAnswerNext")
+    val heldWrongReview = !result.optBoolean("correct") && hasFeedbackDeadline
+    if (!wrongAnswerNext && !heldWrongReview) return false
+    result.put("reviewId", reviewId).put("tip", listOf(
+        result.optString("tip"), "批改得分：$score 分", feedback.take(5000)
+    ).filter { it.isNotBlank() }.joinToString("\n"))
+    return true
+}
+
 internal fun LearningEngine.gradeImpl(reviewId: String, score: Double, feedback: String, source: String): JSONObject {
     require(score.isFinite() && score in 0.0..100.0) { "分数需要在 0–100 之间" }
     val review = store.review(reviewId) ?: throw IllegalArgumentException("待批题目不存在")
@@ -66,11 +83,8 @@ internal fun LearningEngine.gradeImpl(reviewId: String, score: Double, feedback:
             val quality = when { score < threshold -> 1; score >= 90 -> 5; score >= 75 -> 4; else -> 3 }
             val result = answer(review.getJSONObject("input"), score >= threshold, quality)
             require(!result.has("error") && !result.has("blocked")) { "当前任务暂不可结算，请在可用时段重试" }
-            if (result.optBoolean("wrongAnswerNext")) {
-                result.put("reviewId", reviewId).put("tip", listOf(
-                    result.optString("tip"), "批改得分：$score 分", feedback.take(5000)
-                ).filter { it.isNotBlank() }.joinToString("\n"))
-                // 零秒也保留批改反馈，页面重建后共用自动推进并确认通知，避免再次弹出旧批改。
+            if (applyGradedHeldFeedback(result, reviewId, score, feedback, time.left("feedback_deadline") > 0L)) {
+                // 零秒自动切题或错题倒计时均保留批改反馈并带 reviewId，避免倒计时结束后漏清 review_feedback 重弹旧批改。
                 saveHeldFeedback(result, review.getJSONObject("question"))
             }
             review.put("state", "graded").put("score", score).put("feedback", feedback.take(5000))
@@ -82,6 +96,36 @@ internal fun LearningEngine.gradeImpl(reviewId: String, score: Double, feedback:
         db.setTransactionSuccessful()
         return review
     } finally { db.endTransaction(); publishNavigation() }
+}
+
+internal fun formatChildWrongAnswer(question: JSONObject, input: JSONObject): String {
+    val type = question.optString("type", "single")
+    return when (type) {
+        "text" -> input.optString("text").trim()
+        "subjective" -> input.optString("text").trim().ifEmpty {
+            if (input.optString("drawing").isNotBlank()) "[手写/拍照作答]" else ""
+        }
+        "boolean" -> {
+            val opts = question.optJSONArray("a")
+            val sel = input.optJSONArray("selections")
+            val idx = sel?.optInt(0, -1) ?: -1
+            if (idx >= 0) opts?.optString(idx)?.trim()?.ifEmpty { if (idx == 0) "正确" else "错误" } ?: "" else ""
+        }
+        else -> {
+            val opts = question.optJSONArray("a")
+            val sel = input.optJSONArray("selections") ?: return ""
+            val seen = LinkedHashSet<Int>()
+            val parts = ArrayList<String>(sel.length())
+            for (i in 0 until sel.length()) {
+                val idx = sel.optInt(i, -1)
+                if (idx < 0 || !seen.add(idx)) continue
+                val label = ('A' + idx).toString()
+                val text = opts?.optString(idx)?.trim().orEmpty()
+                parts.add(if (text.isEmpty()) label else "$label. $text")
+            }
+            parts.joinToString(" / ")
+        }
+    }.trim().take(200)
 }
 
 internal fun LearningEngine.answerImpl(input: JSONObject, verdict: Boolean?, quality: Int?): JSONObject {
@@ -118,14 +162,10 @@ internal fun LearningEngine.answerImpl(input: JSONObject, verdict: Boolean?, qua
     if (verdict == null && (type == "subjective" || input.optString("drawing").isNotEmpty())) {
         val rawDrawing = input.optString("drawing").trim()
         require(input.optString("text").isNotBlank() || rawDrawing.isNotEmpty()) { "请先作答" }
-        require(
-            rawDrawing.isEmpty() ||
-                MediaStore.isMediaPath(rawDrawing) ||
-                (rawDrawing.startsWith("data:image/png;base64,", ignoreCase = true) && rawDrawing.length <= 2_000_000)
-        ) { "手写图片格式不正确或过大" }
+        require(MediaStore.isAllowedDrawingRef(rawDrawing, 2_000_000)) { "手写图片格式不正确或过大" }
         val savedDrawing = when {
             rawDrawing.isEmpty() -> ""
-            MediaStore.isMediaPath(rawDrawing) -> rawDrawing
+            MediaStore.isRasterMediaPath(rawDrawing) -> rawDrawing
             else -> MediaStore.saveDataUrl(store.mediaDir, rawDrawing, 2_000_000)
         }
         val cleanInput = JSONObject(input.toString()).apply {
@@ -162,14 +202,18 @@ internal fun LearningEngine.answerImpl(input: JSONObject, verdict: Boolean?, qua
         indices(expected) == indices(selections)
     }
     val db = store.writableDatabase
+    var answeredEvent: JSONObject? = null
+    var pointsToKick = false
     db.beginTransaction()
     try {
         round.remove("pendingReview")
         val rules = round.getJSONObject("rules")
         val wasExtra = round.optBoolean("extra")
         val mode = round.getString("mode")
+        var pointsEarned = 0
         val extraEnabled = LearningEngine.isExtraEnabled(round, supervisionEnabled)
-        if (!correct && extraEnabled) {
+        // (二改) 自愿刷题 / 计次模式答错不累计加练
+        if (!correct && !voluntary && mode != "count" && extraEnabled) {
             var wrong = number("wrong_progress") + 1
             if (wrong >= rules.getInt("wrongThreshold")) {
                 val extra = rules.getLong("extraQuestions")
@@ -184,17 +228,25 @@ internal fun LearningEngine.answerImpl(input: JSONObject, verdict: Boolean?, qua
         if (mode == "streak" && !correct && !wasExtra) round.put("earnedMs", 0)
         if (!wasExtra || mode == "practice") {
             round.put("answered", round.getInt("answered") + 1)
-            if (correct) round.put("correct", round.getInt("correct") + 1)
+            if (correct) {
+                round.put("correct", round.getInt("correct") + 1)
+                pointsEarned += PointsSync.earnForAnswer(store, question.optInt("difficulty", 2))
+            }
             round.put("streak", if (correct) round.getInt("streak") + 1 else 0)
             if (correct && rules.optBoolean("difficultyRewardEnabled")) {
                 val minutes = rules.getJSONObject("difficultyRewards").getDouble(question.optInt("difficulty", 2).toString())
                 round.put("earnedMs", round.getLong("earnedMs") + (minutes * 60000).toLong())
             }
         }
+        val wrongAnswer = if (correct) "" else formatChildWrongAnswer(question, input)
         store.recordProgress(question.getString("id"), quality ?: if (correct) 4 else 1)
-        store.answered(question.getString("id"), correct)
-        store.logEvent("answer", JSONObject().put("qid", question.getString("id")).put("correct", correct)
-            .put("difficulty", question.optInt("difficulty", 2)).put("extra", wasExtra).put("mode", mode))
+        store.answered(question.getString("id"), correct, wrongAnswer = wrongAnswer)
+        store.logEvent(
+            "answer",
+            JSONObject().put("qid", question.getString("id")).put("correct", correct)
+                .put("difficulty", question.optInt("difficulty", 2)).put("extra", wasExtra).put("mode", mode)
+                .apply { if (wrongAnswer.isNotEmpty()) put("wrongAnswer", wrongAnswer) }
+        )
         val baseDone = LearningEngine.isBaseDone(round)
         val passed = mode in listOf("streak", "count") || round.getInt("correct") >= ceil(round.getInt("target") * rules.getDouble("passRatio")).toInt()
         val finished = mode != "practice" && baseDone && (!passed || !extraEnabled || number("extra_pool") == 0L)
@@ -218,6 +270,7 @@ internal fun LearningEngine.answerImpl(input: JSONObject, verdict: Boolean?, qua
                 val budget = time.dailyLimit(limitConfig(store.config())) - number("used_ms") - number("credit_ms") - freeBalance()
                 grant = min(requested, budget.coerceAtLeast(0))
                 put("credit_ms", number("credit_ms") + grant)
+                pointsEarned += PointsSync.earnForPass(store)
                 store.logEvent("quiz_pass", JSONObject().put("roundId", round.getString("id")).put("minutes", grant / 60000.0))
             }
             store.logEvent("quiz", JSONObject().put("native", true).put("voluntary", voluntary)
@@ -252,9 +305,18 @@ internal fun LearningEngine.answerImpl(input: JSONObject, verdict: Boolean?, qua
             time.deadline("feedback_deadline", rules.optInt("wrongReviewSeconds") * 1000L)
             saveHeldFeedback(result, question)
         }
+        result.put("pointsEarned", pointsEarned)
+        if (pointsEarned > 0) pointsToKick = true
         result.put("status", status()).put("study", store.studySummary())
         store.set("last_answer", JSONObject().put("nonce", input.getString("nonce")).put("result", result).toString())
+        answeredEvent = JSONObject().put("qid", question.getString("id")).put("type", type)
+            .put("correct", correct).put("finished", finished).put("passed", finished && passed)
         db.setTransactionSuccessful()
         return result
-    } finally { db.endTransaction(); publishNavigation() }
+    } finally {
+        db.endTransaction()
+        publishNavigation()
+        answeredEvent?.let { RuntimeManager.notifyEvent("answer_submitted", it.toString()) }
+        if (pointsToKick) PointsSync.kick(store)
+    }
 }

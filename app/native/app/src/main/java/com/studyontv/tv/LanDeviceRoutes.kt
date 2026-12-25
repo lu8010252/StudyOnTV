@@ -16,6 +16,9 @@ internal fun LanServer.registerDeviceRoutes() {
             .put("app", "StudyOnTV")
             .put("id", Prefs.deviceId(context))
             .put("version", BuildConfig.VERSION_NAME)
+            .put("runtimeVersion", RuntimeManager.activeVersion())
+            .put("runtimeCode", RuntimeManager.activeCode())
+            .put("runtimeSource", RuntimeManager.activeSourceLabel())
             .put("name", Prefs.deviceName(context))
             .put("ip", localIp() ?: "")
             .put("port", boundPort)
@@ -29,7 +32,8 @@ internal fun LanServer.registerDeviceRoutes() {
         val name = ctx.path.removePrefix(MediaStore.PREFIX)
         val mediaEtag = "\"$name\""
         if (MediaStore.isValidName(name) && ctx.headers["if-none-match"] == mediaEtag && File(store.mediaDir, name).isFile) {
-            return@prefixGet reply(ctx.out, 304, null, null, mapOf("ETag" to mediaEtag, "Cache-Control" to "public, max-age=31536000, immutable"), ctx.headers["origin"])
+            val cachedMime = if (name.endsWith(".svg")) "image/svg+xml" else ""
+            return@prefixGet reply(ctx.out, 304, null, null, MediaStore.mediaResponseHeaders(cachedMime, mediaEtag), ctx.headers["origin"])
         }
         val (bytes, mime) = MediaStore.readMedia(store.mediaDir, name)
             ?: return@prefixGet reply(ctx.out, 404, "text/plain; charset=utf-8", "404".toByteArray(), origin = ctx.headers["origin"])
@@ -38,28 +42,49 @@ internal fun LanServer.registerDeviceRoutes() {
             200,
             mime,
             bytes,
-            mapOf("Cache-Control" to "public, max-age=31536000, immutable", "ETag" to mediaEtag),
+            MediaStore.mediaResponseHeaders(mime, mediaEtag),
             ctx.headers["origin"]
         )
     }
     router.get("/api/apps") { ctx ->
         val pm = context.packageManager
-        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val queries = listOf(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+        )
         val seen = HashSet<String>()
-        val items = pm.queryIntentActivities(main, 0).asSequence()
-            .mapNotNull { info ->
-                val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-                if (pkg == context.packageName || !seen.add(pkg)) return@mapNotNull null
-                pkg to info.loadLabel(pm).toString().trim().take(60)
+        val entries = ArrayList<Pair<String, String>>()
+        for (intent in queries) {
+            for (info in pm.queryIntentActivities(intent, 0)) {
+                val pkg = info.activityInfo?.packageName ?: continue
+                if (pkg == context.packageName || !seen.add(pkg)) continue
+                entries.add(pkg to info.loadLabel(pm).toString().trim().take(60))
             }
+        }
+        // 电视端内置直播 / IPTV / HDMI 信号源服务不一定有桌面图标，一并纳入可选列表
+        for (svc in pm.queryIntentServices(Intent("android.media.tv.TvInputService"), 0)) {
+            val pkg = svc.serviceInfo?.packageName ?: continue
+            if (pkg == context.packageName || !seen.add(pkg)) continue
+            val label = svc.loadLabel(pm)?.toString()?.trim().orEmpty().take(60)
+                .ifEmpty { AppAccessPolicy.appLabel(context, pkg).take(60) }
+            entries.add(pkg to label)
+        }
+        // 补入当前及最近识别到的真实前台应用，覆盖无图标运营商 IPTV 与厂商信号源播放器
+        for (pkg in listOfNotNull(Foreground.current(context), Foreground.lastReal(), GateService.rememberedActive())) {
+            if (pkg == context.packageName || Foreground.isLauncher(pkg) || Foreground.isTransient(pkg) ||
+                SystemSettingsGuard.isSettings(context, pkg) || !seen.add(pkg)
+            ) continue
+            entries.add(pkg to AppAccessPolicy.appLabel(context, pkg).take(60))
+        }
+        val items = entries
             .sortedBy { it.second }
             .take(500)
             .map { (pkg, label) -> JSONObject().put("package", pkg).put("name", label.ifEmpty { pkg }) }
-            .toList()
         json(ctx, 200, JSONObject().put("items", JSONArray(items)))
     }
     router.post("/api/system-settings") { ctx ->
-        json(ctx, 200, JSONObject().put("ok", DeviceBridge.openSystemSettings(context)))
+        val target = try { JSONObject(ctx.body.ifEmpty { "{}" }).optString("target", "").trim() } catch (_: Exception) { "" }
+        json(ctx, 200, JSONObject().put("ok", DeviceBridge.openSystemSettings(context, target)))
     }
     router.post("/api/password") { ctx ->
         val input = JSONObject(ctx.body)
@@ -100,8 +125,28 @@ internal fun LanServer.registerDeviceRoutes() {
         }
         val status = DeviceRuntime.learning.remote(action, input.optInt("minutes"),
             if (parent) "panel" else "integration", untilShutdown)
+        UsageTelemetrySummary.record(store, "remote_$action")
         GateService.refreshNow()
         json(ctx, 200, JSONObject().put("learning", status))
+    }
+    router.post("/api/reminder") { ctx ->
+        val parent = ctx.parent
+        val control = ctx.integration?.control == true
+        if (!parent && !control) return@post json(ctx, 403, err("forbidden").put("message", "请先用管理密码登录"))
+        val input = JSONObject(ctx.body.ifEmpty { "{}" })
+        val req = ReminderOverlay.normalizeRequest(
+            input.optString("message"),
+            if (input.has("durationSeconds")) input.optInt("durationSeconds") else null
+        )
+        val speak = input.optBoolean("speak", false)
+        val shownVia = GateService.showReminder(context, req.message, req.durationSeconds)
+        if (speak) {
+            try { SpeechReader.read(context, req.message) } catch (_: Exception) { }
+        }
+        UsageTelemetrySummary.record(store, "remote_reminder")
+        Diag.info("Reminder", "shown via=$shownVia duration=${req.durationSeconds}s speak=$speak len=${req.message.length}")
+        json(ctx, 200, JSONObject().put("ok", true).put("shownVia", shownVia)
+            .put("message", req.message).put("durationSeconds", req.durationSeconds).put("speak", speak))
     }
     router.get("/api/integration") { ctx -> json(ctx, 200, IntegrationAuth.state(context)) }
     router.post("/api/integration") { ctx ->
@@ -138,7 +183,9 @@ internal fun LanServer.registerDeviceRoutes() {
     router.get("/api/device") { ctx ->
         val clock = store.clockReading()
         json(ctx, 200, JSONObject().put("name", Prefs.deviceName(context))
-            .put("version", BuildConfig.VERSION_NAME).put("flavor", BuildConfig.FLAVOR).put("localOnly", LocalOnlyGuard.enabled).put("ip", localIp() ?: "").put("port", boundPort)
+            .put("version", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE)
+            .put("runtimeVersion", RuntimeManager.activeVersion()).put("runtimeCode", RuntimeManager.activeCode()).put("runtimeSource", RuntimeManager.activeSourceLabel())
+            .put("flavor", BuildConfig.FLAVOR).put("localOnly", LocalOnlyGuard.enabled).put("ip", localIp() ?: "").put("port", boundPort)
             .put("language", Prefs.language(context)).put("locale", AppLocale.effectiveCode(context))
             .put("uninstallProtected", UninstallGuard.active(context)).put("deviceOwner", UninstallGuard.owner(context))
             .put("launcherHidden", LauncherIcon.hidden(context)).put("desktop", DesktopMode.state(context)).put("autostart", Watchdog.report(context)).put("monitor", GateService.diagnostics(context))
@@ -198,10 +245,17 @@ internal fun LanServer.registerDeviceRoutes() {
         val hidden = LauncherIcon.setHidden(context, JSONObject(ctx.body).optBoolean("hidden"))
         json(ctx, 200, JSONObject().put("ok", true).put("launcherHidden", hidden))
     }
+    router.put("/api/device/adb-heal") { ctx ->
+        val enabled = JSONObject(ctx.body.ifEmpty { "{}" }).optBoolean("enabled", false)
+        Prefs.setAutoHealAdb(context, enabled)
+        if (enabled) GuardSync.healAdbIfEnabled(context)
+        json(ctx, 200, JSONObject().put("ok", true).put("autoHealAdb", enabled).put("usbDebugging", KeepAlive.usbDebugging(context)))
+    }
     router.put("/api/device") { ctx ->
         val name = JSONObject(ctx.body).optString("name").trim()
         require(name.length in 1..32) { "设备名称需要 1–32 个字" }
         Prefs.setDeviceName(context, name)
+        MdnsDiscovery.refreshRegistration()
         json(ctx, 200, JSONObject().put("ok", true).put("name", name))
     }
 }

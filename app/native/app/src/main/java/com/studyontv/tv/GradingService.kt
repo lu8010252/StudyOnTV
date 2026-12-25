@@ -1,5 +1,6 @@
 package com.studyontv.tv
 
+import com.studyontv.host.AiPromptRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
@@ -13,21 +14,8 @@ object GradingService {
     private val pool = Executors.newFixedThreadPool(2)
     private val running = mutableSetOf<String>()
 
-    /** 常用 OpenAI 兼容服务商。模型名会变化，面板里可以“获取模型列表”后选择 */
-    fun providers(): JSONArray = JSONArray().apply {
-        fun p(id: String, name: String, base: String, model: String, vision: String = "", note: String = "", keyUrl: String = "") = put(JSONObject()
-            .put("id", id).put("name", name).put("baseUrl", base).put("model", model).put("visionModel", vision).put("note", note).put("keyUrl", keyUrl))
-        p("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash", "deepseek-flash", "性价比高，支持文字与手写图片（开启“模型支持图像”）", "https://platform.deepseek.com/api_keys")
-        p("dashscope", "阿里云百炼（通义千问）", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash", "qwen3.8-flash", "", "https://bailian.console.aliyun.com/?apiKey=1")
-        p("zhipu", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4.7-flash", "glm-4.6v-flash", "有免费模型", "https://open.bigmodel.cn/usercenter/apikeys")
-        p("moonshot", "月之暗面 Kimi", "https://api.moonshot.cn/v1", "kimi-k3.1-pro", "kimi-k3.1-pro", "", "https://platform.moonshot.cn/console/api-keys")
-        p("siliconflow", "硅基流动", "https://api.siliconflow.cn/v1", "Qwen/Qwen3-8B", "Qwen/Qwen3-VL-8B-Instruct", "", "https://cloud.siliconflow.cn/account/ak")
-        p("volcengine", "火山方舟（豆包）", "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-1-lite-260915", "doubao-seed-2-1-lite-260915", "模型名填写模型 ID（如 doubao-seed-2-1-lite-260915）；也兼容推理接入点 ID", "https://console.volcengine.com/ark")
-        p("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-6-luna", "openai/gpt-6-luna", "", "https://openrouter.ai/keys")
-        p("openai", "OpenAI", "https://api.openai.com/v1", "gpt-6-luna", "gpt-6-luna", "", "https://platform.openai.com/api-keys")
-        p("ollama", "本地 Ollama / LM Studio", "http://192.168.1.10:11434/v1", "qwen3:8b", "qwen3-vl:8b", "局域网内的电脑，地址改成那台电脑的 IP；无需 API Key")
-        p("custom", "自定义（OpenAI 兼容）", "", "", "")
-    }
+    /** 常用 OpenAI 兼容服务商列表，由热更内核提供以便随模型更迭热更新。 */
+    fun providers(): JSONArray = JSONArray(RuntimeManager.withFallback { it.protocols.aiProvidersJson() })
 
     fun settings(store: LocalStore, includeKey: Boolean = false): JSONObject {
         val result = JSONObject().put("mode", "manual").put("provider", "deepseek").put("endpoint", "https://api.deepseek.com/v1")
@@ -168,38 +156,25 @@ object GradingService {
         val difficulty = input.optString("difficulty", "mixed")
         val extra = input.optString("extra").trim().take(300)
         val withTip = if (weakSamples.isNotEmpty()) true else input.optBoolean("withTip", true)
-        val labels = mapOf("single" to "单选", "multiple" to "多选", "boolean" to "判断", "text" to "填空", "subjective" to "主观题")
-        val system = """你是认真出题的中小学老师。只返回 JSON，不要 Markdown 代码块，不要解释。
-格式：{\"items\":[{\"type\":\"single\",\"q\":\"题干\",\"a\":[\"选项\",\"选项\"],\"k\":1,\"difficulty\":2,\"tip\":\"解析\"}]}
-type 只能是：single（单选，答案用 k 表示正确选项下标）、multiple（多选，用 correctIndices 数组）、boolean（判断，a 固定为 [\"正确\",\"错误\"]，k 为 0 或 1）、text（填空，用 answers 数组给出可接受答案）、subjective（主观题，用 modelAnswer 和 rubric）。
-每题必须有 q、type、difficulty（1-5）和完整答案；解析放在 tip，没有就填空字符串。题干和选项不要使用 HTML。
-涉及数学、物理、化学公式时，优先使用标准 LaTeX 语法（行内公式用 $...$，独立公式用 $$...$$，JSON 字符串中反斜杠需双写如 \\frac{1}{2}）；填空题 answers 仍给出学生可直接键入的纯文本答案（如 "1/2"、"3"）。"""
-
-        val weakPrompt = if (weakSamples.isEmpty()) "" else buildString {
-            append("\n以下是孩子近期出错的原题样本，请深入识别每题背后的核心概念与易错陷阱，")
-            append("生成【举一反三同考点变式巩固题】：严禁照抄原题题干或数字，必须换用全新数字、情境或逆向问法检验同一知识点，并在 tip 中写出简明分步解析：\n")
-            weakSamples.forEachIndexed { idx, w ->
-                val qText = w.optString("q").replace(Regex("\\s+"), " ").trim().take(180)
-                val tipText = w.optString("tip").replace(Regex("\\s+"), " ").trim().take(100)
-                append("${idx + 1}. 错题：").append(qText)
-                if (tipText.isNotEmpty()) append("（原题解析：").append(tipText).append("）")
-                append('\n')
-            }
+        val weakPairs = weakSamples.map { w ->
+            w.optString("q").replace(Regex("\\s+"), " ").trim().take(180) to
+                w.optString("tip").replace(Regex("\\s+"), " ").trim().take(100)
         }
-
-        val difficultyDesc = if (difficulty == "mixed") "由易到难混合" else "$difficulty 星"
-        val scopeHint = listOfNotNull(
-            subject.takeIf { it.isNotEmpty() }?.let { "科目：$it" },
-            level.takeIf { it.isNotEmpty() }?.let { "年级：$it" }
-        ).joinToString("，")
-
-        val userContent = "请出 $count 道题，范围：$topic。" +
-            (if (scopeHint.isNotEmpty()) "$scopeHint。" else "") +
-            "题型：${asked.joinToString("、") { labels[it] ?: it }}。难度：$difficultyDesc。" +
-            (if (extra.isNotEmpty()) "额外要求：$extra。" else "") +
-            (if (!withTip) "不需要写解析。" else "每题附清晰易懂的解析。") +
-            weakPrompt +
-            "只返回 JSON。"
+        val (system, userContent) = RuntimeManager.withFallback {
+            it.protocols.aiGeneratePrompts(
+                AiPromptRequest(
+                    count = count,
+                    topic = topic,
+                    subject = subject,
+                    level = level,
+                    types = asked,
+                    difficulty = difficulty,
+                    extra = extra,
+                    withTip = withTip,
+                    weakQuestions = weakPairs
+                )
+            )
+        }
 
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", system))

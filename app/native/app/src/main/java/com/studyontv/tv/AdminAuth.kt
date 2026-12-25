@@ -13,9 +13,18 @@ object AdminAuth {
     private val jvmStartNano = System.nanoTime()
     @Volatile private var blockedUntilMono = 0L
     val deviceToken: String = randomToken()
+    /** 仅限同进程回环 127.0.0.1 使用的随机内存家长令牌，供已验签热更内核调用 localApi，永不落盘。 */
+    internal val internalParentToken: String = randomToken()
 
-    private const val SESSION_TTL_MS = 12L * 60 * 60 * 1000L
-    private const val REMEMBER_MS = 30L * 24 * 60 * 60 * 1000L
+    internal fun isInternalParentToken(token: String?): Boolean {
+        val raw = token?.trim().orEmpty()
+        if (raw.isEmpty()) return false
+        return MessageDigest.isEqual(
+            raw.toByteArray(Charsets.UTF_8),
+            internalParentToken.toByteArray(Charsets.UTF_8)
+        )
+    }
+
     private const val MAX_LOCKOUT_MS = 300_000L
 
     /**
@@ -27,13 +36,15 @@ object AdminAuth {
         return if (elapsed > 0L) elapsed else ((System.nanoTime() - jvmStartNano) / 1_000_000L) + 1_000L
     }
 
-    /** 累计连续输错次数对应的锁定冷却时长：第 5 次 60s、第 10 次 120s、第 15 次及以后每 5 次 300s。 */
-    internal fun lockoutDurationMs(cumulativeFailures: Int): Long = when {
-        cumulativeFailures < 5 || cumulativeFailures % 5 != 0 -> 0L
-        cumulativeFailures == 5 -> 60_000L
-        cumulativeFailures == 10 -> 120_000L
-        else -> MAX_LOCKOUT_MS
-    }
+    /** 累计连续输错次数对应的锁定冷却时长：默认第 5 次 60s、第 10 次 120s、第 15 次及以后每 5 次 300s，支持热更调整。 */
+    internal fun lockoutDurationMs(cumulativeFailures: Int): Long =
+        RuntimeManager.withFallback { it.lan.lockoutDurationMs(cumulativeFailures) }
+
+    internal fun sessionTtlMs(remember: Boolean): Long =
+        RuntimeManager.withFallback { it.lan.sessionTtlMs(remember) }.coerceAtLeast(60_000L)
+
+    internal fun validatePasswordFormat(value: String): String? =
+        RuntimeManager.withFallback { it.lan.validatePassword(value) }
 
     private fun randomToken(): String = ByteArray(32).also { random.nextBytes(it) }
         .joinToString("") { "%02x".format(it) }
@@ -47,7 +58,7 @@ object AdminAuth {
 
     @Synchronized
     fun setPassword(context: Context, value: String) {
-        require(value.length in 6..64) { "管理密码需要 6–64 位" }
+        validatePasswordFormat(value)?.let { throw IllegalArgumentException(it) }
         val salt = ByteArray(16).also { random.nextBytes(it) }
         prefs(context).edit()
             .putString("salt", MediaStore.encodeBase64(salt))
@@ -65,7 +76,7 @@ object AdminAuth {
         val persistedUntil = p.getLong("blocked_until", 0L)
         // 重启后若 persistedUntil 来自上次开机（剩余时间远超最大锁定时长 300s），忽略残留值防止误锁数小时
         val persistedActive = (persistedUntil - nowMono) in 1..MAX_LOCKOUT_MS
-        if (!configured(context) || value.length !in 6..64 || nowMono < blockedUntilMono || persistedActive) {
+        if (!configured(context) || validatePasswordFormat(value) != null || nowMono < blockedUntilMono || persistedActive) {
             return false
         }
         val salt = MediaStore.decodeBase64(p.getString("salt", "") ?: "")
@@ -90,14 +101,16 @@ object AdminAuth {
         val nowMono = monotonicMs()
         sessions.entries.removeAll { it.value <= nowMono }
         val token = randomToken()
-        sessions[token] = nowMono + SESSION_TTL_MS
+        sessions[token] = nowMono + sessionTtlMs(remember = false)
         if (remember) {
             val ctx = context ?: try { DeviceRuntime.appContext } catch (_: Throwable) { null }
             if (ctx != null) {
                 val saved = remembered(ctx)
-                saved.put(digest(token), System.currentTimeMillis() + REMEMBER_MS)
+                val rememberTtl = sessionTtlMs(remember = true)
+                val maxSaved = RuntimeManager.withFallback { it.lan.maxRememberedSessions() }.coerceIn(1, 32)
+                saved.put(digest(token), System.currentTimeMillis() + rememberTtl)
                 val keys = saved.keys().asSequence().toList().sortedBy { saved.optLong(it) }
-                keys.take((keys.size - 8).coerceAtLeast(0)).forEach { saved.remove(it) }
+                keys.take((keys.size - maxSaved).coerceAtLeast(0)).forEach { saved.remove(it) }
                 prefs(ctx).edit().putString("remembered", saved.toString()).commit()
             }
         }
@@ -130,9 +143,12 @@ object AdminAuth {
 
     @Volatile private var verifiedAt = 0L
 
-    /** 刚在本机设置或验证过密码（2 分钟内）：从权限引导页进入家长设置时不必再输一次 */
+    /** 刚在本机设置或验证过密码（默认 2 分钟内，支持热更调整）：从权限引导页进入家长设置时不必再输一次 */
     fun markVerified() { verifiedAt = monotonicMs() }
-    fun recentlyVerified(): Boolean = verifiedAt > 0 && monotonicMs() - verifiedAt < 120_000L
+    fun recentlyVerified(): Boolean {
+        val windowMs = RuntimeManager.withFallback { it.lan.recentlyVerifiedWindowMs() }.coerceAtLeast(0L)
+        return verifiedAt > 0 && monotonicMs() - verifiedAt < windowMs
+    }
 
     @Synchronized
     fun valid(token: String?): Boolean {

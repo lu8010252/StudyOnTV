@@ -8,14 +8,17 @@ internal fun LanServer.registerQuestionRoutes() {
     router.post("/api/questions/generate") { ctx ->
         val input = try { JSONObject(ctx.body.ifEmpty { "{}" }) } catch (_: Exception) { return@post json(ctx, 200, err("bad_json")) }
         try {
-            json(ctx, 200, GradingService.generateQuestions(store, input))
+            val generated = GradingService.generateQuestions(store, input)
+            UsageTelemetrySummary.record(store, "bank_ai_generate")
+            json(ctx, 200, generated)
         } catch (e: Exception) {
             json(ctx, 200, err("generate_failed").put("message", e.message ?: "生成失败，请稍后重试"))
         }
     }
     router.get("/api/questions") { ctx ->
         val q = ctx.query
-        val all = q["all"] == "1" || q["enabledOnly"] == "false"
+        val pausedOnly = q["pausedOnly"] == "1" || q["status"] == "paused"
+        val all = pausedOnly || q["all"] == "1" || q["enabledOnly"] == "false"
         val answerStatus = when {
             q["answerStatus"] == "mastered" -> QuestionAnswerStatus.MASTERED
             q["wrong"] == "1" -> QuestionAnswerStatus.WRONG
@@ -25,7 +28,7 @@ internal fun LanServer.registerQuestionRoutes() {
         json(ctx, 200, store.questionPage(
             subject = q["subject"], level = q["level"], bank = q["bank"], search = q["search"],
             type = q["type"], difficulty = q["difficulty"]?.toIntOrNull(),
-            answerStatus = answerStatus, enabledOnly = !all,
+            answerStatus = answerStatus, enabledOnly = !all, pausedOnly = pausedOnly,
             sortBy = q["sort"] ?: "random",
             limit = q["limit"]?.toIntOrNull() ?: 500,
             offset = q["offset"]?.toIntOrNull() ?: 0,
@@ -36,8 +39,17 @@ internal fun LanServer.registerQuestionRoutes() {
         json(ctx, 200, store.questionMeta())
     }
     router.get("/api/coverage") { ctx ->
-        val gradeSubjects = LocalStore.parseGradeSubjects(store.config().optJSONObject("gradeSubjects"))
-        json(ctx, 200, store.coverage(ctx.query["sample"]?.toIntOrNull()?.coerceIn(1, 100) ?: 20, gradeSubjects = gradeSubjects))
+        val config = store.config()
+        val gradeSubjects = LocalStore.parseGradeSubjects(config.optJSONObject("gradeSubjects"))
+        val selectedBanks = scopeValues(config, "quizBanks")
+        val banks = if (store.hasQuestionsInBanks(selectedBanks)) selectedBanks else emptyList()
+        json(ctx, 200, store.coverage(
+            ctx.query["sample"]?.toIntOrNull()?.coerceIn(1, 100) ?: 20,
+            gradeSubjects = gradeSubjects,
+            subjects = scopeValues(config, "quizSubjects"),
+            levels = scopeValues(config, "quizLevels"),
+            banks = banks
+        ))
     }
     router.get("/api/wrong-questions") { ctx ->
         val q = ctx.query
@@ -45,7 +57,8 @@ internal fun LanServer.registerQuestionRoutes() {
             subject = q["subject"],
             level = q["level"],
             bank = q["bank"],
-            q = q["q"]
+            q = q["q"],
+            scope = q["scope"] ?: "current"
         ))
     }
     router.post("/api/wrong-questions/master") { ctx ->
@@ -61,6 +74,7 @@ internal fun LanServer.registerQuestionRoutes() {
         val idsArr = input.optJSONArray("ids") ?: JSONArray()
         val ids = (0 until idsArr.length()).map { idsArr.optString(it) }.filter { it.isNotBlank() }
         val result = DeviceRuntime.learning.addWrongToExtraPool(ids)
+        if (ids.isNotEmpty()) UsageTelemetrySummary.record(store, "wrong_extra_add")
         GateService.refreshNow()
         json(ctx, 200, result)
     }
@@ -71,19 +85,47 @@ internal fun LanServer.registerQuestionRoutes() {
     }
     router.post("/api/questions/pause") { ctx ->
         val input = JSONObject(ctx.body)
-        val ids = input.getJSONArray("ids")
-        val enabled = input.optBoolean("enabled", false)
-        require(ids.length() in 1..50000) { "请选择题目" }
-        val updated = DeviceRuntime.learning.setQuestionsEnabled(
-            (0 until ids.length()).map { ids.getString(it) }, enabled, ctx.query["expectedChild"]
+        val allPaused = input.optBoolean("allPaused", false)
+        val enabled = input.optBoolean("enabled", allPaused)
+        val idList = if (allPaused) {
+            val answerStatus = when {
+                input.optString("answerStatus") == "mastered" -> QuestionAnswerStatus.MASTERED
+                input.optString("answerStatus") == "wrong" || input.optBoolean("wrong", false) -> QuestionAnswerStatus.WRONG
+                else -> QuestionAnswerStatus.ALL
+            }
+            val matched = store.questionPage(
+                subject = input.optString("subject").ifBlank { null },
+                level = input.optString("level").ifBlank { null },
+                bank = input.optString("bank").ifBlank { null },
+                search = input.optString("search").ifBlank { null },
+                type = input.optString("type").ifBlank { null },
+                difficulty = input.optString("difficulty").toIntOrNull(),
+                answerStatus = answerStatus,
+                enabledOnly = false,
+                pausedOnly = true,
+                sortBy = "newest",
+                limit = 50000,
+                offset = 0,
+                inlineMedia = false,
+                child = store.activeChild()
+            ).optJSONArray("items") ?: JSONArray()
+            (0 until matched.length()).mapNotNull { matched.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotEmpty() } }
+        } else {
+            val ids = input.getJSONArray("ids")
+            require(ids.length() in 1..50000) { "请选择题目" }
+            (0 until ids.length()).map { ids.getString(it) }
+        }
+        val updated = if (idList.isEmpty()) 0 else DeviceRuntime.learning.setQuestionsEnabled(
+            idList, enabled, ctx.query["expectedChild"]
         )
-        GateService.refreshNow()
+        if (updated > 0) GateService.refreshNow()
         json(ctx, 200, JSONObject().put("ok", true).put("updated", updated))
     }
     router.post("/api/questions") { ctx ->
         val payload = try { JSONObject(ctx.body) } catch (_: Exception) { return@post json(ctx, 200, err("bad_json")) }
         if (payload.has("items")) {
             val result = store.importQuestions(payload.getJSONArray("items"), payload.optBoolean("skipDuplicates"))
+            if (result.optInt("added") > 0) UsageTelemetrySummary.record(store, "bank_import")
             return@post json(ctx, 200, JSONObject().put("ok", true)
                 .put("added", result.getInt("added")).put("skipped", result.getInt("skipped")))
         }
@@ -108,6 +150,7 @@ internal fun LanServer.registerQuestionRoutes() {
     }
     router.post("/api/banks/fetch") { ctx ->
         val payload = JSONObject(ctx.body.ifEmpty { "{}" })
+        UsageTelemetrySummary.record(store, "bank_market_fetch")
         json(ctx, 200, JSONObject().put("ok", true).put("data", BankMarket.json(payload.optString("url"))))
     }
     router.post("/api/bank-automation/sync") { ctx ->
@@ -128,8 +171,10 @@ internal fun LanServer.registerQuestionRoutes() {
         json(ctx, 200, JSONObject().put("deleted", deleted))
     }
     router.post("/api/questions/delete") { ctx ->
-        val ids = JSONObject(ctx.body).getJSONArray("ids")
-        require(ids.length() in 1..50000) { "请选择要删除的题目" }
+        val body = ctx.body.trim()
+        require(body.isNotEmpty()) { "请选择要删除的题目" }
+        val ids = try { JSONObject(body).optJSONArray("ids") } catch (_: Exception) { null }
+        require(ids != null && ids.length() in 1..50000) { "请选择要删除的题目" }
         val deleted = DeviceRuntime.learning.deleteQuestions(
             (0 until ids.length()).map { ids.getString(it) }, ctx.query["expectedChild"]
         )
