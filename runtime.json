@@ -1,0 +1,16 @@
+{
+  "runtimeVersion": "1.4.19",
+  "runtimeCode": 27,
+  "minHostApi": 5,
+  "maxHostApi": 5,
+  "notes": "StudyOnTV Runtime v1.4.19\n\n- 修复手机浏览器打开后台导入题库或恢复备份时因系统 MIME 识别异常导致 .json / .docx 文件发灰无法选中的问题\n- 导入文档新增二进制文件校验，误选图片或压缩包时明确提示格式不支持",
+  "publishedAt": "2026-12-25T13:09:35.547Z",
+  "apk": {
+    "name": "StudyOnTV-Runtime-v1.4.19.apk",
+    "url": "https://raw.githubusercontent.com/chadyi/StudyOnTV/58e9743e8d6f6f8678d638e3ede0c812a5e33908/StudyOnTV-Runtime-v1.4.19.apk",
+    "sha256": "09e4367ee608bdb338ab2fd62371f237fcb1db5a131a6b60161f8bf2976e02d5",
+    "size": 2190832,
+    "pgyerUrl": "https://www.pgyer.com/studyontvruntime",
+    "pgyerAppKey": "e15bb53f548ca68a5375c88b84933048"
+  }
+}

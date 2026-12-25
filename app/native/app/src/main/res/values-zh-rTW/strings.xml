@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">題了個題</string>
-    <string name="app_name_tv">題了個題 · TV</string>
     <string name="navigation_unavailable">目前暫時無法使用</string>
     <string name="accessibility_label">StudyOnTV 螢幕時間守護</string>
     <string name="notification_listener_label">題了個題 · 背景恢復（不讀取通知）</string>

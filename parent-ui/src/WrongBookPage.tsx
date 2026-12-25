@@ -1,21 +1,16 @@
+import { Segmented } from '@/components/ui/segmented';
 import { t } from '@/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  BookCheck,
-  BookX,
-  CheckCircle2,
-  LoaderCircle,
-  PlusCircle,
-  Search,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import { LoaderCircle, Search, X } from 'lucide-react';
+import { LoadingState } from '@/components/ui/loading-state';
 import { toast } from 'sonner';
 import { api } from './api';
 import { useViewPref } from './lib/view-prefs';
+import type { WrongScope } from './lib/wrong-export';
 import { ClearExtraPoolButton } from './components/ClearExtraPoolButton';
 import { FilterSelect } from './components/bank/shared';
+import WrongExtractBar from './components/wrong-book/WrongExtractBar';
 import WrongQuestionCard, { type WrongQuestionItem } from './components/wrong-book/WrongQuestionCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -29,19 +24,52 @@ interface WrongQuestionsResponse {
   extraQueueIds: string[];
 }
 
-export default function WrongBookPage({ sessionId, state }: { sessionId: number; state?: any }) {
+export interface WrongJumpPreset {
+  subject?: string;
+  scope?: WrongScope;
+  seq: number;
+}
+
+export default function WrongBookPage({
+  sessionId,
+  state,
+  initialPreset,
+  onPresetApplied,
+}: {
+  sessionId: number;
+  state?: any;
+  initialPreset?: WrongJumpPreset | null;
+  onPresetApplied?: () => void;
+}) {
   const client = useQueryClient();
   const [filter, setFilter] = useViewPref('wrongbook.filter', {
     subject: '__all__',
     level: '__all__',
     keyword: '',
+    scope: 'current' as WrongScope,
   });
   const { subject, level, keyword } = filter;
+  const scope: WrongScope = filter.scope === 'ever' ? 'ever' : 'current';
   const setSubject = (next: string) => setFilter(prev => ({ ...prev, subject: next }));
   const setLevel = (next: string) => setFilter(prev => ({ ...prev, level: next }));
   const setKeyword = (next: string) => setFilter(prev => ({ ...prev, keyword: next }));
+  const setScope = (next: WrongScope) => setFilter(prev => ({ ...prev, scope: next }));
   const [debouncedKeyword, setDebouncedKeyword] = useState(() => keyword.trim());
   const [selected, setSelected] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!initialPreset) return;
+    setFilter(prev => ({
+      ...prev,
+      subject: initialPreset.subject ?? '__all__',
+      level: '__all__',
+      keyword: '',
+      scope: initialPreset.scope ?? 'current',
+    }));
+    setDebouncedKeyword('');
+    setSelected([]);
+    onPresetApplied?.();
+  }, [initialPreset?.seq]);
 
   useEffect(() => {
     const trimmed = keyword.trim();
@@ -57,23 +85,35 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
+    if (scope === 'ever') params.set('scope', 'ever');
     if (subject !== '__all__') params.set('subject', subject);
     if (level !== '__all__') params.set('level', level);
     if (debouncedKeyword) params.set('q', debouncedKeyword);
     const qs = params.toString();
     return qs ? `?${qs}` : '';
-  }, [subject, level, debouncedKeyword]);
+  }, [scope, subject, level, debouncedKeyword]);
 
+  const activeChild: string | undefined = state?.activeChild;
+  const activeChildName: string | undefined = useMemo(() => {
+    const list: any[] = Array.isArray(state?.children) ? state.children : [];
+    const hit = list.find(c => c.id === activeChild) || list.find(c => c.active);
+    return typeof hit?.name === 'string' ? hit.name : undefined;
+  }, [state?.children, activeChild]);
   const wrongQuery = useQuery<WrongQuestionsResponse>({
-    queryKey: ['wrong-questions', sessionId, subject, level, debouncedKeyword],
+    queryKey: ['wrong-questions', sessionId, activeChild, scope, subject, level, debouncedKeyword],
     queryFn: () => api(`/api/wrong-questions${queryString}`),
   });
+
+  // 切孩子时立刻清空勾选，避免跨孩把同名题 ID 误提交给新孩子
+  useEffect(() => {
+    setSelected([]);
+  }, [activeChild]);
 
   const items: WrongQuestionItem[] = wrongQuery.data?.items || [];
   const total = Number(wrongQuery.data?.total ?? items.length) || 0;
   const extraPool = Number(wrongQuery.data?.extraPool ?? state?.learning?.extraPool ?? 0) || 0;
   const extraQueueSet = useMemo(
-    () => new Set<string>(Array.isArray(wrongQuery.data?.extraQueueIds) ? wrongQuery.data.extraQueueIds : []),
+    () => new Set<string>(Array.isArray(wrongQuery.data?.extraQueueIds) ? wrongQuery.data?.extraQueueIds : []),
     [wrongQuery.data?.extraQueueIds],
   );
 
@@ -91,8 +131,11 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
     items.forEach(it => {
       if (it.subject) set.add(it.subject);
     });
-    return [['__all__', t('common.t014')], ...Array.from(set).map(s => [s, s] as [string, string])];
-  }, [bankMeta.data?.subjects, items]);
+    const out: [string, string][] = [['__all__', t('common.t014')]];
+    if (subject === '__uncategorized__') out.push(['__uncategorized__', t('bank.t318')]);
+    Array.from(set).forEach(s => out.push([s, s]));
+    return out;
+  }, [bankMeta.data?.subjects, items, subject]);
 
   const levelOptions = useMemo<[string, string][]>(() => {
     const set = new Set<string>(bankMeta.data?.levels || []);
@@ -162,9 +205,19 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
 
   return (
     <div className="space-y-3 pb-6">
-      <div className="rounded-2xl bg-card px-4 py-3 dark:border dark:border-border">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <div className="surface space-y-4 p-5">
+        <Segmented
+          stretch
+          label={t('wrong.t034')}
+          value={scope}
+          onChange={mode => {
+            setScope(mode);
+            setSelected([]);
+          }}
+          options={[['current', t('wrong.t035')], ['ever', t('wrong.t036')]] as const}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex items-center gap-4 text-sm">
             <span className="inline-flex items-baseline gap-1.5">
               <span className="text-xs text-muted-foreground">{t('common.t004')}</span>
               <span className="text-lg font-semibold tabular-nums">{total}</span>
@@ -172,30 +225,25 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
             <span className="inline-flex items-baseline gap-1.5">
               <span className="text-xs text-muted-foreground">{t('wrong.t015')}</span>
               <span className="text-lg font-semibold tabular-nums">{extraPool}</span>
-              {extraQueueSet.size > 0 && (
-                <span className="text-[11px] text-muted-foreground tabular-nums">{t('wrong.t016')} {extraQueueSet.size}）
-                </span>
-              )}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            {extraPool > 0 && <ClearExtraPoolButton sessionId={sessionId} count={extraPool} />}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {extraPool > 0 && <ClearExtraPoolButton sessionId={sessionId} count={extraPool} variant="ghost" />}
             <Button
               type="button"
               size="sm"
-              className="h-8 text-xs"
               disabled={busy || items.length === 0 || unqueuedVisibleIds.length === 0}
               onClick={() => addExtra.mutate(unqueuedVisibleIds)}
             >
-              {addExtra.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles className="size-3.5" />}
+              {addExtra.isPending ? <LoaderCircle className="animate-spin" /> : null}
               {unqueuedVisibleIds.length === 0 && items.length > 0 ? t('wrong.t017') : t('wrong.t018')}
             </Button>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-9 min-w-[160px] flex-1 bg-card">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+        <InputGroup className="col-span-2 min-w-0 bg-card sm:min-w-[180px] sm:flex-1">
           <InputGroupAddon>
             <Search />
           </InputGroupAddon>
@@ -220,14 +268,22 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
             </InputGroupAddon>
           )}
         </InputGroup>
-        <div className="w-28 shrink-0">
+        <div className="min-w-0 sm:w-28 sm:shrink-0">
           <FilterSelect label={t('wrong.t021')} value={subject} onChange={setSubject} options={subjectOptions} />
         </div>
-        <div className="w-28 shrink-0">
+        <div className="min-w-0 sm:w-28 sm:shrink-0">
           <FilterSelect label={t('wrong.t022')} value={level} onChange={setLevel} options={levelOptions} />
         </div>
         {hasFilter && (
-          <Button type="button" size="sm" variant="ghost" className="h-9 px-2.5 text-xs" onClick={resetFilters}>{t('wrong.t023')}</Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="col-span-2 h-9 justify-self-end px-2.5 text-xs sm:shrink-0"
+            onClick={resetFilters}
+          >
+            {t('wrong.t023')}
+          </Button>
         )}
       </div>
 
@@ -245,30 +301,39 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 px-2.5 text-xs"
                 disabled={busy}
                 onClick={() => addExtra.mutate(selected)}
               >
-                <PlusCircle className="size-3.5" />{t('wrong.t007')}</Button>
+                {t('wrong.t007')}</Button>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 px-2.5 text-xs"
                 disabled={busy}
                 onClick={() => markMastered.mutate(selected)}
               >
-                <CheckCircle2 className="size-3.5" />{t('wrong.t008')}</Button>
+                {t('wrong.t008')}</Button>
             </div>
           )}
+          <WrongExtractBar
+            sessionId={sessionId}
+            items={items}
+            selectedIds={selected}
+            total={total}
+            scope={scope}
+            subject={subject}
+            level={level}
+            keyword={debouncedKeyword}
+            childName={activeChildName}
+            disabled={busy || wrongQuery.isLoading}
+          />
         </div>
       )}
 
       {wrongQuery.isLoading ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin" />{t('wrong.t026')}</div>
+        <LoadingState className="py-16">{t('wrong.t026')}</LoadingState>
       ) : wrongQuery.isError ? (
-        <Card className="py-10 text-center shadow-xs">
+        <Card className="py-10 text-center">
           <CardContent className="space-y-2">
             <p className="text-sm font-medium text-destructive">{t('wrong.t027')}</p>
             <p className="text-xs text-muted-foreground">
@@ -278,12 +343,12 @@ export default function WrongBookPage({ sessionId, state }: { sessionId: number;
           </CardContent>
         </Card>
       ) : items.length === 0 ? (
-        <Card className="py-12 text-center shadow-xs">
+        <Card className="py-12 text-center">
           <CardContent className="flex flex-col items-center gap-2.5">
             {hasFilter ? (
-              <BookX className="size-8 text-muted-foreground/60" />
+              null
             ) : (
-              <BookCheck className="size-8 text-emerald-500/80" />
+              null
             )}
             <p className="text-sm font-medium">
               {hasFilter ? t('wrong.t029') : t('wrong.t030')}

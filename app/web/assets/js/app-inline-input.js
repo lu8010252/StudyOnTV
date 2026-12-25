@@ -47,13 +47,21 @@
 
   function exportCanvas() {
     var canvas = $('inlineHandwriteCanvas');
-    if (!canvas || !strokes.length) {
-      if (state.draft) state.draft.drawing = '';
-      return;
-    }
+    if (!canvas || !strokes.length) return;
     try {
       if (state.draft) state.draft.drawing = canvas.toDataURL('image/png');
     } catch (e) {}
+  }
+
+  function syncDrawingPreview() {
+    var wrap = $('inlineDrawingWrap');
+    var preview = $('inlineDrawingPreview');
+    var show = !!(state.draft && state.draft.drawing && !state.draft.handwriteOpen);
+    if (preview) {
+      if (show) preview.src = state.draft.drawing;
+      preview.style.display = show ? '' : 'none';
+    }
+    if (wrap) wrap.style.display = show ? '' : 'none';
   }
 
   function pointFromEvent(canvas, event) {
@@ -105,24 +113,16 @@
     var input = $('writtenAnswer');
     var box = $('inlineHandwriteBox');
     var btn = $('handwriteToggleBtn');
-    var preview = $('inlineDrawingPreview');
     if (input) input.style.display = state.draft.handwriteOpen ? 'none' : '';
     if (box) box.style.display = state.draft.handwriteOpen ? '' : 'none';
     if (btn) btn.textContent = state.draft.handwriteOpen ? T('quiz.textInput') : T('quiz.handwriteInput');
     if (state.draft.handwriteOpen) {
-      if (preview) preview.style.display = 'none';
+      syncDrawingPreview();
       bindHandwriteCanvas();
       window.setTimeout(redrawCanvas, 0);
     } else {
       exportCanvas();
-      if (preview) {
-        if (state.draft.drawing) {
-          preview.src = state.draft.drawing;
-          preview.style.display = '';
-        } else {
-          preview.style.display = 'none';
-        }
-      }
+      syncDrawingPreview();
     }
   }
 
@@ -130,7 +130,8 @@
     if (!strokes.length) return;
     strokes.pop();
     redrawCanvas();
-    exportCanvas();
+    if (!strokes.length && state.draft) state.draft.drawing = '';
+    else exportCanvas();
   }
 
   function clearInlineHandwrite() {
@@ -138,8 +139,79 @@
     activeStroke = null;
     if (state.draft) state.draft.drawing = '';
     redrawCanvas();
-    var preview = $('inlineDrawingPreview');
-    if (preview) preview.style.display = 'none';
+    syncDrawingPreview();
+  }
+
+  function compressPhotoFile(file, done) {
+    var reader = new FileReader();
+    reader.onerror = function () { done(null); };
+    reader.onload = function () {
+      var img = new Image();
+      img.onerror = function () { done(null); };
+      img.onload = function () {
+        var w = img.naturalWidth || img.width || 0;
+        var h = img.naturalHeight || img.height || 0;
+        if (!w || !h) { done(null); return; }
+        var maxSide = 1600;
+        if (w > maxSide || h > maxSide) {
+          var ratio = Math.min(maxSide / w, maxSide / h);
+          w = Math.max(1, Math.round(w * ratio));
+          h = Math.max(1, Math.round(h * ratio));
+        }
+        var canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        var dataUrl = '';
+        try { dataUrl = canvas.toDataURL('image/jpeg', 0.82); } catch (e) {}
+        if (dataUrl && dataUrl.length > 1800000) {
+          try { dataUrl = canvas.toDataURL('image/jpeg', 0.65); } catch (e2) {}
+        }
+        done(dataUrl || null);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function bindPhotoInput() {
+    var input = $('photoAnswerInput');
+    if (!input || input._bound) return;
+    input._bound = true;
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      compressPhotoFile(file, function (dataUrl) {
+        if (!dataUrl) {
+          app.toast(T('quiz.photoFailed'));
+          return;
+        }
+        strokes = [];
+        activeStroke = null;
+        if (state.draft) {
+          state.draft.handwriteOpen = false;
+          state.draft.drawing = dataUrl;
+        }
+        var ta = $('writtenAnswer');
+        var box = $('inlineHandwriteBox');
+        var hwBtn = $('handwriteToggleBtn');
+        if (ta) ta.style.display = '';
+        if (box) box.style.display = 'none';
+        if (hwBtn) hwBtn.textContent = T('quiz.handwriteInput');
+        syncDrawingPreview();
+      });
+    });
+  }
+
+  function openPhotoInput() {
+    var input = $('photoAnswerInput');
+    if (!input) return;
+    bindPhotoInput();
+    try { input.click(); } catch (e) {}
   }
 
   function applyVoiceButton(status) {
@@ -249,4 +321,6 @@
   app.toggleInlineVoice = toggleInlineVoice;
   app.bindHandwriteCanvas = bindHandwriteCanvas;
   app.redrawInlineHandwrite = redrawCanvas;
+  app.bindPhotoInput = bindPhotoInput;
+  app.openPhotoInput = openPhotoInput;
 })();

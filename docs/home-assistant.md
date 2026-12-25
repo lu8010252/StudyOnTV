@@ -153,7 +153,7 @@ condition:
 
 除了上面的手工 REST 传感器外，仓库在 `integrations/home-assistant/custom_components/studyontv/` 下提供了原生的 Home Assistant 自定义集成（支持配置向导与中英文翻译，详见 `integrations/home-assistant/README.md`）：
 
-1. **推荐用集成令牌代替管理密码**：在家长面板 **设置 → 家庭自动化** 生成 `sotv_` 开头的集成令牌。只看状态勾选 **只读** 即可，不必在 HA 里保存家长管理密码，且可随时单独吊销；
+1. **推荐用集成令牌代替管理密码**：在家长面板打开 **设置 → 数据与安全 → 家庭自动化** 生成 `sotv_` 开头的集成令牌。只看状态勾选 **只读** 即可，不必在 HA 里保存家长管理密码，且可随时单独吊销；
 2. **远程控制按钮（需勾选「控制」权限）**：集成同时提供 5 个 `button` 实体，调用 `POST /api/remote` 实现一键联动（令牌需启用 **控制** 权限，否则点击按钮会返回 403 提示）：
    - **临时解锁 30 分钟**（`unlock`, `minutes=30`）
    - **立即锁定**（`lock`, `minutes=0`）

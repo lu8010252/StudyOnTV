@@ -1,8 +1,11 @@
 CACHE MANIFEST
-# studyontv-practice-v2
+# studyontv-practice-v3
 CACHE:
 practice.html
 assets/css/practice.css
+assets/js/i18n.js
 assets/js/practice.js
+assets/i18n/zh-CN.json
+assets/i18n/en.json
 NETWORK:
 *

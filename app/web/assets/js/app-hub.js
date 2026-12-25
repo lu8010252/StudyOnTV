@@ -9,10 +9,15 @@
     var modal = $('pinModal');
     return !!(modal && modal.className.indexOf('show') >= 0);
   }
-  function openPinModal(kid, afterMode, errorMsg) {
+  function openPinModal(kid, afterMode, errorMsg, verifyPin) {
     var modal = $('pinModal'), input = $('pinInput'), err = $('pinError');
     if (!modal || !input) return;
-    state.pinTarget = { id: kid.id, name: kid.name || app.childName(kid.id) || T('child.defaultName'), afterMode: afterMode || 'hub' };
+    state.pinTarget = {
+      id: kid.id,
+      name: kid.name || app.childName(kid.id) || T('child.defaultName'),
+      afterMode: afterMode || 'hub',
+      verifyPin: !!verifyPin
+    };
     if ($('pinTitle')) $('pinTitle').textContent = T('child.switchTitle', { name: state.pinTarget.name });
     if (err) err.textContent = errorMsg || '';
     input.value = '';
@@ -29,9 +34,10 @@
     state.pinTarget = null;
     app.focusDefault();
   }
-  function performChildSwitch(kidId, pin, afterMode, fromModal) {
+  function performChildSwitch(kidId, pin, afterMode, fromModal, verifyPin) {
     if (state.busy) return;
     var body = { id: kidId };
+    if (verifyPin) body.verifyPin = true;
     if (fromModal || (pin !== undefined && pin !== null && pin !== '')) body.pin = String(pin || '');
     state.busy = true;
     app.request('/api/children/switch', body, function (error, result) {
@@ -42,7 +48,7 @@
           var msg = (result && result.message) || T(code === 'child_pin_invalid' ? 'pin.wrong' : 'pin.enterRequired');
           if (!isPinModalOpen()) {
             var targetKid = app.findChild(kidId) || { id: kidId, name: app.childName(kidId) || T('child.defaultName') };
-            openPinModal(targetKid, afterMode, msg);
+            openPinModal(targetKid, afterMode, msg, verifyPin);
           } else {
             if ($('pinError')) $('pinError').textContent = msg;
             if (code === 'child_pin_invalid' && $('pinInput')) $('pinInput').value = '';
@@ -58,6 +64,7 @@
       state.children = result.items || [];
       state.activeChild = result.active || '';
       state.chosen = true;
+      state.choosingChild = false;
       app.pill();
       if (afterMode === 'hub') {
         app.loadState(function () { renderHub(); });
@@ -66,6 +73,41 @@
       } else {
         app.loadState(function () { if (app.isHubAvailable()) renderHub(); else app.route(); });
       }
+    });
+  }
+
+  // 刚开始用的孩子三项都是 0，摆一排 0 只会泄气；有了成绩再显示
+  function showStat(id, visible, key, values, plain) {
+    var el = $(id);
+    if (!el) return;
+    el.style.display = visible ? '' : 'none';
+    if (visible) app.emphasize(el, key, values, plain);
+  }
+
+  // 每 2 秒轮询一次，数字没变就不动 DOM，免得点亮中的卡片闪动
+  function showCount(id, count, key, emptyKey) {
+    var el = $(id), stamp = key + ':' + count + ':' + document.documentElement.lang;
+    if (!el || el.getAttribute('data-stamp') === stamp) return;
+    el.setAttribute('data-stamp', stamp);
+    if (count > 0) app.emphasize(el, key, { count: count });
+    else el.textContent = emptyKey ? T(emptyKey) : '';
+    el.className = 'hub-card-count' + (count > 0 ? '' : ' is-done');
+  }
+
+  /**
+   * 首页只突出一件最该做的事：先清到期复习，再补错题，都清了就去闯关。
+   * 只在进入首页时排一次，停留期间的轮询不挪动，免得遥控器焦点跟着跳。
+   */
+  function arrangeHub() {
+    var study = state.study || {}, grid = $('hubGrid');
+    if (!grid) return;
+    var first = study.dueCount > 0 ? 'due' : study.wrongCount > 0 ? 'wrong' : 'quiz';
+    var order = [first].concat(['due', 'wrong', 'quiz', 'memorize'].filter(function (focus) { return focus !== first; }));
+    order.forEach(function (focus) {
+      var card = grid.querySelector('[data-focus="' + focus + '"]');
+      if (!card) return;
+      card.className = 'hub-card focusable' + (focus === first ? ' is-next' : '');
+      grid.appendChild(card);
     });
   }
 
@@ -79,59 +121,74 @@
     var due = study.dueCount || 0;
     var wrong = study.wrongCount || 0;
     var totalQ = study.totalQuestions || 0;
-    if ($('hubStreak')) $('hubStreak').textContent = T('hub.streak', { days: streak });
-    if ($('hubToday')) $('hubToday').textContent = todayAns > 0 ? T('hub.todayStats', { count: todayAns, acc: acc }) : T('hub.todayNone');
-    if ($('hubMastered')) $('hubMastered').textContent = T('hub.mastered', { count: mastered });
+    showStat('hubStreak', streak > 0, 'hub.streak', { days: streak });
+    showStat('hubToday', todayAns > 0, 'hub.todayStats', { count: todayAns }, { acc: acc });
+    showStat('hubMastered', mastered > 0, 'hub.mastered', { count: mastered });
     if ($('hubDueBadge')) {
-      $('hubDueBadge').textContent = due > 0 ? T('hub.dueBadge', { count: due }) : T('hub.dueCleared');
-      $('hubDueBadge').className = 'hub-card-badge' + (due > 0 ? '' : ' hub-badge-ok');
+      showCount('hubDueBadge', due, 'hub.dueBadge', 'hub.dueCleared');
     }
     if ($('hubWrongBadge')) {
-      $('hubWrongBadge').textContent = wrong > 0 ? T('hub.wrongBadge', { count: wrong }) : T('hub.wrongCleared');
-      $('hubWrongBadge').className = 'hub-card-badge ' + (wrong > 0 ? 'hub-badge-warn' : 'hub-badge-ok');
+      showCount('hubWrongBadge', wrong, 'hub.wrongBadge', 'hub.wrongCleared');
     }
-    if ($('hubCardBadge')) $('hubCardBadge').textContent = totalQ > 0 ? T('hub.cardCount', { count: totalQ }) : T('hub.cardFlashBadge');
-    if ($('hubTitle')) {
-      var ov = state.learning && state.learning.override;
-      $('hubTitle').textContent = app.isPureStudyMode() ? T('hub.title') : (ov && ov.mode === 'unlock' ? T('hub.titleUnlocked') : T('hub.titleFree'));
+    showCount('hubCardBadge', totalQ, 'card.count', '');
+    showCount('hubQuizBadge', +(state.config && state.config.questionsPerRound) || 0, 'hub.roundCount', '');
+    // 标题写是谁在学；家长解锁还剩多久已经在右上角，这里只补学习时段
+    var pure = app.isPureStudyMode(), override = state.learning && state.learning.override;
+    var unlocked = !!(override && override.mode === 'unlock'), name = app.childName();
+    $('hubTitle').textContent = name || T(pure ? 'hub.title' : unlocked ? 'hub.titleUnlocked' : 'hub.titleFree');
+    if ($('hubAvatar')) $('hubAvatar').style.display = name ? '' : 'none';
+    var schedule = pure || unlocked ? '' : app.scheduleText();
+    $('hubSubtitle').textContent = schedule ? T('hub.subtitleSchedule', { schedule: schedule }) : '';
+    $('hubSubtitle').style.display = schedule ? '' : 'none';
+  }
+
+  function fitHub() {
+    var wrap = document.querySelector('#screen-hub .hub-wrap');
+    var stage = $('stage');
+    if (!wrap || !stage) return;
+    if (!app.isTv() || state.screen !== 'hub') { wrap.className = 'hub-wrap'; return; }
+    // #229：海信 VIDAA 等高密度（320dpi）或大字号电视上，检测卡片标题是否意外折行或内容超出可视高度，自动逐档收紧
+    function needsTighten() {
+      if (stage.clientHeight > 0 && wrap.scrollHeight > stage.clientHeight + 2) return true;
+      var titles = wrap.querySelectorAll('.hub-card-title');
+      for (var i = 0; i < titles.length; i++) {
+        var el = titles[i];
+        var fs = parseFloat(window.getComputedStyle(el).fontSize) || 18;
+        if (el.offsetHeight > fs * 2.9) return true;
+      }
+      return false;
     }
-    if ($('hubSubtitle')) {
-      var ov2 = state.learning && state.learning.override;
-      var subText = app.isPureStudyMode()
-        ? ''
-        : (ov2 && ov2.mode === 'unlock'
-          ? app.unlockExpiry(ov2)
-          : (app.scheduleText() ? T('hub.subtitleSchedule', { schedule: app.scheduleText() }) : ''));
-      $('hubSubtitle').textContent = subText;
-      $('hubSubtitle').style.display = subText ? '' : 'none';
-    }
+    wrap.className = 'hub-wrap';
+    if (!needsTighten()) return;
+    wrap.className = 'hub-wrap compact';
+    if (!needsTighten()) return;
+    wrap.className = 'hub-wrap compact-2';
   }
 
   function renderHub() {
     app.nativeCall('stopReading');
+    if (app.clearNextTimer) app.clearNextTimer();
+    if (app.hideFeedback) app.hideFeedback();
+    state.busy = false;
+    state.feedback = null;
+    state.choosingChild = false;
     state.round = null;
     state.awaiting = false;
     state.reviewed = false;
     state.lockReason = '';
     state.wasFree = !!(state.learning && state.learning.free);
     app.clearRound();
-    app.hideFeedback();
     app.show('hub');
+    arrangeHub();
     updateHubStats();
-    var kidsBox = $('hubChildren');
-    if (kidsBox) {
-      kidsBox.innerHTML = '';
-      kidsBox.style.display = 'none';
-    }
-    var actionsBox = $('hubActions');
-    if (actionsBox) actionsBox.innerHTML = '';
     app.pill();
     if ((state.children || []).length > 1) {
       app.setTopNav(T('common.back'), 'choose-child');
     } else if (app.isPureStudyMode() || (state.learning && (state.learning.canExit || state.learning.free))) {
       app.setTopNav(T('common.exitHome'), 'home');
     }
-    if ($('hubNote')) $('hubNote').textContent = '';
+    app.applyFont();
+    fitHub();
     app.focusDefault();
   }
 
@@ -140,26 +197,39 @@
    * 只在每次打开学习页时问一次，同一轮答题不会反复打断。
    */
   function appendChildChooser(isStart) {
+    $('lockActions').className = 'lock-actions kid-list';
     (state.children || []).forEach(function (kid) {
       var button = document.createElement('button');
-      button.className = 'btn ' + (kid.active ? 'btn-primary' : 'btn-ghost') + ' focusable';
+      button.className = 'kid focusable';
       button.setAttribute('data-action', 'start-as-child');
       button.setAttribute('data-child', kid.id);
       var label = kid.name + (kid.hasPin ? T('child.needPinSuffix') : '');
-      button.textContent = isStart ? T('child.startWith', { label: label }) : label;
+      button.setAttribute('aria-label', isStart ? T('child.startWith', { label: label }) : label);
+      var avatar = document.createElement('span'), name = document.createElement('span');
+      avatar.className = 'kid-avatar'; avatar.innerHTML = $('hubAvatar') ? $('hubAvatar').innerHTML : '';
+      name.className = 'kid-name'; name.textContent = label;
+      button.appendChild(avatar); button.appendChild(name);
       $('lockActions').appendChild(button);
     });
   }
 
   function chooseChild() {
-    state.lockReason = state.learning.reason || 'timeup'; // 让 2 秒轮询不要把它冲掉
-    state.wasFree = !!state.learning.free;
+    app.nativeCall('stopReading');
+    if (app.clearNextTimer) app.clearNextTimer();
+    if (app.hideFeedback) app.hideFeedback();
+    state.busy = false;
+    state.feedback = null;
+    state.round = null;
+    state.awaiting = false;
+    state.reviewed = false;
+    state.lockReason = (state.learning && state.learning.reason) || '';
+    state.wasFree = !!(state.learning && state.learning.free);
     app.show('lock');
+    state.choosingChild = true;
     app.setTopPill('');
     if (app.isPureStudyMode() || (state.learning && (state.learning.canExit || state.learning.free))) {
       app.setTopNav(T('common.exitHome'), 'home');
     }
-    if ($('lockIcon')) { $('lockIcon').innerHTML = ''; $('lockIcon').style.display = 'none'; }
     $('lockTitle').textContent = T('child.whoStudying');
     if ($('lockDesc')) { $('lockDesc').textContent = ''; $('lockDesc').style.display = 'none'; }
     $('lockActions').innerHTML = '';
@@ -197,7 +267,7 @@
         if ($('pinError')) $('pinError').textContent = T('pin.enterRequired');
         return true;
       }
-      performChildSwitch(state.pinTarget.id, pVal, state.pinTarget.afterMode, true);
+      performChildSwitch(state.pinTarget.id, pVal, state.pinTarget.afterMode, true, state.pinTarget.verifyPin);
       return true;
     }
     return false;
@@ -233,39 +303,23 @@
     return false;
   }
 
-  function handleHubSwitchChild(el) {
-    if (state.busy) return;
-    var hubKid = el.getAttribute('data-child');
-    if (hubKid === state.activeChild) return;
-    var hubKidObj = app.findChild(hubKid);
-    if (hubKidObj && hubKidObj.hasPin) {
-      openPinModal(hubKidObj, 'hub');
-      return;
-    }
-    performChildSwitch(hubKid, '', 'hub', false);
-  }
-
   function handleStartAsChild(el) {
     if (state.busy) return;
     var kidId = el.getAttribute('data-child');
-    var wantStart = !state.chosen || state.lockReason === 'timeup';
-    if (kidId === state.activeChild) {
-      state.chosen = true;
-      if (app.isHubAvailable()) renderHub(); else if (wantStart) app.start();
-      return;
-    }
     var kidObj = app.findChild(kidId);
+    var wantStart = !state.chosen || state.choosingChild || state.lockReason === 'timeup';
     var afterMode = wantStart ? 'start' : 'route';
+    // 选人页点带密码孩子时即使仍是当前 activeChild 也必须重新验密，防止重开页面绕过密码
     if (kidObj && kidObj.hasPin) {
-      openPinModal(kidObj, afterMode);
+      openPinModal(kidObj, afterMode, '', true);
       return;
     }
-    performChildSwitch(kidId, '', afterMode, false);
+    performChildSwitch(kidId, '', afterMode, false, true);
   }
 
   app.isPinModalOpen = isPinModalOpen; app.openPinModal = openPinModal; app.closePinModal = closePinModal;
-  app.performChildSwitch = performChildSwitch; app.updateHubStats = updateHubStats; app.renderHub = renderHub;
+  app.performChildSwitch = performChildSwitch; app.updateHubStats = updateHubStats; app.fitHub = fitHub; app.renderHub = renderHub;
   app.appendChildChooser = appendChildChooser; app.chooseChild = chooseChild;
   app.handlePinAction = handlePinAction; app.handlePinKeydown = handlePinKeydown;
-  app.handleHubSwitchChild = handleHubSwitchChild; app.handleStartAsChild = handleStartAsChild;
+  app.handleStartAsChild = handleStartAsChild;
 })();

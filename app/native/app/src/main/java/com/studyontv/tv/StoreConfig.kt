@@ -4,10 +4,33 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+internal val CONFIG_INT_RANGES = mapOf(
+    "dailyMinutes" to 1..480, "weekendDailyMinutes" to 1..480,
+    "dailyFreeMinutes" to 0..120, "dailyFreeAfterQuestions" to 0..500,
+    "sessionMinutes" to 1..120, "questionsPerRound" to 1..100, "roundsPerDay" to 1..100,
+    "wrongThreshold" to 1..100, "extraQuestions" to 1..100,
+    "bootFreeMinutes" to 0..120, "bootFreeIntervalMinutes" to 0..1440,
+    "restWatchMinutes" to 1..480, "restMinutes" to 1..120,
+    "wrongReviewSeconds" to 0..300, "fontScale" to 75..200, "videoMinutes" to 1..30
+)
+
+// 学习页主色，取值与 app/web 的 study-colors.js 一致；第一项是默认色
+internal val LEARNING_COLORS = listOf("green", "teal", "blue", "violet", "clay", "honey", "mono")
+
+// 学习页样式：细线留白、左题右答、彩底白卡、课本，取值与 study-colors.js 一致；第一项是默认样式
+internal val LEARNING_STYLES = listOf("lines", "split", "cards", "book")
+
+internal fun validateConfigIntField(input: JSONObject, key: String, range: IntRange, message: String = "$key 超出范围"): Int {
+    val value = input.getDouble(key)
+    require(value.isFinite() && value == value.toInt().toDouble() && value.toInt() in range) { message }
+    return value.toInt()
+}
+
 internal fun LocalStore.configImpl(child: String): JSONObject {
     // 每次返回全新 JSONObject 副本，防止调用方原地修改返回对象污染缓存
     configCache[child]?.let { return JSONObject(it) }
-    val defaults = JSONObject().put("dailyMinutes", 40).put("dailyFreeMinutes", 0).put("sessionMinutes", 10)
+    val defaults = JSONObject().put("dailyMinutes", 40).put("dailyFreeMinutes", 0)
+        .put("dailyFreeAfterQuestions", 0).put("sessionMinutes", 10)
         .put("questionsPerRound", 5).put("roundsPerDay", 3).put("passRatio", 0.6)
         .put("windowStart", "18:30").put("windowEnd", "20:00").put("allDay", true)
         .put("supervisionEnabled", true)
@@ -16,23 +39,31 @@ internal fun LocalStore.configImpl(child: String): JSONObject {
         .put("coverageFirst", true)
         // 新题优先：一次都没出过的题排在前面（#230，默认关）
         .put("newFirst", false)
-        .put("playMode", "round").put("extraEnabled", true).put("shuffleOptions", false)
+        .put("playMode", "round").put("extraEnabled", true).put("shuffleOptions", true)
         .put("showCountdown", true).put("countdownPosition", "top-right")
         .put("wrongThreshold", 3).put("extraQuestions", 2)
         .put("difficultyRewardEnabled", false)
         .put("difficultyRewards", JSONObject().put("1", 1).put("2", 2).put("3", 3).put("4", 4).put("5", 5))
         .put("praisePhrases", JSONArray()).put("encouragePhrases", JSONArray())
-        .put("autoNextSeconds", 0).put("scheduleMode", "allow").put("blockSettingsDuringControl", true).put("theme", if (BuildConfig.FLAVOR == "tv") "dark" else "system")
+        .put("autoNextSeconds", 0).put("soundEffects", false).put("scheduleMode", "allow").put("blockSettingsDuringControl", true).put("theme", if (BuildConfig.FLAVOR == "tv") "dark" else "system")
+        .put("learningColor", LEARNING_COLORS.first()).put("learningStyle", LEARNING_STYLES.first())
         .put("language", Prefs.language(appContext))
         .put("holidayMode", "sunday")
         .put("bootFreeMinutes", 0).put("bootFreeIntervalMinutes", 0)
         .put("dailyLimitEnabled", true).put("roundsLimitEnabled", true)
+        .put("weekendDailyEnabled", false).put("weekendDailyMinutes", 60)
+        .put("typeMixEnabled", false)
+        .put("typeMixWeights", JSONObject().put("single", 5).put("multiple", 2).put("boolean", 1).put("text", 1).put("subjective", 1))
+        .put("ext", JSONObject())
         .put("restEnabled", false).put("restWatchMinutes", 40).put("restMinutes", 10)
         .put("wrongReviewSeconds", 0).put("wrongAnswerNext", false).put("fontScale", 100).put("childSelectLevel", false)
         .put("trafficAssistEnabled", false).put("backgroundAnchorEnabled", true)
-        .put("forceFullscreenGate", false)
+        .put("forceFullscreenGate", false).put("lockScreenAudioEnabled", false)
         .put("watchWhitelist", JSONArray()).put("allowQuizUnlock", false)
+        .put("appAccessMode", AppAccessPolicy.MODE_NONE).put("restrictedApps", JSONArray())
+        .put("appDailyLimits", JSONObject())
         .put("learningContent", "quiz").put("educationalVideos", JSONArray()).put("videoMinutes", 1)
+        .put("videoPlayOrder", VideoLessons.ORDER_SEQUENCE)
         .put("quizBanks", JSONArray())
         .put("quizSubjects", JSONArray()).put("quizLevels", JSONArray())
         .put("gradeSubjects", JSONObject())
@@ -40,8 +71,14 @@ internal fun LocalStore.configImpl(child: String): JSONObject {
         .put("timezone", "")
         .put("version", 1)
     val saved = try { JSONObject(rawGet(scoped("config", child), "{}")) } catch (_: Exception) { JSONObject() }
+    val legacySpeech = try { JSONObject(rawGet("speech_settings", "{}")) } catch (_: Exception) { JSONObject() }
+    val (resolvedAutoRead, resolvedReadScope) = SpeechSettings.resolveChildReadingPrefs(saved, legacySpeech)
+    defaults.put("autoRead", resolvedAutoRead).put("readScope", resolvedReadScope)
     saved.keys().forEach { defaults.put(it, saved.get(it)) }
+    defaults.put("autoRead", resolvedAutoRead).put("readScope", resolvedReadScope)
     defaults.put("theme", when (defaults.optString("theme")) { "light", "daylight" -> "light"; "system" -> "system"; "dark", "midnight", "nord", "amber" -> "dark"; else -> if (BuildConfig.FLAVOR == "tv") "dark" else "system" })
+    if (defaults.optString("learningColor") !in LEARNING_COLORS) defaults.put("learningColor", LEARNING_COLORS.first())
+    if (defaults.optString("learningStyle") !in LEARNING_STYLES) defaults.put("learningStyle", LEARNING_STYLES.first())
     defaults.put("language", AppLocale.normalizeSetting(defaults.optString("language", Prefs.language(appContext))))
     // 历史版本把中文默认鼓励语直接写进了 config：未改动的旧默认归一化为空数组，以便随界面语言自动切换
     for ((key, legacy) in listOf("praisePhrases" to LocalStore.DEFAULT_PRAISE, "encouragePhrases" to LocalStore.DEFAULT_ENCOURAGE)) {
@@ -71,6 +108,8 @@ internal fun LocalStore.configImpl(child: String): JSONObject {
         defaults.put("spacedScope", "all")
     }
     defaults.put("countdownPosition", CountdownOverlay.normalizePosition(defaults.optString("countdownPosition")))
+    defaults.put("appAccessMode", AppAccessPolicy.normalizeMode(defaults.optString("appAccessMode")))
+    defaults.put("appDailyLimits", AppAccessPolicy.normalizeDailyLimits(defaults.optJSONObject("appDailyLimits"), strict = false))
     defaults.put("gradeSubjects", LocalStore.normalizeGradeSubjects(defaults.optJSONObject("gradeSubjects")))
     val snapshot = defaults.toString()
     configCache[child] = snapshot
@@ -150,18 +189,8 @@ private fun normalizeWindows(raw: JSONArray?, counted: Boolean, label: String): 
 
 internal fun LocalStore.saveConfigImpl(input: JSONObject): JSONObject {
     val next = config()
-    val ranges = mapOf("dailyMinutes" to 1..480, "dailyFreeMinutes" to 0..120, "sessionMinutes" to 1..120,
-        "questionsPerRound" to 1..100, "roundsPerDay" to 1..100,
-        "wrongThreshold" to 1..100, "extraQuestions" to 1..100,
-        "bootFreeMinutes" to 0..120, "bootFreeIntervalMinutes" to 0..1440,
-        "restWatchMinutes" to 1..480, "restMinutes" to 1..120,
-        "wrongReviewSeconds" to 0..300, "fontScale" to 75..200, "videoMinutes" to 1..30)
-    ranges.forEach { (key, range) ->
-        if (input.has(key)) {
-            val value = input.getDouble(key)
-            require(value.isFinite() && value == value.toInt().toDouble() && value.toInt() in range) { "$key 超出范围" }
-            next.put(key, value.toInt())
-        }
+    CONFIG_INT_RANGES.forEach { (key, range) ->
+        if (input.has(key)) next.put(key, validateConfigIntField(input, key, range))
     }
     val wantsAllDay = if (input.has("allDay")) input.getBoolean("allDay") else next.optBoolean("allDay")
     listOf("windowStart", "windowEnd").forEach { key ->
@@ -185,6 +214,11 @@ internal fun LocalStore.saveConfigImpl(input: JSONObject): JSONObject {
         require(input.getString("learningContent") in listOf("quiz", "video", "alternate")) { "未知学习内容模式" }
         next.put("learningContent", input.getString("learningContent"))
     }
+    if (input.has("videoPlayOrder")) {
+        val order = input.optString("videoPlayOrder").trim()
+        require(order in VideoLessons.VALID_ORDERS) { "未知视频播放顺序" }
+        next.put("videoPlayOrder", order)
+    }
     if (input.has("educationalVideos")) {
         val urls = input.getJSONArray("educationalVideos")
         require(urls.length() <= 50) { "最多 50 个公益视频" }
@@ -202,6 +236,21 @@ internal fun LocalStore.saveConfigImpl(input: JSONObject): JSONObject {
         val clean = JSONArray()
         WatchWhitelist.normalize((0 until raw.length()).map { raw.optString(it) }).forEach { clean.put(it) }
         next.put("watchWhitelist", clean)
+    }
+    if (input.has("appAccessMode")) {
+        val mode = input.optString("appAccessMode").trim()
+        require(mode in AppAccessPolicy.VALID_MODES) { "未知应用访问限制模式" }
+        next.put("appAccessMode", mode)
+    }
+    if (input.has("restrictedApps")) {
+        val raw = input.optJSONArray("restrictedApps") ?: throw IllegalArgumentException("应用限制名单格式不正确")
+        val clean = JSONArray()
+        WatchWhitelist.normalize((0 until raw.length()).map { raw.optString(it) }).forEach { clean.put(it) }
+        next.put("restrictedApps", clean)
+    }
+    if (input.has("appDailyLimits")) {
+        val raw = input.optJSONObject("appDailyLimits") ?: throw IllegalArgumentException("应用每日限时格式不正确")
+        next.put("appDailyLimits", AppAccessPolicy.normalizeDailyLimits(raw, strict = true))
     }
     require(next.optString("learningContent", "quiz") == "quiz" || next.getJSONArray("educationalVideos").length() > 0) { "视频学习模式需要添加视频地址" }
     if (input.has("playMode")) {
@@ -223,9 +272,28 @@ internal fun LocalStore.saveConfigImpl(input: JSONObject): JSONObject {
         "difficultyRewardEnabled", "allDay", "spacedRepetitionEnabled", "blockSettingsDuringControl",
         "shuffleOptions", "showCountdown", "dailyLimitEnabled", "roundsLimitEnabled", "restEnabled",
         "childSelectLevel", "trafficAssistEnabled", "backgroundAnchorEnabled", "forceFullscreenGate",
-        "wrongFirst", "wrongAnswerNext", "allowQuizUnlock"
+        "lockScreenAudioEnabled", "wrongFirst", "wrongAnswerNext", "allowQuizUnlock", "autoRead", "soundEffects",
+        "weekendDailyEnabled", "typeMixEnabled"
     ).forEach {
         if (input.has(it)) next.put(it, input.getBoolean(it))
+    }
+    if (input.has("typeMixWeights")) {
+        val raw = input.optJSONObject("typeMixWeights") ?: throw IllegalArgumentException("题型配比格式不正确")
+        val clean = JSONObject()
+        for (t in listOf("single", "multiple", "boolean", "text", "subjective")) {
+            clean.put(t, raw.optInt(t, 0).coerceIn(0, 10))
+        }
+        next.put("typeMixWeights", clean)
+    }
+    if (input.has("ext")) {
+        val raw = input.optJSONObject("ext") ?: throw IllegalArgumentException("扩展配置格式不正确")
+        require(raw.toString().length <= 32_768) { "扩展配置体积超出限制" }
+        next.put("ext", raw)
+    }
+    if (input.has("readScope")) {
+        val scope = input.optString("readScope", "question")
+        require(scope in SpeechReader.READ_SCOPES) { "未知朗读内容" }
+        next.put("readScope", scope)
     }
     for (key in listOf("praisePhrases", "encouragePhrases")) if (input.has(key)) {
         val raw = input.getJSONArray(key)
@@ -268,6 +336,14 @@ internal fun LocalStore.saveConfigImpl(input: JSONObject): JSONObject {
         require(input.getString("theme") in listOf("dark", "light", "system")) { "外观需要为深色、浅色或跟随系统" }
         next.put("theme", input.getString("theme"))
     }
+    if (input.has("learningColor")) {
+        require(input.getString("learningColor") in LEARNING_COLORS) { "未知的学习页颜色" }
+        next.put("learningColor", input.getString("learningColor"))
+    }
+    if (input.has("learningStyle")) {
+        require(input.getString("learningStyle") in LEARNING_STYLES) { "未知的学习页样式" }
+        next.put("learningStyle", input.getString("learningStyle"))
+    }
     if (input.has("language")) {
         val rawLang = input.optString("language", AppLocale.SYSTEM).trim()
         require(rawLang.isEmpty() || rawLang.equals(AppLocale.SYSTEM, ignoreCase = true) || AppLocale.matchSupported(rawLang) != null) {
@@ -278,9 +354,7 @@ internal fun LocalStore.saveConfigImpl(input: JSONObject): JSONObject {
         Prefs.setLanguage(appContext, normalized)
     }
     if (input.has("autoNextSeconds")) {
-        val value = input.getInt("autoNextSeconds")
-        require(value in 0..30) { "自动下一题需要为 0–30 秒，0 表示手动" }
-        next.put("autoNextSeconds", value)
+        next.put("autoNextSeconds", validateConfigIntField(input, "autoNextSeconds", 0..30, "自动下一题需要为 0–30 秒，0 表示手动"))
     }
     if (input.has("difficultyRewards")) {
         val rewards = input.getJSONObject("difficultyRewards")

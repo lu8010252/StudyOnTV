@@ -17,12 +17,12 @@ import java.util.TimeZone
  * 负责 Sec-MS-GEC 令牌计算、RFC 6455 握手与帧重组，以及 SSML 文本净化。
  */
 internal object EdgeTtsProtocol {
-    const val HOST = "speech.platform.bing.com"
-    const val TRUSTED_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
-    const val USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0"
-    const val ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold"
-    const val OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3"
+    val HOST: String get() = RuntimeManager.withFallback { it.protocols.edgeTtsConfig().host }
+    val TRUSTED_TOKEN: String get() = RuntimeManager.withFallback { it.protocols.edgeTtsConfig().trustedToken }
+    val CHROMIUM_VERSION: String get() = RuntimeManager.withFallback { it.protocols.edgeTtsConfig().chromiumVersion }
+    val USER_AGENT: String get() = RuntimeManager.withFallback { it.protocols.edgeTtsConfig().userAgent }
+    val ORIGIN: String get() = RuntimeManager.withFallback { it.protocols.edgeTtsConfig().origin }
+    val OUTPUT_FORMAT: String get() = RuntimeManager.withFallback { it.protocols.edgeTtsConfig().outputFormat }
     const val MAX_AUDIO_BYTES = 4 * 1024 * 1024
 
     private val HTTP_STATUS_LINE_RE = Regex("^HTTP/\\d+\\.\\d+\\s+(\\d{3})(?:\\s.*)?$")
@@ -247,58 +247,11 @@ internal object EdgeTtsProtocol {
         ByteArray(bytes).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02X".format(Locale.US, it) }
 
     fun buildConfigMessage(ts: String): String =
-        "X-Timestamp:$ts\r\n" +
-            "Content-Type:application/json; charset=utf-8\r\n" +
-            "Path:speech.config\r\n\r\n" +
-            "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"$OUTPUT_FORMAT\"}}}}"
+        RuntimeManager.withFallback { it.protocols.buildEdgeConfigMessage(ts) }
 
-    fun buildSsmlMessage(reqId: String, ts: String, chosenVoice: String, rateStr: String, text: String): String {
-        val lang = chosenVoice.split("-").take(2).joinToString("-").ifEmpty { "zh-CN" }
-        val ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='$lang'>" +
-            "<voice name='$chosenVoice'><prosody pitch='+0Hz' rate='$rateStr' volume='+0%'>${escapeXml(text)}</prosody></voice></speak>"
-        return "X-RequestId:$reqId\r\n" +
-            "Content-Type:application/ssml+xml\r\n" +
-            "X-Timestamp:$ts\r\n" +
-            "Path:ssml\r\n\r\n$ssml"
-    }
+    fun buildSsmlMessage(reqId: String, ts: String, chosenVoice: String, rateStr: String, text: String): String =
+        RuntimeManager.withFallback { it.protocols.buildEdgeSsmlMessage(reqId, ts, chosenVoice, rateStr, text) }
 
-    /**
-     * 按 XML 1.0 §2.2 净化并转义 SSML 文本：
-     * 剥离非法控制字符与孤立代理字符，保留合法 UTF-16 代理对，转义 XML 特殊字符。
-     */
-    fun escapeXml(s: String): String {
-        val out = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (Character.isHighSurrogate(ch)) {
-                if (i + 1 < s.length && Character.isLowSurrogate(s[i + 1])) {
-                    out.append(ch).append(s[i + 1])
-                    i += 2
-                } else {
-                    i++
-                }
-                continue
-            }
-            if (Character.isLowSurrogate(ch)) {
-                i++
-                continue
-            }
-            val code = ch.code
-            val xmlValid = ch == '\t' || ch == '\n' || ch == '\r' ||
-                (code in 0x20..0xD7FF) || (code in 0xE000..0xFFFD)
-            if (xmlValid) {
-                when (ch) {
-                    '&' -> out.append("&amp;")
-                    '<' -> out.append("&lt;")
-                    '>' -> out.append("&gt;")
-                    '"' -> out.append("&quot;")
-                    '\'' -> out.append("&apos;")
-                    else -> out.append(ch)
-                }
-            }
-            i++
-        }
-        return out.toString()
-    }
+    fun escapeXml(s: String): String =
+        RuntimeManager.withFallback { it.protocols.escapeXml(s) }
 }

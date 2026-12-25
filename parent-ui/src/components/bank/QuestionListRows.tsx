@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { ChevronRight, Copy, Image as ImageIcon, Pencil, Play, Trash2 } from 'lucide-react';
+import { ChevronRight, Image as ImageIcon, Pencil } from 'lucide-react';
 import { resolveMediaUrl } from '@/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,6 @@ type Props = {
   onSelectAll: (checked: boolean) => void;
   onOpen: (id: string) => void;
   onEdit: (q?: any, copy?: boolean) => void;
-  onRemove: (q: any) => void;
 };
 
 function firstPreviewMedia(q: any): string {
@@ -37,7 +36,7 @@ export default function QuestionListRows(props: Props) {
   return (
     <>
       <div className="hidden md:block">
-        <Table className="min-w-[880px] text-sm">
+        <Table className="min-w-[760px] text-sm">
           <TableHeader className="bg-muted/50 text-xs text-muted-foreground">
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-10 px-3">
@@ -54,7 +53,7 @@ export default function QuestionListRows(props: Props) {
               <TableHead className="w-28 px-3">{t('common.t003')}</TableHead>
               <TableHead className="w-24 px-3">{t('bank.t059')}</TableHead>
               <TableHead className="w-[18%] px-3">{t('bank.t160')}</TableHead>
-              <TableHead className="w-40 px-3 text-right">{t('bank.t312')}</TableHead>
+              <TableHead className="w-24 px-3 text-right">{t('bank.t312')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -86,7 +85,7 @@ export default function QuestionListRows(props: Props) {
                             src={resolveMediaUrl(thumb)}
                             alt=""
                             loading="lazy"
-                            className="size-5 rounded border bg-muted/20 object-cover"
+                            className="size-5 rounded border bg-white object-contain dark:bg-zinc-100"
                           />
                           <ImageIcon className="size-3.5 text-muted-foreground sr-only" aria-label={t('bank.t314')} />
                         </span>
@@ -115,38 +114,19 @@ export default function QuestionListRows(props: Props) {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 px-2 text-xs"
                           disabled={props.togglePending}
                           onClick={() => props.onToggleEnabled(q.id, true)}
                         >
-                          <Play className="size-3.5" />{t('bank.t175')}</Button>
+                          {t('bank.t175')}</Button>
                       )}
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="size-8"
+                        className="text-muted-foreground"
                         aria-label={t('bank.t199')}
                         onClick={() => props.onEdit(q)}
                       >
                         <Pencil />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-8"
-                        aria-label={t('bank.t315')}
-                        onClick={() => props.onEdit(q, true)}
-                      >
-                        <Copy />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-8"
-                        aria-label={t('bank.t316')}
-                        onClick={() => props.onRemove(q)}
-                      >
-                        <Trash2 className="text-destructive/60" />
                       </Button>
                     </div>
                   </TableCell>
@@ -184,44 +164,35 @@ export default function QuestionListRows(props: Props) {
                 <ChevronRight className="ms-auto size-4 shrink-0 text-muted-foreground/50" />
               </div>
               <div className="flex items-start gap-2.5">
-                <MathText text={q.q} className="min-w-0 flex-1 text-[14.5px] font-medium leading-snug" />
+                <MathText text={q.q} className="min-w-0 flex-1 text-sm font-medium leading-snug" />
                 {thumb && (
                   <img
                     src={resolveMediaUrl(thumb)}
                     alt={t('bank.t317')}
                     loading="lazy"
-                    className="size-11 shrink-0 rounded-lg bg-secondary object-contain"
+                    className="size-11 shrink-0 rounded-lg border bg-white object-contain p-0.5 dark:bg-zinc-100"
                   />
                 )}
               </div>
               <MathText text={t('bank.t069') + answerOf(q)} className="truncate text-xs text-muted-foreground" />
-              <div className="flex items-center gap-2 pt-0.5" onClick={e => e.stopPropagation()}>
-                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground/80">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                   {q.subject || t('bank.t318')}
                   {q.level ? ' · ' + q.level : ''}
                   {' · ' + (q.bank || '默认题库')}
                 </span>
-                <div className="flex shrink-0 items-center gap-0.5">
-                  {q.enabled === false && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs"
-                      disabled={props.togglePending}
-                      onClick={() => props.onToggleEnabled(q.id, true)}
-                    >
-                      <Play className="size-3.5" />{t('bank.t175')}</Button>
-                  )}
-                  <Button size="icon" variant="ghost" className="size-7 text-muted-foreground" aria-label={t('bank.t199')} onClick={() => props.onEdit(q)}>
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button size="icon" variant="ghost" className="size-7 text-muted-foreground" aria-label={t('bank.t319')} onClick={() => props.onEdit(q, true)}>
-                    <Copy className="size-3.5" />
-                  </Button>
-                  <Button size="icon" variant="ghost" className="size-7 text-destructive/80" aria-label={t('bank.t316')} onClick={() => props.onRemove(q)}>
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
+                {q.enabled === false && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={props.togglePending}
+                    onClick={e => {
+                      e.stopPropagation();
+                      props.onToggleEnabled(q.id, true);
+                    }}
+                  >
+                    {t('bank.t175')}</Button>
+                )}
               </div>
             </div>
           );

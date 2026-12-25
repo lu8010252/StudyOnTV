@@ -2,6 +2,7 @@ package com.studyontv.parent
 
 import android.app.Activity
 import android.graphics.Typeface
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -100,17 +101,33 @@ internal class DeviceConsoleViews(
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.textPrimary)
             isSingleLine = true
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         })
         titleCol.addView(TextView(activity).apply {
             text = targetHost.host
             textSize = 11.5f
             setTextColor(p.textMuted)
             isSingleLine = true
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         })
         topBar.addView(titleCol)
-        topBar.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.common_refresh)) { callbacks.onReload() })
+        val topBtnPadH = dp(10)
+        val topBtnPadV = dp(10)
+        topBar.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.common_refresh)) { callbacks.onReload() }.apply {
+            isSingleLine = true
+            maxLines = 1
+            minHeight = dp(44)
+            setPadding(topBtnPadH, topBtnPadV, topBtnPadH, topBtnPadV)
+        })
         topBar.addView(ParentUi.spacer(activity, 1, 6))
-        topBar.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.console_copy_url)) { callbacks.onCopyUrl() })
+        topBar.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.console_copy_url)) { callbacks.onCopyUrl() }.apply {
+            isSingleLine = true
+            maxLines = 1
+            minHeight = dp(44)
+            setPadding(topBtnPadH, topBtnPadV, topBtnPadH, topBtnPadV)
+        })
         return topBar
     }
 
@@ -142,13 +159,20 @@ internal class DeviceConsoleViews(
             setPadding(0, dp(10), 0, dp(18))
         }
         overlay.addView(offlineDescView)
-        overlay.addView(ParentUi.primaryButton(activity, p, activity.getString(R.string.common_retry)) { callbacks.onReconnect() })
+        val btnWidth = minOf((activity.resources.displayMetrics.widthPixels - dp(56)).coerceAtLeast(dp(180)), dp(320))
+        fun applyOfflineBtn(btn: TextView): TextView = btn.apply {
+            layoutParams = LinearLayout.LayoutParams(btnWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+            minHeight = dp(46)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        overlay.addView(applyOfflineBtn(ParentUi.primaryButton(activity, p, activity.getString(R.string.common_retry)) { callbacks.onReconnect() }))
         overlay.addView(ParentUi.spacer(activity, 10))
-        overlay.addView(ParentUi.tintedButton(activity, p.accentSoft, p.accentText, activity.getString(R.string.console_fix_perms)) {
+        overlay.addView(applyOfflineBtn(ParentUi.tintedButton(activity, p.accentSoft, p.accentText, activity.getString(R.string.console_fix_perms)) {
             callbacks.onOpenAdbFix()
-        })
+        }))
         overlay.addView(ParentUi.spacer(activity, 10))
-        overlay.addView(ParentUi.secondaryButton(activity, p, activity.getString(R.string.common_back)) { callbacks.onBack() })
+        overlay.addView(applyOfflineBtn(ParentUi.secondaryButton(activity, p, activity.getString(R.string.common_back)) { callbacks.onBack() }))
         return overlay
     }
 

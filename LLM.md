@@ -77,6 +77,21 @@ case ":$CURRENT:" in
 esac
 adb -s "$SERIAL" shell settings put secure accessibility_enabled 1
 
+# 无障碍自愈权限（厂商强停摘掉无障碍后自动补回）
+adb -s "$SERIAL" shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS || true
+
+# 强停自动拉活（通知监听复活通道，不读取通知内容；小米/红米电视回桌面强停后约 0.5 秒自动拉活）
+REVIVAL="$PKG/com.studyontv.tv.RevivalListener"
+if ! adb -s "$SERIAL" shell cmd notification allow_listener "$REVIVAL" >/dev/null 2>&1; then
+  CUR_NL="$(adb -s "$SERIAL" shell settings get secure enabled_notification_listeners | tr -d '\r')"
+  [ "$CUR_NL" = "null" ] && CUR_NL=""
+  case ":$CUR_NL:" in
+    *":$REVIVAL:"*) ;;
+    *) NEXT_NL="${CUR_NL:+$CUR_NL:}$REVIVAL"
+       adb -s "$SERIAL" shell settings put secure enabled_notification_listeners "$NEXT_NL" ;;
+  esac
+fi
+
 # 电池优化白名单
 adb -s "$SERIAL" shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 \
   || adb -s "$SERIAL" shell cmd deviceidle whitelist +"$PKG" >/dev/null 2>&1 \
@@ -97,6 +112,8 @@ adb -s "$SERIAL" shell appops get "$PKG" GET_USAGE_STATS
 adb -s "$SERIAL" shell appops get "$PKG" REQUEST_INSTALL_PACKAGES
 adb -s "$SERIAL" shell settings get secure enabled_accessibility_services
 adb -s "$SERIAL" shell settings get secure accessibility_enabled
+adb -s "$SERIAL" shell settings get secure enabled_notification_listeners
+adb -s "$SERIAL" shell dumpsys package "$PKG" | grep WRITE_SECURE_SETTINGS || true
 adb -s "$SERIAL" shell dumpsys deviceidle whitelist | grep "$PKG" || true
 ```
 
@@ -107,6 +124,8 @@ adb -s "$SERIAL" shell dumpsys deviceidle whitelist | grep "$PKG" || true
 - `REQUEST_INSTALL_PACKAGES: allow`
 - 无障碍服务列表包含 `com.studyontv.tv.WatchAccessibilityService`
 - `accessibility_enabled=1`
+- 通知监听列表包含 `com.studyontv.tv.RevivalListener`
+- `WRITE_SECURE_SETTINGS` 已授予（部分精简固件不支持时可忽略）
 - 电池白名单包含 `$PKG`
 
 应用内也可以验证：家长管理页「设置 → 设备 → 管控能力」，应显示服务 / 悬浮窗 / 使用情况 / 无障碍状态。

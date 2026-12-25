@@ -85,4 +85,5 @@
     <string name="updater_badge_available">可更新</string>
     <string name="updater_keep_devices">覆盖安装不丢已存设备</string>
     <string name="updater_no_browser_copied">未找到浏览器，已复制下载链接</string>
+    <string name="home_upgrade_btn">升级</string>
 </resources>

@@ -27,59 +27,23 @@ object Foreground {
 
     private var ownActivity: java.lang.ref.WeakReference<android.app.Activity>? = null
 
-    /**
-     * 这些包会以 TYPE_WINDOW_STATE_CHANGED 的形式抢到前台（音量条、通知面板、权限弹窗、下拉面板…），
-     * 但它们并不是「孩子正在用的应用」。一旦把它们当成前台，就会因为被豁免而停止计时，
-     * 直到下一次真正切换应用才恢复（issue #69：小米电视上被识别成 com.android.systemui，时长不再扣减）。
-     */
-    private val transientPackages = setOf(
-        "com.android.systemui", "android", "com.android.permissioncontroller",
-        "com.google.android.permissioncontroller", "com.android.packageinstaller",
-        "com.google.android.packageinstaller"
-    )
-    fun isTransient(pkg: String?): Boolean = pkg != null && transientPackages.contains(pkg)
+    fun isTransient(pkg: String?): Boolean =
+        RuntimeManager.withFallback { it.accessControl.isTransientPackage(pkg) }
 
-    /**
-     * 厂商把音量条 / 亮度条等临时浮窗放进自家设置或服务包时（如 TCL `com.tcl.settings.module_volume.VolumeDialogNew` #208、
-     * 海信 `com.jamdeo.tv.volume.VolumePanel$1`），不能当成前台切换，否则会误触设置页豁免停计时或冲掉原视频应用。
-     * 只匹配简单类名中的明确浮窗词根，避免误伤 `SoundSettingsActivity` 等真实设置页。
-     */
-    internal fun isTransientClassName(className: String?): Boolean {
-        if (className.isNullOrBlank()) return false
-        val simple = className.substringAfterLast('.').substringBefore('$').lowercase(java.util.Locale.US)
-        return simple.contains("volumedialog") ||
-            simple.contains("volumepanel") ||
-            simple.contains("volumepopup") ||
-            simple.contains("volumebar") ||
-            simple.contains("volumeoverlay") ||
-            simple.contains("volumetoast") ||
-            simple.contains("volumeui") ||
-            simple.contains("brightnessdialog") ||
-            simple.contains("brightnesspanel") ||
-            simple.contains("brightnessbar") ||
-            simple.contains("brightnesspopup")
-    }
+    internal fun isTransientClassName(className: String?): Boolean =
+        RuntimeManager.withFallback { it.accessControl.isTransientClassName(className) }
 
     fun isTransientWindow(pkg: String?, className: String?): Boolean =
         isTransient(pkg) || isTransientClassName(className)
 
-    /**
-     * #173 / #208：使用情况统计的粘性延续策略。
-     * - 未过 STALE_MS 直接采信；
-     * - 超过 STALE_MS 且未收到退后台时，仅对家长白名单应用或「仍在播影音的非系统设置应用」续期，
-     *   避免系统设置/厂商服务弹窗借底层视频的播放态无限锁死计时。
-     */
     internal fun shouldKeepStickyUsage(
         isFresh: Boolean,
         paused: Boolean,
         playbackActive: Boolean,
         whitelisted: Boolean,
         isSettingsPkg: Boolean
-    ): Boolean {
-        if (isFresh) return true
-        if (paused) return false
-        if (whitelisted) return true
-        return playbackActive && !isSettingsPkg
+    ): Boolean = RuntimeManager.withFallback {
+        it.accessControl.shouldKeepStickyUsage(isFresh, paused, playbackActive, whitelisted, isSettingsPkg)
     }
 
     @Volatile private var cachedImePackages: Set<String> = emptySet()
@@ -156,13 +120,26 @@ object Foreground {
 
     /** 最近一个真正的前台应用（不含系统临时窗口），供「解锁后回到原画面」使用 */
     fun lastReal(): String? = lastRealPackage?.takeUnless { it == selfPackage || (it == lastPackage && isTransient(it)) }
+    internal fun isActivityMultiWindow(activity: android.app.Activity): Boolean =
+        Build.VERSION.SDK_INT >= 24 && try { activity.isInMultiWindowMode } catch (_: Exception) { false }
+
+    internal fun isOwnFullscreenLearning(isMainActivity: Boolean, isMultiWindow: Boolean): Boolean =
+        isMainActivity && !isMultiWindow
+
     fun hasResumedActivity(): Boolean {
         val activity = ownActivity?.get() ?: return false
-        if (Build.VERSION.SDK_INT >= 24 && activity.isInMultiWindowMode) return false
-        return true
+        return !isActivityMultiWindow(activity)
+    }
+    fun hasMultiWindowActivity(): Boolean {
+        val activity = ownActivity?.get() ?: return false
+        return isActivityMultiWindow(activity)
     }
     fun resumedActivity(): android.app.Activity? = ownActivity?.get()
-    fun learningActivity(): android.app.Activity? = ownActivity?.get()?.takeIf { it is MainActivity }
+    /** 仅返回真正独占全屏的学习页 Activity；分屏或小窗态下只占半屏，不能视为已全屏遮挡。 */
+    fun learningActivity(): android.app.Activity? {
+        val activity = ownActivity?.get() ?: return null
+        return if (isOwnFullscreenLearning(activity is MainActivity, isActivityMultiWindow(activity))) activity else null
+    }
 
     private val launcherPackages = setOf(
         "com.android.tv.launcher", "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",

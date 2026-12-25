@@ -68,14 +68,20 @@ export function keepAliveChecks(device:any):KeepAliveCheck[]{
   checks.push(item('accessibility','无障碍服务','warn','未开启。它是最可靠的后台拉起方式，建议到系统设置里开启'));
  }
 
- // #222：电视无障碍自愈依赖 ADB 一次性授权的 WRITE_SECURE_SETTINGS；未授权时家长要能看出来
+ // #222 / #219：电视无障碍自愈依赖 ADB 一次性授权的 WRITE_SECURE_SETTINGS；未授权或被固件拒写时家长要能看出来
  // 手机/平板可直接进系统设置开关无障碍，不展示面向电视包名的 ADB 命令
  if(tv&&!monitor.accessibility){
   const selfHeal=!!keepalive.writeSecureSettings;
-  checks.push(item('guard','无障碍自愈',selfHeal?'ok':'unknown',
-   selfHeal
-    ?'已授权：系统撤销无障碍后会在几秒内自动补回'
-    :'未授权：系统撤销无障碍后无法自动补回。可在电视开启「网络调试」后执行 adb shell pm grant com.studyontv.tv android.permission.WRITE_SECURE_SETTINGS'));
+  const denied=!!keepalive.writeSecureSettingsDenied;
+  if(selfHeal&&denied){
+   checks.push(item('guard','无障碍自愈','warn',
+    '权限已授予，但本机固件仍拒绝写入安全设置，无法自动恢复无障碍。如需持久恢复请改用外部看门狗或手动重新开启'));
+  }else{
+   checks.push(item('guard','无障碍自愈',selfHeal?'ok':'unknown',
+    selfHeal
+     ?'已授权：系统撤销无障碍后会在几秒内自动补回'
+     :'未授权：系统撤销无障碍后无法自动补回。可在电视开启「网络调试」后执行 adb shell pm grant com.studyontv.tv android.permission.WRITE_SECURE_SETTINGS'));
+  }
  }
 
  if(monitor.notificationListener){
@@ -90,6 +96,10 @@ export function keepAliveChecks(device:any):KeepAliveCheck[]{
   checks.push(item('battery','电池优化','ok','已忽略电池优化，后台不容易被系统清理'));
  }else if(tv){
   checks.push(item('battery','电池优化','unknown','电视通常没有电池优化选项；如果系统里有，请设为不限制'));
+ }else if(monitor.service&&monitor.accessibility&&autostart.ok){
+  // #233：MIUI 等系统把省电策略独立管理或在电池优化列表中隐藏第三方应用，isIgnoringBatteryOptimizations 仍返回 false；
+  // 核心守护（服务、无障碍、开机自启）均正常时降级为「待确认」，避免持续红黄告警困扰家长。
+  checks.push(item('battery','电池优化','unknown','系统未标记为忽略电池优化，但当前管控服务、无障碍与开机自启均正常。部分小米/MIUI 机型可在「应用详情 → 省电策略」设为无限制，若无此选项可忽略'));
  }else{
   checks.push(item('battery','电池优化','warn','仍受电池优化限制，长时间不用可能被系统清理'));
  }

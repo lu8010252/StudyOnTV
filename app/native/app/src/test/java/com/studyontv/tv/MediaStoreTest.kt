@@ -59,7 +59,7 @@ class MediaStoreTest {
             "/api/media/" + "a".repeat(64) + ".png",
             "A".repeat(64) + ".png",
             "a".repeat(63) + ".png",
-            "a".repeat(64) + ".svg",
+            "a".repeat(64) + ".html",
             "a".repeat(64) + ".png.bak",
             ""
         )
@@ -140,5 +140,137 @@ class MediaStoreTest {
     fun normalizeRejectsJavascriptScheme() {
         val dir = temp.newFolder("media_scheme")
         MediaStore.normalizeImageRef(dir, "javascript:alert(1)")
+    }
+
+    @Test
+    fun svgDataUrlIsSanitizedStoredAndServedWithSecurityHeaders() {
+        val dir = temp.newFolder("media_svg")
+        val dirtySvg = """
+            <!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+            <svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 100 100" onload="alert(1)">
+              <script>alert('xss')</script>
+              <foreignObject width="100" height="100"><body><img src="x" onerror="alert(2)"/></body></foreignObject>
+              <a xlink:href="javascript:alert(3)"><circle cx="50" cy="50" r="40" onclick="evil()"/></a>
+            </svg>
+        """.trimIndent()
+        val dataUrl = "data:image/svg+xml;charset=utf-8;base64," + MediaStore.encodeBase64(dirtySvg.toByteArray(Charsets.UTF_8))
+
+        val path = MediaStore.normalizeImageRef(dir, dataUrl)
+        assertTrue(path.endsWith(".svg"))
+        assertTrue(MediaStore.isMediaPath(path))
+        assertEquals("https://example.com/diagram.svg", MediaStore.normalizeImageRef(dir, "https://example.com/diagram.svg"))
+
+        val name = path.removePrefix(MediaStore.PREFIX)
+        val readBack = MediaStore.readMedia(dir, name)
+        assertNotNull(readBack)
+        assertEquals("image/svg+xml", readBack!!.second)
+        val cleanText = readBack.first.toString(Charsets.UTF_8)
+        assertTrue(cleanText.contains("<circle"))
+        assertTrue(cleanText.contains("""version="1.1""""))
+        assertFalse(cleanText.contains("<script", ignoreCase = true))
+        assertFalse(cleanText.contains("foreignObject", ignoreCase = true))
+        assertFalse(cleanText.contains("onload", ignoreCase = true))
+        assertFalse(cleanText.contains("onclick", ignoreCase = true))
+        assertFalse(cleanText.contains("javascript:", ignoreCase = true))
+        assertFalse(cleanText.contains("DOCTYPE", ignoreCase = true))
+        assertFalse(cleanText.contains("ENTITY", ignoreCase = true))
+
+        // JSON 引用扫描与备份还原往返兼容 .svg
+        val refs = mutableSetOf<String>()
+        MediaStore.collectMediaNamesFromJson("""{"image":"\/api\/media\/$name"}""", refs)
+        assertEquals(setOf(name), refs)
+        assertTrue(MediaStore.toDataUrl(dir, path).startsWith("data:image/svg+xml;base64,"))
+
+        // 响应头安全策略：SVG 必须附带 CSP 沙箱与 nosniff；光栅图附带 nosniff 且不误加沙箱
+        val svgHeaders = MediaStore.mediaResponseHeaders("image/svg+xml", "\"$name\"")
+        assertEquals("nosniff", svgHeaders["X-Content-Type-Options"])
+        val csp = svgHeaders["Content-Security-Policy"].orEmpty()
+        assertTrue(csp.contains("default-src 'none'"))
+        assertTrue(csp.contains("sandbox"))
+
+        val pngHeaders = MediaStore.mediaResponseHeaders("image/png", "\"x\"")
+        assertEquals("nosniff", pngHeaders["X-Content-Type-Options"])
+        assertNull(pngHeaders["Content-Security-Policy"])
+    }
+
+    @Test
+    fun sanitizeSvgRejectsMalformedNonSvgAndEntityObfuscatedXss() {
+        val invalidPayloads = listOf(
+            "<svg>",
+            "<html><body><script>alert(1)</script></body></html>",
+            "plain text",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><a href=\"&#106;avascript:alert(1)\">x</a></svg>",
+            // 大写十六进制实体 &#X... 绕过必须拦截
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><a href=\"&#X6a;avascript:alert(1)\">x</a></svg>",
+            // 紧贴引号的事件属性经实体混淆后必须拦截
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"1\"&#x6f;nload=\"alert(1)\"/></svg>",
+            // XML 命名空间前缀危险标签经实体混淆后必须拦截
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><&#x73;vg:script>alert(1)</svg:script></svg>",
+            // style 内实体混淆协议必须拦截
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><style>rect{background:url(&#X6a;avascript:alert(1))}</style></svg>",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\">\u0000</svg>"
+        )
+        for (payload in invalidPayloads) {
+            var threw = false
+            try {
+                MediaStore.sanitizeSvg(payload.toByteArray(Charsets.UTF_8))
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("Expected sanitizeSvg to reject: $payload", threw)
+        }
+    }
+
+    @Test
+    fun sanitizeSvgStripsNamespacedTagsAndQuoteAdjacentEventsWhilePreservingMathText() {
+        // 含命名空间前缀的危险标签与紧贴引号的事件属性必须剥离
+        val mixed = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80">
+              <svg:script>alert(1)</svg:script>
+              <x:foreignObject width="50" height="50"><body>hi</body></x:foreignObject>
+              <circle cx="20"onload="alert(2)" r="10"/>
+              <text x="10" y="40">one = 1, expression(x) = 2x</text>
+            </svg>
+        """.trimIndent()
+        val clean = MediaStore.sanitizeSvg(mixed.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8)
+        assertFalse(clean.contains("script", ignoreCase = true))
+        assertFalse(clean.contains("foreignObject", ignoreCase = true))
+        assertFalse(clean.contains("onload", ignoreCase = true))
+        assertTrue(clean.contains("""cx="20""""))
+        assertTrue(clean.contains("""r="10""""))
+        // <text> 内的正常数学文本 one = 1 与 expression(x) 不得被误伤
+        assertTrue(clean.contains("<text x=\"10\" y=\"40\">one = 1, expression(x) = 2x</text>"))
+    }
+
+    @Test
+    fun drawingValidationAndBackupSanitizerRejectSvgAndKeepRaster() {
+        val dir = temp.newFolder("media_drawing")
+        val pngUrl = "data:image/png;base64," + MediaStore.encodeBase64(pngBytes)
+        val svgUrl = "data:image/svg+xml;base64," + MediaStore.encodeBase64("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".toByteArray())
+        val pngPath = MediaStore.saveDataUrl(dir, pngUrl)
+        val svgPath = MediaStore.saveDataUrl(dir, svgUrl)
+
+        assertTrue(MediaStore.isAllowedDrawingRef(""))
+        assertTrue(MediaStore.isAllowedDrawingRef(pngPath))
+        assertTrue(MediaStore.isAllowedDrawingRef(pngUrl))
+        assertFalse(MediaStore.isAllowedDrawingRef(svgPath))
+        assertFalse(MediaStore.isAllowedDrawingRef(svgUrl))
+
+        assertEquals(pngPath, MediaStore.sanitizeDrawingRef(dir, pngPath))
+        assertEquals(pngPath, MediaStore.sanitizeDrawingRef(dir, pngUrl))
+        assertEquals("", MediaStore.sanitizeDrawingRef(dir, svgPath))
+        assertEquals("", MediaStore.sanitizeDrawingRef(dir, svgUrl))
+    }
+
+    @Test
+    fun questionDedupKeyDistinguishesPureListeningItemsWithSameDefaultStem() {
+        val k1 = questionDedupKey("", "apple")
+        val k2 = questionDedupKey("听录音作答", "banana")
+        val k1Dup = questionDedupKey("听录音作答", "Apple!")
+        assertEquals("听录音作答|apple", k1)
+        assertEquals("听录音作答|banana", k2)
+        assertEquals(k1, k1Dup)
+        // 普通题目不带 listen 时仍按题干归一化去重
+        assertEquals("1+1=", questionDedupKey(" 1 + 1 = ? ", ""))
     }
 }

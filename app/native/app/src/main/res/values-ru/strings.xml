@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">StudyOnTV</string>
-    <string name="app_name_tv">StudyOnTV · ТВ</string>
     <string name="navigation_unavailable">Сейчас недоступно</string>
     <string name="accessibility_label">Контроль экранного времени StudyOnTV</string>
     <string name="notification_listener_label">StudyOnTV · Восстановление в фоне (не читает уведомления)</string>

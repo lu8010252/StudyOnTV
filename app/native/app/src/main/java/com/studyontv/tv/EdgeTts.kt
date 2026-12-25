@@ -21,38 +21,21 @@ import javax.net.ssl.SSLSocketFactory
  * 当电视机本地时钟失准导致 HTTP 403 时，自动读取响应头里的 `Date` 校准 `Sec-MS-GEC` 重试一次。
  */
 object EdgeTts {
-    private const val HOST = EdgeTtsProtocol.HOST
+    private val HOST: String get() = EdgeTtsProtocol.HOST
     private const val PORT = 443
-    private const val TRUSTED_TOKEN = EdgeTtsProtocol.TRUSTED_TOKEN
-    private const val CHROMIUM_VERSION = "143.0.3650.75"
+    private val TRUSTED_TOKEN: String get() = EdgeTtsProtocol.TRUSTED_TOKEN
+    private val CHROMIUM_VERSION: String get() = EdgeTtsProtocol.CHROMIUM_VERSION
     private const val MAX_AUDIO_BYTES = EdgeTtsProtocol.MAX_AUDIO_BYTES
 
     /** 记录设备时钟与微软服务端时钟的偏差，电视未完成 NTP 校时时后续请求直接复用校准值。 */
     @Volatile private var clockSkewMs = 0L
 
-    val VOICES = listOf(
-        "zh-CN-XiaoxiaoNeural",
-        "zh-CN-YunxiNeural",
-        "zh-CN-YunjianNeural",
-        "zh-CN-XiaoyiNeural",
-        "zh-HK-HiuGaaiNeural",
-        "zh-TW-HsiaoChenNeural",
-        "en-US-JennyNeural",
-        "en-GB-SoniaNeural",
-    )
+    val VOICES: List<String> get() = RuntimeManager.withFallback { it.protocols.edgeTtsConfig().voices }
 
     internal class Frame(val fin: Boolean, val opcode: Int, val payload: ByteArray)
 
-    fun defaultVoice(language: String): String {
-        val tag = language.lowercase(Locale.US)
-        return when {
-            tag.startsWith("zh-hk") || tag.startsWith("yue") -> "zh-HK-HiuGaaiNeural"
-            tag.startsWith("zh-tw") -> "zh-TW-HsiaoChenNeural"
-            tag.startsWith("en-gb") -> "en-GB-SoniaNeural"
-            tag.startsWith("en") -> "en-US-JennyNeural"
-            else -> "zh-CN-XiaoxiaoNeural"
-        }
-    }
+    fun defaultVoice(language: String): String =
+        RuntimeManager.withFallback { it.protocols.defaultEdgeVoice(language) }
 
     internal fun containsCjk(text: String): Boolean {
         for (ch in text) {
@@ -69,17 +52,8 @@ object EdgeTts {
         return false
     }
 
-    /**
-     * Edge 的纯英文音色遇到中文文本会静默丢弃所有汉字并返回 0 字节空音频，
-     * 含汉字时自动切到可中英混读的中文音色。
-     */
-    internal fun resolveEffectiveVoice(text: String, configuredVoice: String, language: String): String {
-        val base = configuredVoice.trim().ifEmpty { defaultVoice(language) }
-        if (base.startsWith("en-", ignoreCase = true) && containsCjk(text)) {
-            return "zh-CN-XiaoxiaoNeural"
-        }
-        return base
-    }
+    internal fun resolveEffectiveVoice(text: String, configuredVoice: String, language: String): String =
+        RuntimeManager.withFallback { it.protocols.resolveEdgeVoice(text, configuredVoice, language) }
 
     internal fun requireOnlineAllowed(localOnly: Boolean = LocalOnlyGuard.enabled) {
         if (localOnly) throw IllegalStateException("仅本地隐私版（EU Local-Only）已禁用 Edge 在线语音")

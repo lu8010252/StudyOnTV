@@ -132,11 +132,13 @@ internal fun LocalStore.migrateReviewPayloadJson(raw: String): String? = try {
     val obj = JSONObject(raw)
     var changed = false
     obj.optJSONObject("input")?.let { input ->
-        val drawing = input.optString("drawing")
-        if (drawing.startsWith("data:image/", ignoreCase = true)) {
-            val migrated = migrateDataUrlField(drawing)
-            if (migrated.isEmpty()) input.remove("drawing") else input.put("drawing", migrated)
-            changed = true
+        val drawing = input.optString("drawing").trim()
+        if (drawing.isNotEmpty()) {
+            val migrated = MediaStore.sanitizeDrawingRef(mediaDir, drawing)
+            if (migrated != drawing) {
+                if (migrated.isEmpty()) input.remove("drawing") else input.put("drawing", migrated)
+                changed = true
+            }
         }
     }
     obj.optJSONObject("question")?.let { q ->

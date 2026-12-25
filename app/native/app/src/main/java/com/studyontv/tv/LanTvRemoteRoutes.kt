@@ -21,6 +21,7 @@ internal fun LanServer.registerTvRemoteRoutes() {
     router.post("/api/tv-remote/key") { ctx ->
         val input = JSONObject(ctx.body)
         val keyCode = input.optInt("keyCode", -1)
+        UsageTelemetrySummary.record(store, "tv_remote_use")
         json(ctx, 200, TvRemoteService.sendKey(context, store, keyCode))
     }
 

@@ -17,7 +17,7 @@
   <section class="card" id="question">
     <div class="stem-row">
       <h2 id="stem" data-i18n="practice.initialStem">点击下方「开始一组」开始练习</h2>
-      <button id="read" type="button" class="btn-pill" data-i18n="common.readAloud">朗读</button>
+      <button id="read" type="button" class="btn-pill" style="display:none" data-i18n="common.readAloud">朗读</button>
     </div>
     <div id="media"></div>
     <div id="options"></div>
@@ -36,19 +36,18 @@
     </div>
     <button id="start" type="button" class="btn-primary btn-block" data-i18n="practice.startRound">开始一组</button>
 
-    <div class="divider"></div>
-
-    <div id="bankFileDrop" class="file-row">
-      <label class="btn-secondary file-picker" for="bankFile" data-i18n="practice.importJson">导入题库 JSON</label>
-      <input id="bankFile" type="file" accept=".json,application/json">
-      <button id="exportBank" type="button" class="btn-secondary" data-i18n="practice.exportBackup">导出备份</button>
-    </div>
-    <p class="note bank-drop-hint" data-i18n="practice.dropHint">也可直接将 JSON 文件拖到此处</p>
-
-    <details class="paste-box">
-      <summary data-i18n="practice.pasteTitle">粘贴题库 JSON</summary>
-      <textarea id="bankText" rows="5" placeholder='{"items":[...]}'></textarea>
-      <button id="importText" type="button" class="btn-secondary" data-i18n="practice.importPasted">导入粘贴内容</button>
+    <details class="bank-tools">
+      <summary data-i18n="practice.bankTools">导入 / 导出题库</summary>
+      <div id="bankFileDrop" class="file-row">
+        <label class="btn-secondary file-picker" for="bankFile" data-i18n="practice.importJson">导入题库 JSON</label>
+        <input id="bankFile" type="file">
+        <button id="exportBank" type="button" class="btn-secondary" data-i18n="practice.exportBackup">导出备份</button>
+      </div>
+      <p class="note bank-drop-hint" data-i18n="practice.dropHint">也可直接将 JSON 文件拖到此处</p>
+      <div class="paste-box">
+        <textarea id="bankText" rows="5" placeholder='{"items":[...]}'></textarea>
+        <button id="importText" type="button" class="btn-secondary" data-i18n="practice.importPasted">导入粘贴内容</button>
+      </div>
     </details>
   </section>
 

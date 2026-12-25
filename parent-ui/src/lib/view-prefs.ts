@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const PREFIX = 'studyontv.view.';
 
@@ -40,7 +40,12 @@ export function useViewPref<T>(
   validate?: (value: unknown) => value is T,
 ): [T, (next: T | ((prev: T) => T)) => void] {
   const [value, setValue] = useState<T>(() => loadViewPref(key, fallback, validate));
+  const mounted = useRef(false);
   useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
     saveViewPref(key, value);
   }, [key, value]);
   return [value, setValue];

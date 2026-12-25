@@ -85,4 +85,5 @@
     <string name="updater_badge_available">更新あり</string>
     <string name="updater_keep_devices">更新しても保存済みの端末は保持されます</string>
     <string name="updater_no_browser_copied">ブラウザが見つからないため、ダウンロードリンクをコピーしました</string>
+    <string name="home_upgrade_btn">更新</string>
 </resources>

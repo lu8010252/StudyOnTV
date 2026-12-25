@@ -137,7 +137,10 @@ object DailyReportWebhook {
             val summary = store.studySummary(cid)
             val cfg = store.config(cid)
             val limit = if (cfg.optBoolean("supervisionEnabled", true) && cfg.optBoolean("dailyLimitEnabled", true)) {
-                cfg.optInt("dailyMinutes", 40)
+                val childCal = store.calendarFor(cid)
+                val rawDay = (childCal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+                val holiday = try { HolidayService.isHoliday(context, childCal) } catch (_: Throwable) { false }
+                RuntimeManager.withFallback { it.learning.resolveDailyLimitMinutes(cfg.toString(), rawDay, holiday) }
             } else 0
             snapshots.add(
                 DailyReportFormatter.ChildSnapshot(

@@ -1,8 +1,7 @@
-import { t } from '@/i18n';
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
-import { useViewPref } from './lib/view-prefs';
+import type { WrongScope } from './lib/wrong-export';
 import type { AiGeneratePreset } from './components/bank/AiGenerateDialog';
 import CoverageCard from './components/records/CoverageCard';
 import LearningDiagnosisSection from './components/records/LearningDiagnosisSection';
@@ -10,17 +9,23 @@ import LearningTrendsSection, { type DailyPracticePoint } from './components/rec
 import RecordsOverviewCard from './components/records/RecordsOverviewCard';
 import UsageDetailsSection from './components/records/UsageDetailsSection';
 import { clampPercent, toNumber, type EventItem, type HistoryDay } from './components/records/record-metrics';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const AiGenerateDialog = lazy(() => import('./components/bank/AiGenerateDialog'));
 
-export default function RecordsPage({ sessionId }: { sessionId: number }) {
+export default function RecordsPage({
+  sessionId,
+  activeChild,
+  childName,
+  view,
+  onOpenWrongBook,
+}: {
+  sessionId: number;
+  activeChild?: string;
+  childName?: string;
+  view: 'diagnosis' | 'usage';
+  onOpenWrongBook: (opts?: { subject?: string; scope?: WrongScope }) => void;
+}) {
   const [aiPreset, setAiPreset] = useState<AiGeneratePreset | null>(null);
-  const [tab, setTab] = useViewPref<'learning' | 'usage'>(
-    'records.tab',
-    'learning',
-    (v): v is 'learning' | 'usage' => v === 'learning' || v === 'usage',
-  );
   const analytics = useQuery({
     queryKey: ['analytics', sessionId],
     queryFn: () => api('/api/analytics?days=14'),
@@ -75,7 +80,8 @@ export default function RecordsPage({ sessionId }: { sessionId: number }) {
       return Math.round(toNumber(overview.accuracyDelta));
     }
     const hasPrevAnswers = daily14.length >= 8 && daily14.slice(0, daily14.length - 7).some(d => d.answered > 0);
-    if (hasPrevAnswers && overview.recent7dAccuracy != null && overview.prev7dAccuracy != null) {
+    const hasRecentAnswers = daily14.length >= 8 && daily14.slice(-7).some(d => d.answered > 0);
+    if (hasPrevAnswers && hasRecentAnswers && overview.recent7dAccuracy != null && overview.prev7dAccuracy != null) {
       return Math.round(toNumber(overview.recent7dAccuracy) - toNumber(overview.prev7dAccuracy));
     }
     if (daily14.length >= 8) {
@@ -93,10 +99,11 @@ export default function RecordsPage({ sessionId }: { sessionId: number }) {
   };
   const accuracyDelta = computeDeltaFallback();
 
-  const totalAnsweredAll = Math.max(historyAnswered, toNumber(overview.totalAnswered ?? overview.answered));
+  const overviewAnswered = toNumber(overview.totalAnswered ?? overview.answered);
+  const totalAnsweredAll = Math.max(historyAnswered, overviewAnswered);
   const rawOverviewAcc = overview.accuracyPercent ?? overview.accuracy;
   const overallAccuracy =
-    rawOverviewAcc !== undefined && rawOverviewAcc !== null && totalAnsweredAll > 0
+    rawOverviewAcc !== undefined && rawOverviewAcc !== null && overviewAnswered > 0
       ? clampPercent(rawOverviewAcc)
       : weightedAccuracy;
   const streakDays = Math.max(0, toNumber(overview.streakDays ?? overview.streak));
@@ -125,56 +132,47 @@ export default function RecordsPage({ sessionId }: { sessionId: number }) {
   }
 
   return (
-    <div className="space-y-4 pb-6">
-      <RecordsOverviewCard
-        pending={pending}
-        refreshing={refreshing}
-        streakDays={streakDays}
-        totalAnsweredAll={totalAnsweredAll}
-        overallAccuracy={overallAccuracy}
-        accuracyDelta={accuracyDelta}
-        dueCount={dueCount}
-        wrongCount={wrongCount}
-        onRefresh={refreshAll}
-        onPracticeWrong={() => setAiPreset({ fromWrongBook: true })}
-      />
-
-      <Tabs value={tab} onValueChange={v => setTab(v as 'learning' | 'usage')} className="space-y-4">
-        <TabsList className="grid h-auto w-full grid-cols-2 rounded-xl bg-secondary p-1 sm:inline-grid sm:w-auto">
-          <TabsTrigger
-            value="learning"
-            className="rounded-lg py-2 text-[13px] shadow-none data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-xs"
-          >{t('records.t099')}</TabsTrigger>
-          <TabsTrigger
-            value="usage"
-            className="rounded-lg py-2 text-[13px] shadow-none data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-xs"
-          >{t('records.t100')}</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="learning" className="m-0 space-y-4">
+    <div className="space-y-6 pb-6">
+      {view === 'usage' ? (
+        <UsageDetailsSection
+          days={days}
+          recentEvents={recentEvents}
+          totalWatch={totalWatch}
+          pending={pending}
+          historyPending={history.isPending}
+          historyError={history.isError}
+          eventsPending={events.isPending}
+          eventsError={events.isError}
+        />
+      ) : (
+        <>
+          <RecordsOverviewCard
+            pending={pending}
+            refreshing={refreshing}
+            streakDays={streakDays}
+            totalAnsweredAll={totalAnsweredAll}
+            overallAccuracy={overallAccuracy}
+            accuracyDelta={accuracyDelta}
+            dueCount={dueCount}
+            wrongCount={wrongCount}
+            onRefresh={refreshAll}
+            onPracticeWrong={() => setAiPreset({ fromWrongBook: true })}
+            onOpenWrongBook={() => onOpenWrongBook({ scope: wrongCount > 0 ? 'current' : 'ever' })}
+          />
           <LearningDiagnosisSection
+            sessionId={sessionId}
+            activeChild={activeChild}
+            childName={childName}
             maturity={maturityStats}
             bySubject={bySubject}
             hardQuestions={hardQuestions}
             onSelectAiPreset={setAiPreset}
+            onOpenWrongBook={onOpenWrongBook}
           />
           <LearningTrendsSection daily14={daily14} forecast={forecast} />
           <CoverageCard sessionId={sessionId} />
-        </TabsContent>
-
-        <TabsContent value="usage" className="m-0 space-y-4">
-          <UsageDetailsSection
-            days={days}
-            recentEvents={recentEvents}
-            totalWatch={totalWatch}
-            pending={pending}
-            historyPending={history.isPending}
-            historyError={history.isError}
-            eventsPending={events.isPending}
-            eventsError={events.isError}
-          />
-        </TabsContent>
-      </Tabs>
+        </>
+      )}
 
       {aiPreset && (
         <Suspense fallback={null}>

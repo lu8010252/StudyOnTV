@@ -12,13 +12,7 @@
     }
     var screen = document.querySelector('.screen.active');
     var list = screen ? Array.prototype.slice.call(screen.querySelectorAll('.focusable')) : [];
-    // 答题反馈面板弹出时遮挡了底部页脚，排除 .quiz-foot 里的按钮，防止遥控器焦点落到面板背后消失
-    var fb = $('qFeedback');
-    if (fb && fb.className.indexOf('show') >= 0 && screen) {
-      var foot = screen.querySelector('.quiz-foot');
-      if (foot) list = list.filter(function (el) { return !foot.contains(el); });
-    }
-    // 右上角顶部导航与更新提示也要能用遥控器选中
+    // 顶栏的返回按钮与更新提示也要能用遥控器选中
     var topNav = $('topNavBtn');
     if (topNav && topNav.style.display !== 'none') list.push(topNav);
     if ($('updateTip').className.indexOf('show') >= 0) list = list.concat(all('#updateTip .focusable'));
@@ -32,6 +26,7 @@
     var stage = $('stage');
     // #141：电视上 body 不滚动，放不下时滚动的是 #stage
     if (stage && stage.scrollHeight > stage.clientHeight + 1) {
+      if (!stage.contains(el)) { stage.scrollTop = 0; return; }
       var s = stage.getBoundingClientRect();
       if (r.top < s.top + 12) stage.scrollTop += r.top - s.top - 12;
       else if (r.bottom > s.bottom - 12) stage.scrollTop += r.bottom - s.bottom + 12;
@@ -40,17 +35,12 @@
     if (r.top < 0) window.scrollBy(0, r.top - 24); else if (r.bottom > h) window.scrollBy(0, r.bottom - h + 24);
   }
 
-  function focusKey(el) {
-    return el.getAttribute('data-opt') !== null ? 'opt' + el.getAttribute('data-opt') : el.getAttribute('data-action') || el.id || '';
-  }
-
   function setFocus(index) {
     var list = focusables();
     all('.focused').forEach(function (el) { el.classList.remove('focused'); });
     if (list[index]) {
       list[index].classList.add('focused');
       reveal(list[index]);
-      state.focusKey = focusKey(list[index]);
       if (list[index].tagName !== 'INPUT' && list[index].tagName !== 'TEXTAREA') {
         try { list[index].focus({ preventScroll: true }); } catch (e) { try { list[index].focus(); } catch (e2) {} }
       }
@@ -62,11 +52,9 @@
     // 朗读按钮现位于题干末尾，电视端默认焦点仍落到第一个选项/主操作，避免误落在朗读按钮上
     if (state.screen === 'quiz') {
       var list = focusables();
-      var optionsBox = $('qOptions');
-      if (optionsBox) {
-        for (var i = 0; i < list.length; i++) {
-          if (optionsBox.contains(list[i])) { setFocus(i); return; }
-        }
+      var optionsBox = $('qOptions'), cardActions = $('qCardActions');
+      for (var i = 0; i < list.length; i++) {
+        if (optionsBox.contains(list[i]) || cardActions.contains(list[i])) { setFocus(i); return; }
       }
     }
     setFocus(0);
@@ -101,15 +89,26 @@
       }
     });
     if (best >= 0) { setFocus(best); return true; }
-    return false;
+    return scrollStage(dir);
+  }
+
+  // 长题干、长解析超出一屏又没有下一个按钮可选时，上下键用来滚动；滚到头才算「到边缘」
+  function scrollStage(dir) {
+    var stage = $('stage'), before = stage.scrollTop;
+    if (dir !== 'up' && dir !== 'down') return false;
+    stage.scrollTop += (dir === 'up' ? -0.4 : 0.4) * stage.clientHeight;
+    return stage.scrollTop !== before;
   }
 
   function activate(el) {
     if (!el) el = (app.isPinModalOpen() ? document.querySelector('#pinModal.show .focused') : null) || document.querySelector('.screen.active .focused') || document.querySelector('.focused');
     if (!el) return;
-    if (el.hasAttribute('data-opt')) return app.choose(+el.getAttribute('data-opt'));
     var action = el.getAttribute('data-action');
+    var guardedAction = action === 'submit' || action === 'reveal-card' || action === 'rate-card' || action === 'next-card' || action === 'finish-memorize';
+    if ((el.hasAttribute('data-opt') || guardedAction) && app.questionInputBlocked && app.questionInputBlocked()) return;
+    if (el.hasAttribute('data-opt')) return app.choose(+el.getAttribute('data-opt'));
     if (app.handlePinAction(action, el)) return;
+    if (app.handleDictationAction && app.handleDictationAction(action, el)) return;
     if (action === 'submit') app.submit();
     if (action === 'next') app.proceed();
     if (action === 'back-hub') { app.renderHub(); return; }
@@ -118,7 +117,6 @@
       app.start({ focus: el.getAttribute('data-focus') || 'quiz', memorizeFirst: el.getAttribute('data-memorize') === '1' });
       return;
     }
-    if (action === 'hub-switch-child') { app.handleHubSwitchChild(el); return; }
     if (action === 'reveal-card') { app.revealCard(); return; }
     if (action === 'prev-card') { app.prevCard(); return; }
     if (action === 'next-card') { app.nextCard(); return; }
@@ -133,6 +131,8 @@
       if (app.isTv()) app.nativeCall('answerInput', [false]);
       else if (app.toggleInlineHandwrite) app.toggleInlineHandwrite();
     }
+    if (action === 'photo' && app.openPhotoInput) app.openPhotoInput();
+    if (action === 'clear-drawing' && app.clearInlineHandwrite) app.clearInlineHandwrite();
     if (action === 'hw-undo' && app.undoInlineHandwrite) app.undoInlineHandwrite();
     if (action === 'hw-clear' && app.clearInlineHandwrite) app.clearInlineHandwrite();
     if (action === 'choose-level') app.start(el.getAttribute('data-level'));
@@ -144,7 +144,6 @@
     if (action === 'open-local-admin') { app.openLocalAdmin(); return; }
     if (action === 'copy-pair-url') { app.copyPairUrl(); return; }
     if (action === 'permissions' || action === 'password') app.nativeCall(action === 'permissions' ? 'openPermissions' : 'changePassword');
-    if (action === 'clear-drawing') { state.draft.drawing = ''; app.renderQuestion(); }
     if (action === 'watch-lesson') app.nativeCall('watchLesson');
     if (action === 'play-audio' && state.round) {
       var audioTarget = state.round.studyPhase === 'memorize' && state.round.studyCards ? state.round.studyCards[state.cardIndex || 0] : state.round.question;
@@ -164,6 +163,7 @@
     if (action === 'start-as-child') app.handleStartAsChild(el);
     if (action === 'skip-review') app.skipReview();
     if (action === 'return-learning') app.nativeCall('backToQuiz');
+    if (action === 'go-home') app.nativeCall('goHome');
     if (action === 'home') app.nativeCall('exitToLauncher');
     if (action === 'resume') { app.clearResumeTimer(); app.nativeCall('resumePrevious'); }
     if (action === 'quiz') { if (state.screen === 'pair') app.nativeCall('backToQuiz'); else if (app.isHubAvailable()) app.renderHub(); else app.start(); }
@@ -178,6 +178,8 @@
       var el = event.target;
       while (el && el !== document.body) {
         if (el.classList && el.classList.contains('focusable')) { activate(el); return; }
+        // 触屏上闪卡本身就能点着翻面，和「看答案」按钮等效
+        if (el.id === 'quizCard' && el.classList.contains('is-flash') && !el.classList.contains('is-back')) { app.revealCard(); return; }
         el = el.parentNode;
       }
     });
@@ -185,6 +187,10 @@
     document.addEventListener('keydown', function (event) {
       if (app.isPinModalOpen() && app.handlePinKeydown(event)) return;
       if (event.target.tagName === 'INPUT' || (event.target.tagName === 'TEXTAREA' && !event.target.readOnly)) return;
+      if (event.keyCode === 27 && state.screen === 'dictation' && app.handleDictationBack && app.handleDictationBack()) {
+        event.preventDefault();
+        return;
+      }
       if (event.keyCode === 27 && state.screen === 'quiz' && app.isHubAvailable()) {
         app.hideFeedback();
         state.busy = false;
@@ -206,7 +212,6 @@
 
   app.focusables = focusables;
   app.reveal = reveal;
-  app.focusKey = focusKey;
   app.setFocus = setFocus;
   app.focusDefault = focusDefault;
   app.move = move;

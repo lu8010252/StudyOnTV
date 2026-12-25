@@ -1,196 +1,154 @@
 import { t } from '@/i18n';
-import {
-  Bot,
-  ChevronRight,
-  CloudDownload,
-  FileText,
-  KeyRound,
-  Palette,
-  RadioTower,
-  ShieldCheck,
-  Tv,
-  Users,
-  Volume2,
-} from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { PageId } from './AppNav';
-import DevicePanel from './DevicePanel';
-import SpeechSettings from './SpeechSettings';
-import KeepAlivePanel from './KeepAlivePanel';
-import LogsPage from './LogsPage';
-import AiSettings from './AiSettings';
+import { useEffect, useSyncExternalStore } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from './api';
+import type { PageId, SectionId } from './app-route';
 import ChildrenPanel from './ChildrenPanel';
-import FeedbackPanel from './FeedbackPanel';
+import DeviceActionRows from './components/device/DeviceActionRows';
+import DeviceStatusRow from './components/device/DeviceStatusRow';
+import AboutSettings from './components/settings/AboutSettings';
+import AiBankSettings from './components/settings/AiBankSettings';
+import DeviceSettings from './components/settings/DeviceSettings';
+import SecuritySettings from './components/settings/SecuritySettings';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ListGroup, ListRow, ListFocusContext } from '@/components/ui/list';
 
-export type SectionId =
-  | 'device'
-  | 'children'
-  | 'keepalive'
-  | 'display'
-  | 'update'
-  | 'security'
-  | 'integration'
-  | 'logs'
-  | 'ai'
-  | 'speech';
+type Section = { id: SectionId; title: string };
 
-export const sections: {
-  id: SectionId;
-  title: string;
-  icon: any;
-  group: 'daily' | 'system' | 'advanced';
-}[] = [
-  { id: 'device', get title() { return t('common.t006'); }, icon: Tv, group: 'daily' },
-  { id: 'children', get title() { return t('children.t023'); }, icon: Users, group: 'daily' },
-  { id: 'speech', get title() { return t('settings.t001'); }, icon: Volume2, group: 'daily' },
-  { id: 'display', get title() { return t('settings.t002'); }, icon: Palette, group: 'daily' },
-  { id: 'keepalive', get title() { return t('device.t140'); }, icon: ShieldCheck, group: 'system' },
-  { id: 'security', get title() { return t('app.t032'); }, icon: KeyRound, group: 'system' },
-  { id: 'update', get title() { return t('device.t178'); }, icon: CloudDownload, group: 'system' },
-  { id: 'ai', get title() { return t('ai.t016'); }, icon: Bot, group: 'advanced' },
-  { id: 'integration', get title() { return t('settings.t003'); }, icon: RadioTower, group: 'advanced' },
-  { id: 'logs', get title() { return t('common.t025'); }, icon: FileText, group: 'advanced' },
+const CHILDREN_SECTION: Section = { id: 'children', get title() { return t('children.t023'); } };
+
+/** 设备相关分区；宽屏用页签互相直达。 */
+const DEVICE_SECTIONS: Section[] = [
+  { id: 'device', get title() { return t('v4.settingsDevice'); } },
+  { id: 'ai', get title() { return t('v4.settingsAi'); } },
+  { id: 'security', get title() { return t('v4.settingsSecurity'); } },
+  { id: 'about', get title() { return t('v4.settingsAboutUpdate'); } },
 ];
 
-const GROUP_ORDER: Array<{ key: 'daily' | 'system' | 'advanced'; label: string }> = [
-  { key: 'daily', get label() { return t('settings.t004'); } },
-  { key: 'system', get label() { return t('settings.t005'); } },
-  { key: 'advanced', get label() { return t('settings.t006'); } },
-];
+export const sectionTitle = (id: SectionId) =>
+  [CHILDREN_SECTION, ...DEVICE_SECTIONS].find(section => section.id === id)?.title ?? '';
 
-function renderSectionBody(
-  activeSection: SectionId,
-  sessionId: number,
-  state: any,
-  logout: () => void,
-  go: (p: PageId, s?: SectionId) => void,
-) {
-  if (activeSection === 'children') return <ChildrenPanel sessionId={sessionId} />;
-  if (activeSection === 'speech') return <SpeechSettings sessionId={sessionId} />;
-  if (activeSection === 'keepalive') return <KeepAlivePanel sessionId={sessionId} />;
-  if (activeSection === 'display') return <FeedbackPanel state={state} sessionId={sessionId} />;
-  if (activeSection === 'logs') return <LogsPage sessionId={sessionId} />;
-  if (activeSection === 'ai') return <AiSettings sessionId={sessionId} />;
-  return (
-    <DevicePanel
-      sessionId={sessionId}
-      only={activeSection}
-      onPasswordChanged={logout}
-      onOpenKeepAlive={() => go('settings', 'keepalive')}
-    />
+// 与全局侧栏出现的 md 断点一致：宽屏分区之间用顶部分页签直达，窄屏逐级下钻
+const WIDE_QUERY = '(min-width: 768px)';
+
+function useIsWide() {
+  return useSyncExternalStore(
+    callback => {
+      const mql = window.matchMedia(WIDE_QUERY);
+      mql.addEventListener('change', callback);
+      return () => mql.removeEventListener('change', callback);
+    },
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => false,
   );
 }
 
-export function SettingsPage({
-  section,
-  go,
-  sessionId,
-  state,
-  device,
-  logout,
-  localOnly,
-}: {
+type Props = {
   section: SectionId | null;
-  go: (p: PageId, s?: SectionId) => void;
+  go: (page: PageId, section?: SectionId, anchor?: string) => void;
+  onOpenRemote: () => void;
   sessionId: number;
   state: any;
   device?: any;
   logout: () => void;
   localOnly: boolean;
-}) {
-  const visibleSections = localOnly ? sections.filter((s) => s.id !== 'update') : sections;
-  const resolvedSection: SectionId =
-    section && !(localOnly && section === 'update') ? section : 'device';
+  onSwitchHost: (host: string, name?: string) => void;
+  focusAnchor?: string;
+  focusSeq?: number;
+  onAnchorFocused?: () => void;
+};
 
-  const previewText = (id: SectionId): string => {
-    if (id === 'device') return device?.name || '';
-    if (id === 'update') return device?.version ? `v${device.version}` : '';
+export function SettingsPage({ section, go, onOpenRemote, sessionId, state, device, logout, localOnly, onSwitchHost, focusAnchor, focusSeq, onAnchorFocused }: Props) {
+  const isWide = useIsWide();
+  const active = section;
+  // 设备首页要反映电视此刻在做什么，比全局的一次性查询刷新得勤
+  const liveDevice = useQuery({
+    queryKey: ['device', sessionId],
+    queryFn: () => api('/api/device'),
+    initialData: device,
+    refetchInterval: 5000,
+    enabled: !active,
+  });
+
+  // 命中锚点时等分区渲染完再平滑滚动过去；折叠行由 ListFocusContext 自动展开
+  useEffect(() => {
+    if (!focusAnchor || !active) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(focusAnchor)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      onAnchorFocused?.();
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [focusAnchor, focusSeq, active, onAnchorFocused]);
+
+  const preview = (id: SectionId): string => {
+    if (id === 'about') return device?.version ? `v${device.version}` : '';
     return '';
   };
 
-  return (
-    <>
-      {/* 移动端与平板：采用分组纯白大圆角列表，点选进入对应二级设置页 */}
-      <div className="xl:hidden">
-        {section === null ? (
-          <div className="space-y-4">
-            {GROUP_ORDER.map(({ key }) => {
-              const items = visibleSections.filter((s) => s.group === key);
-              if (!items.length) return null;
-              return (
-                <div key={key} className="overflow-hidden rounded-2xl bg-card">
-                  {items.map((s, idx) => {
-                    const meta = previewText(s.id);
-                    return (
-                      <div key={s.id}>
-                        {idx > 0 && <div className="ms-13 h-px bg-border/80" />}
-                        <button
-                          type="button"
-                          onClick={() => go('settings', s.id)}
-                          className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors active:bg-accent"
-                        >
-                          <s.icon className="size-[19px] shrink-0 stroke-[1.75] text-foreground/75" />
-                          <span className="min-w-0 flex-1 truncate text-[15px] font-normal text-foreground">
-                            {s.title}
-                          </span>
-                          {meta && (
-                            <span className="max-w-[40%] truncate text-sm text-muted-foreground">
-                              {meta}
-                            </span>
-                          )}
-                          <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="min-w-0">
-            {renderSectionBody(resolvedSection, sessionId, state, logout, go)}
-          </div>
-        )}
-      </div>
+  const body = () => {
+    switch (active) {
+      case 'children':
+        return <ChildrenPanel sessionId={sessionId} />;
+      case 'device':
+        return <DeviceSettings sessionId={sessionId} device={device} localOnly={localOnly} />;
+      case 'ai':
+        return <AiBankSettings sessionId={sessionId} />;
+      case 'security':
+        return (
+          <SecuritySettings
+            sessionId={sessionId}
+            device={device}
+            localOnly={localOnly}
+            questionCount={state?.questions}
+            onPasswordChanged={logout}
+            onSwitchHost={onSwitchHost}
+          />
+        );
+      case 'about':
+        return <AboutSettings sessionId={sessionId} device={device} localOnly={localOnly} languageSetting={state?.config?.language} />;
+      default:
+        return null;
+    }
+  };
 
-      {/* 宽屏桌面端：左侧分组导航 + 右侧限宽内容区 */}
-      <Tabs
-        value={resolvedSection}
-        orientation="vertical"
-        onValueChange={(value) => go('settings', value as SectionId)}
-        className="hidden xl:grid xl:grid-cols-[13.5rem_minmax(0,1fr)] xl:items-start xl:gap-8"
-      >
-        <TabsList
-          aria-label={t('settings.t007')}
-          className="sticky top-14 block h-auto w-full space-y-4 bg-transparent p-0"
-        >
-          {GROUP_ORDER.map(({ key, label }) => {
-            const items = visibleSections.filter((s) => s.group === key);
-            if (!items.length) return null;
-            return (
-              <div key={key} className="space-y-0.5">
-                <p className="px-2.5 pb-1 text-2xs font-semibold tracking-wider text-muted-foreground uppercase">
-                  {label}
-                </p>
-                {items.map((s) => (
-                  <TabsTrigger
-                    key={s.id}
-                    value={s.id}
-                    className="flex w-full justify-start gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-normal text-muted-foreground shadow-none transition-colors hover:bg-accent hover:text-foreground data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none"
-                  >
-                    <s.icon className="size-4 stroke-[1.75]" />
-                    <span className="truncate">{s.title}</span>
-                  </TabsTrigger>
-                ))}
-              </div>
-            );
-          })}
-        </TabsList>
-        <TabsContent value={resolvedSection} className="m-0 w-full min-w-0 max-w-3xl">
-          {renderSectionBody(resolvedSection, sessionId, state, logout, go)}
-        </TabsContent>
-      </Tabs>
-    </>
+  if (!active) {
+    const row = ({ id, title }: { id: string; title: string }, onClick: () => void, value = '') => (
+      <ListRow key={id} title={title} value={value} onClick={onClick} />
+    );
+    return (
+      <div className="grid gap-6 pb-6 lg:grid-cols-2 lg:items-start lg:gap-6">
+        {/* 手机单列时退出登录要排到最后，所以左栏在窄屏拆开、用 order 排序 */}
+        <div className="contents lg:block lg:space-y-5">
+          <ListGroup>
+            <DeviceStatusRow sessionId={sessionId} device={liveDevice.data ?? device} />
+            {row({ id: 'remote', title: t('app.t139') }, onOpenRemote)}
+            {row({ id: 'devices', title: t('nav.t035') }, () => go('settings', 'security', 'setting-sync'))}
+          </ListGroup>
+          <div className="order-last space-y-5"><DeviceActionRows logout={logout} /></div>
+        </div>
+        <ListGroup>
+          {[CHILDREN_SECTION, ...DEVICE_SECTIONS].map(item => row(item, () => go('settings', item.id), preview(item.id)))}
+        </ListGroup>
+      </div>
+    );
+  }
+
+  return (
+    <ListFocusContext.Provider value={focusAnchor ?? ''}>
+      <div className="mx-auto w-full max-w-3xl">
+        {isWide && active !== 'children' && (
+          <Tabs value={active} onValueChange={value => go('settings', value as SectionId)} className="mb-5">
+            <TabsList variant="page" aria-label={t('v4.navSettings')}>
+              {DEVICE_SECTIONS.map(({ id, title }) => (
+                <TabsTrigger key={id} value={id}>
+                  {title}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        <div className="min-w-0">{body()}</div>
+      </div>
+    </ListFocusContext.Provider>
   );
 }

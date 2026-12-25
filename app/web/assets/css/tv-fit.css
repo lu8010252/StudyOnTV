@@ -1,0 +1,103 @@
+/* =====================================================================
+ * 电视上放不下时的收紧规则（#141 / #229：系统字体或「学习页字号」调大、高密度电视）
+ * fitQuiz() / fitHub() 量过再逐档加 compact、compact-2，仍放不下就让 #stage 滚动。
+ * 最后加载，才能盖过各主题的正常尺寸。
+ * ===================================================================== */
+
+/* ---------- 答题与闪卡 ---------- */
+html.tv-device .compact .ask:not(.is-answered) .question { font-size: 4.2rem; }
+html.tv-device .compact .ask:not(.is-answered) .question.long { font-size: 3.6rem; }
+html.tv-device .compact .ask:not(.is-answered) .question.longer { font-size: 2.9rem; }
+html.tv-device .compact .fb-title { font-size: 3.8rem; }
+html.tv-device .compact .fb-tip { font-size: 2.3rem; }
+html.tv-device .compact .options { padding-top: 3.4rem; }
+html.tv-device .compact .option { min-height: 8.6rem; margin-bottom: 1.6rem; padding: 1rem 2.6rem; font-size: 2.8rem; }
+html.tv-device .compact .options.wordy .option { font-size: 2.3rem; }
+html.tv-device .compact .written-answer { height: 10rem; padding: 1.8rem 2.6rem; font-size: 2.8rem; }
+html.tv-device .compact .btn:not(.read-aloud-btn) { min-height: 6.4rem; font-size: 2.4rem; }
+html.tv-device .compact-2 .ask:not(.is-answered) .question { font-size: 3.2rem; }
+html.tv-device .compact-2 .ask:not(.is-answered) .question.long { font-size: 2.8rem; }
+html.tv-device .compact-2 .ask:not(.is-answered) .question.longer { font-size: 2.5rem; }
+html.tv-device .compact-2 .fb-title { font-size: 3.2rem; }
+html.tv-device .compact-2 .fb-tip { font-size: 2rem; }
+html.tv-device .compact-2 .options { padding-top: 2.4rem; }
+html.tv-device .compact-2 .option { min-height: 6.4rem; margin-bottom: 1.3rem; padding: .8rem 2.2rem; font-size: 2.3rem; }
+html.tv-device .compact-2 .options.wordy .option { font-size: 2.1rem; }
+html.tv-device .compact-2 .written-answer { height: 8rem; padding: 1.4rem 2.2rem; font-size: 2.4rem; }
+html.tv-device .compact-2 .btn:not(.read-aloud-btn) { min-height: 5.6rem; padding: .6rem 3.2rem; font-size: 2.1rem; }
+html.tv-device .compact .question-media-image { max-height: 16rem; }
+html.tv-device .compact .question-media-image.is-svg:not(.is-multi) { height: 16rem; }
+html.tv-device .compact-2 .question-media-image { max-height: 12rem; }
+html.tv-device .compact-2 .question-media-image.is-svg:not(.is-multi) { height: 12rem; }
+html.tv-device .compact .is-flash .quiz-face { min-height: 29rem; padding: 2.2rem 4rem; }
+html.tv-device .compact .study-back-answer { font-size: 5rem; }
+html.tv-device .compact .study-back-answer.long, html.tv-device .compact .study-back-answer.longer { font-size: 3rem; }
+html.tv-device .compact .study-back-tip, html.tv-device .compact .study-choice-item { font-size: 2.3rem; }
+html.tv-device .compact .study-choices-preview { margin-top: 1.6rem; }
+html.tv-device .compact .card-actions { padding-top: 6rem; }
+html.tv-device .compact .btn.anki-rate-btn { min-height: 8rem; }
+html.tv-device .compact-2 .is-flash .quiz-face { min-height: 22rem; padding: 1.6rem 3rem; }
+html.tv-device .compact-2 .study-back-answer { font-size: 3.6rem; }
+html.tv-device .compact-2 .study-back-tip, html.tv-device .compact-2 .study-choice-item { font-size: 2rem; }
+html.tv-device .compact-2 .card-actions { padding-top: 5.2rem; }
+/* 字号放大一倍时按钮会把解析挤成一条，改成上下排 */
+html.tv-device .compact-2 .ask.is-answered { flex-direction: column; align-items: flex-start; }
+html.tv-device .compact-2 .is-answered .ask-main { flex: none; width: 100%; }
+html.tv-device .compact-2 .is-answered .fb-actions { margin: 1.6rem 0 0; }
+html.tv-device[data-look="split"] .compact .options .option { margin-bottom: 0; }
+html.tv-device[data-look="split"] .compact-2 .options .option { margin-bottom: 0; }
+/* 字大到一栏只剩几个字时，左右两栏改回上下排 */
+html.tv-device[data-look="split"] .compact-2 .quiz-card:not(.is-flash) .ask, html.tv-device[data-look="split"] .compact-2 .quiz-card:not(.is-flash) .options { width: 100%; padding: 0; }
+html.tv-device[data-look="split"] .compact-2 .quiz-card:not(.is-flash) .options { margin-top: 2rem; }
+html.tv-device[data-look="cards"] .compact .quiz-card:not(.is-flash) .quiz-face { min-height: 0; }
+html.tv-device[data-look="book"] .compact .quiz-card:not(.is-flash) .ask:not(.is-answered):not(.has-image) .question:not(.long):not(.longer) { font-size: 4.2rem; }
+html.tv-device[data-look="book"] .compact-2 .quiz-card:not(.is-flash) .ask:not(.is-answered):not(.has-image) .question:not(.long):not(.longer) { font-size: 3.2rem; }
+html.tv-device[data-look="book"] .compact .option { margin-bottom: 0; padding: .6rem; }
+html.tv-device[data-look="book"] .compact .option .letter { width: 4.4rem; height: 4.4rem; font-size: 2.1rem; }
+html.tv-device[data-look="book"] .compact .option .opt-check { width: 4rem; height: 4rem; }
+
+/* ---------- 学习中心 ---------- */
+html.tv-device .hub-wrap.compact .hub-heading { margin-bottom: 2.4rem; }
+html.tv-device .hub-wrap.compact .hub-title { font-size: 3.4rem; }
+html.tv-device .hub-wrap.compact .hub-who .kid-avatar { width: 5.6rem; height: 5.6rem; }
+html.tv-device .hub-wrap.compact .hub-stat { margin-left: 3rem; font-size: 1.9rem; }
+html.tv-device .hub-wrap.compact .hub-card { min-height: 13rem; padding: 2.2rem 2.6rem; }
+html.tv-device .hub-wrap.compact .hub-card-title { font-size: 2.6rem; }
+html.tv-device .hub-wrap.compact .hub-card-count { font-size: 1.9rem; }
+html.tv-device .hub-wrap.compact .hub-card-count b { font-size: 2.3rem; }
+html.tv-device .hub-wrap.compact .hub-card.is-next { min-height: 18rem; margin-bottom: 2.4rem; padding: 2.2rem 3.8rem; }
+html.tv-device .hub-wrap.compact .is-next .hub-card-title { font-size: 4rem; }
+html.tv-device .hub-wrap.compact .hub-card-go { min-width: 16rem; min-height: 6.4rem; font-size: 2.4rem; }
+html.tv-device .hub-wrap.compact-2 .hub-heading { margin-bottom: 2rem; }
+html.tv-device .hub-wrap.compact-2 .hub-title { font-size: 2.6rem; }
+html.tv-device .hub-wrap.compact-2 .hub-who .kid-avatar { width: 4.2rem; height: 4.2rem; margin-right: 1.2rem; }
+html.tv-device .hub-wrap.compact-2 .hub-stat { margin-left: 2.2rem; font-size: 1.5rem; }
+html.tv-device .hub-wrap.compact-2 .hub-card { min-height: 9.4rem; padding: 1.4rem 1.8rem; }
+html.tv-device .hub-wrap.compact-2 .hub-card-title { font-size: 2rem; }
+html.tv-device .hub-wrap.compact-2 .hub-card-count { font-size: 1.5rem; }
+html.tv-device .hub-wrap.compact-2 .hub-card-count b { font-size: 1.8rem; }
+html.tv-device .hub-wrap.compact-2 .hub-card.is-next { min-height: 13rem; margin-bottom: 1.8rem; padding: 1.6rem 2.8rem; }
+html.tv-device .hub-wrap.compact-2 .is-next .hub-card-title { font-size: 3rem; }
+html.tv-device .hub-wrap.compact-2 .is-next .hub-card-count { margin-top: .4rem; font-size: 1.8rem; }
+html.tv-device .hub-wrap.compact-2 .hub-card-go { min-width: 12rem; min-height: 5rem; padding: 0 2.4rem; font-size: 1.9rem; }
+/* 另外三种主题是行和左右两块，不用上面的卡片高度 */
+html.tv-device[data-look="split"] .hub-wrap.compact .hub-card, html.tv-device[data-look="split"] .hub-wrap.compact .hub-card.is-next { min-height: 9rem; margin: 0; padding: 0 2.4rem; }
+html.tv-device[data-look="split"] .hub-wrap.compact .hub-stat { margin: 0; }
+html.tv-device[data-look="split"] .hub-wrap.compact .hub-card .hub-card-title { font-size: 2.5rem; }
+html.tv-device[data-look="split"] .hub-wrap.compact .hub-card .hub-card-count { margin-top: 0; font-size: 1.8rem; }
+html.tv-device[data-look="split"] .hub-wrap.compact-2 .hub-card .hub-card-title { font-size: 1.9rem; }
+html.tv-device[data-look="split"] .hub-wrap.compact-2 .hub-card .hub-card-count { font-size: 1.4rem; }
+html.tv-device[data-look="cards"] .hub-wrap.compact .hub-grid { height: 38rem; }
+html.tv-device[data-look="cards"] .hub-wrap.compact .hub-card { min-height: 0; padding: 0 2.6rem; }
+html.tv-device[data-look="cards"] .hub-wrap.compact .hub-card.is-next { min-height: 0; margin-bottom: 0; padding: 3rem; }
+html.tv-device[data-look="cards"] .hub-wrap.compact .hub-card:not(.is-next) .hub-card-title { font-size: 2.3rem; }
+html.tv-device[data-look="cards"] .hub-wrap.compact .hub-card:not(.is-next) .hub-card-count { font-size: 1.7rem; }
+html.tv-device[data-look="cards"] .hub-wrap.compact-2 .hub-card:not(.is-next) .hub-card-title { font-size: 1.8rem; }
+html.tv-device[data-look="cards"] .hub-wrap.compact-2 .hub-card:not(.is-next) .hub-card-count { font-size: 1.3rem; }
+html.tv-device[data-look="book"] .hub-wrap.compact .hub-card, html.tv-device[data-look="book"] .hub-wrap.compact .hub-card.is-next { min-height: 8rem; margin: 0; padding: 0 .6rem; }
+html.tv-device[data-look="book"] .hub-wrap.compact .hub-card .hub-card-title { font-size: 2.8rem; }
+html.tv-device[data-look="book"] .hub-wrap.compact .hub-card.is-next .hub-card-title { font-size: 3.6rem; }
+html.tv-device[data-look="book"] .hub-wrap.compact .hub-card .hub-card-count { margin-top: 0; font-size: 1.9rem; }
+html.tv-device[data-look="book"] .hub-wrap.compact-2 .hub-card .hub-card-title { font-size: 2.2rem; }
+html.tv-device[data-look="book"] .hub-wrap.compact-2 .hub-card.is-next .hub-card-title { font-size: 2.6rem; }
+html.tv-device[data-look="book"] .hub-wrap.compact-2 .hub-card .hub-card-count { font-size: 1.5rem; }

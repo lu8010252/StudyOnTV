@@ -1,30 +1,30 @@
 import { t } from '@/i18n';
-import {useEffect,useRef,useState} from 'react';
-import {useMutation,useQueryClient} from '@tanstack/react-query';
-import {Upload} from 'lucide-react';
-import {toast} from 'sonner';
-import {Button} from '@/components/ui/button';
-import {Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle} from '@/components/ui/dialog';
-import {FieldDescription,FieldGroup} from '@/components/ui/field';
-import {Input} from '@/components/ui/input';
-import {Textarea} from '@/components/ui/textarea';
-import {Toolbar,ToolbarGroup} from '@/components/ui/toolbar';
-import {api} from '@/api';
-import {extractDocument,parseQuestionText} from '@/document-import';
-import {browserFileDropAvailable,singleFileDrop} from '@/file-drop';
-import {normalizeBank,parseBankJson} from '@/question-import';
-import {Field} from './shared';
+import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FieldDescription, FieldGroup } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
+import { api } from '@/api';
+import { extractDocument, parseQuestionText } from '@/document-import';
+import { browserFileDropAvailable, singleFileDrop } from '@/file-drop';
+import { normalizeBank, parseBankJson } from '@/question-import';
+import { Field } from './shared';
 import type {BankMeta} from './QuestionFilters';
 
 /** 导入题库：JSON / Word / PDF / 纯文本，导入成功后刷新题库页 */
-export default function QuestionImportDialog({open,onOpenChange,meta,onImported}:{
+export default function QuestionImportDialog({open,onOpenChange,meta,defaultBank,onImported}:{
  open:boolean;
  onOpenChange:(open:boolean)=>void;
  meta:BankMeta;
- onImported:(message:string)=>void;
+ defaultBank?:string;
+ onImported:(message:string,importedBanks?:string[])=>void;
 }){
  const client=useQueryClient();
- const [importBank,setImportBank]=useState('默认题库');
+ const [importBank,setImportBank]=useState(defaultBank||'默认题库');
  const [importSubject,setImportSubject]=useState('');
  const [importLevel,setImportLevel]=useState('');
  const [text,setText]=useState('');
@@ -33,7 +33,7 @@ export default function QuestionImportDialog({open,onOpenChange,meta,onImported}
  const [parsedCount,setParsedCount]=useState<number|null>(null);
  const file=useRef<HTMLInputElement>(null);
  // 每次打开都从空白开始，避免上次粘的 JSON 被重复导入
- useEffect(()=>{if(open){setText('');setFileName('');setParsedCount(null);}},[open]);
+ useEffect(()=>{if(open){setImportBank(defaultBank||'默认题库');setText('');setFileName('');setParsedCount(null);}},[open,defaultBank]);
  const trimmed=text.replace(/^\uFEFF/,'').trim();
  const isJson=trimmed.startsWith('{')||trimmed.startsWith('[');
  const needsParse=!!trimmed&&!isJson;
@@ -41,12 +41,13 @@ export default function QuestionImportDialog({open,onOpenChange,meta,onImported}
  const pendingIssues=useRef<{index:number,reason:string}[]>([]);
  const importing=useMutation({
   mutationFn:(items:any[])=>api('/api/questions','POST',{items},60000),
-  onSuccess:(r:any)=>{
+  onSuccess:(r:any,items:any[])=>{
    client.invalidateQueries({queryKey:['bank']});
    client.invalidateQueries({queryKey:['bank-meta']});
    client.invalidateQueries({queryKey:['analytics']});
    onOpenChange(false);
-   onImported(t('bank.t252', { p1: r.added }));
+   const importedBanks=Array.from(new Set(items.map((q:any)=>String(q?.bank||'').trim()||'默认题库')));
+   onImported(t('bank.t252', { p1: r.added }),importedBanks);
    const skipped=pendingIssues.current;pendingIssues.current=[];
    if(skipped.length){
     const shown=skipped.slice(0,3).map(i=>t('bank.t253', { p1: i.index, p2: i.reason })).join('；');
@@ -99,7 +100,6 @@ export default function QuestionImportDialog({open,onOpenChange,meta,onImported}
   >
    <DialogHeader className="border-b px-5 py-4">
     <DialogTitle>{t('bank.t261')}</DialogTitle>
-
    </DialogHeader>
    <div className="min-h-0 overflow-y-auto px-5 py-4">
     <FieldGroup className="gap-4">
@@ -108,7 +108,8 @@ export default function QuestionImportDialog({open,onOpenChange,meta,onImported}
       <Field label={t('bank.t264')}><Input list="bank-subjects" value={importSubject} onChange={e=>setImportSubject(e.target.value)} placeholder={t('bank.t206')}/></Field>
       <Field label={t('bank.t265')}><Input list="bank-levels" value={importLevel} onChange={e=>setImportLevel(e.target.value)} placeholder={t('bank.t207')}/></Field>
      </FieldGroup>
-     <input className="sr-only" tabIndex={-1} type="file" ref={file} accept=".json,.docx,.pdf,.txt,application/json,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e=>{
+     {/* 不写 accept 过滤，避免国产手机浏览器把 .json / .docx 标成 octet-stream 导致文件发灰无法选中 */}
+     <input className="sr-only" tabIndex={-1} type="file" ref={file} onChange={e=>{
       const selected=e.currentTarget.files?.[0];
       e.currentTarget.value='';
       if(selected)void readDocument(selected);
@@ -120,12 +121,12 @@ export default function QuestionImportDialog({open,onOpenChange,meta,onImported}
        <span className={parsedCount!==null?'font-medium text-primary':''}>{t('bank.t267')}</span>
       </div>
       <Toolbar className="flex-wrap gap-2">
-       <ToolbarGroup><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{if(file.current){file.current.value='';file.current.click();}}}><Upload/>{documentBusy?t('bank.t268'):t('bank.t269')}</Button><span className="max-w-64 truncate text-xs text-muted-foreground">{fileName||t('bank.t270')}</span></ToolbarGroup>
+       <ToolbarGroup><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{if(file.current){file.current.value='';file.current.click();}}}>{documentBusy?t('bank.t268'):t('bank.t269')}</Button><span className="max-w-64 truncate text-xs text-muted-foreground">{fileName||t('bank.t270')}</span></ToolbarGroup>
       </Toolbar>
       {canDrop&&<FieldDescription className="hidden can-hover:block">{t('bank.t271')}</FieldDescription>}
      </div>
      {parsedCount!==null&&isJson&&(
-      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs leading-5 text-emerald-700 dark:text-emerald-400">{t('bank.t272')} <b>{parsedCount}</b> {t('bank.t273')}</div>
+      <div className="rounded-lg border border-status-success/30 bg-status-success/5 px-3 py-2 text-xs leading-5 text-status-success">{t('bank.t272')} <b>{parsedCount}</b> {t('bank.t273')}</div>
      )}
      <Field label={isJson?t('bank.t274'):t('bank.t275')}>
       <FieldDescription>

@@ -68,9 +68,52 @@ object Prefs {
         sp(c).edit().putString("update_install_snapshot", v).commit()
     }
 
+    /**
+     * 本次在线安装使用的系统会话 ID；-1 表示当前没有正在等待确认的会话。
+     * 必须同步落盘：commit 后 ROM 可能在几十毫秒内杀掉进程，而重启时只有这个 ID
+     * 能证明「系统里的会话属于这次安装」，避免把历史遗留会话误当成当前安装。
+     */
+    fun installSessionId(c: Context): Int = sp(c).getInt("update_install_session_id", -1)
+    fun setInstallSessionId(c: Context, v: Int) {
+        sp(c).edit().putInt("update_install_session_id", v).commit()
+    }
+
     /** 是否在发现新版本时后台自动静默预下载更新包（默认开启，EU Local-Only 恒为 false） */
     fun autoDownloadUpdate(c: Context): Boolean = sp(c).getBoolean("auto_download_update", true)
     fun setAutoDownloadUpdate(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_download_update", v).apply()
+
+    /** 是否在电视/孩子端页面展示非强制更新提示条（默认开启；关闭后仅在家长管理面板查看与更新） */
+    fun deviceUpdatePrompt(c: Context): Boolean = sp(c).getBoolean("device_update_prompt", true)
+    fun setDeviceUpdatePrompt(c: Context, v: Boolean) = sp(c).edit().putBoolean("device_update_prompt", v).apply()
+
+    /** 热更内核启动守卫与黑名单（必须同步 commit，避免冷启崩溃丢记录） */
+    fun runtimeBootPendingCode(c: Context): Int = sp(c).getInt("runtime_boot_pending_code", 0)
+    fun runtimeBootFailCount(c: Context): Int = sp(c).getInt("runtime_boot_fail_count", 0)
+    fun recordRuntimeBootAttempt(c: Context, code: Int, count: Int) {
+        sp(c).edit().putInt("runtime_boot_pending_code", code).putInt("runtime_boot_fail_count", count).commit()
+    }
+    fun clearRuntimeBootGuard(c: Context) {
+        sp(c).edit().remove("runtime_boot_pending_code").remove("runtime_boot_fail_count").commit()
+    }
+    fun runtimeVerifiedCode(c: Context): Int = sp(c).getInt("runtime_verified_code", 0)
+    fun setRuntimeVerifiedCode(c: Context, code: Int) {
+        sp(c).edit().putInt("runtime_verified_code", code).commit()
+    }
+    fun runtimeBlacklist(c: Context): Set<Int> = (sp(c).getString("runtime_blacklist", "") ?: "")
+        .split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+    fun addRuntimeBlacklist(c: Context, code: Int) {
+        val next = (runtimeBlacklist(c) + code).sorted().joinToString(",")
+        sp(c).edit().putString("runtime_blacklist", next).commit()
+    }
+    fun runtimePgyerAppKey(c: Context): String = sp(c).getString("runtime_pgyer_app_key", "") ?: ""
+    fun setRuntimePgyerAppKey(c: Context, key: String) = sp(c).edit().putString("runtime_pgyer_app_key", key.trim()).apply()
+    /** 家长手动回退内置后记住被回退的热更版本号，避免定时任务反复自动装回同一版 */
+    fun runtimeSkippedAutoCode(c: Context): Int = sp(c).getInt("runtime_skipped_auto_code", 0)
+    fun setRuntimeSkippedAutoCode(c: Context, code: Int) = sp(c).edit().putInt("runtime_skipped_auto_code", code).apply()
+
+    /** 电视版默认开启、手机/平板版默认关闭：开启后在开机/复活通道持有 WRITE_SECURE_SETTINGS 时自动把 adb_enabled 恢复为 1（#228） */
+    fun autoHealAdb(c: Context): Boolean = sp(c).getBoolean("auto_heal_adb", BuildConfig.FLAVOR == "tv")
+    fun setAutoHealAdb(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_heal_adb", v).apply()
 
     /** 已在本地完成校验就绪的预下载 APK 版本号与 SHA-256 */
     fun readyApkVersion(c: Context): String = sp(c).getString("ready_apk_version", "") ?: ""

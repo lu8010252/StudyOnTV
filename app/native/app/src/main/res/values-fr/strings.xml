@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">StudyOnTV</string>
-    <string name="app_name_tv">StudyOnTV · TV</string>
     <string name="navigation_unavailable">Indisponible pour le moment</string>
     <string name="accessibility_label">Garde du temps d\'écran StudyOnTV</string>
     <string name="notification_listener_label">StudyOnTV · Récupération en arrière-plan (ne lit pas les notifications)</string>

@@ -2,6 +2,7 @@ package com.studyontv.tv
 
 import android.media.AudioAttributes
 import android.media.AudioTrack
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -287,5 +288,68 @@ class SpeechReaderTest {
         // 缺少有效读数时回退 1.0
         assertEquals(1f, SpeechAudioPlayer.computeFallbackGain(AudioAttributes.USAGE_ALARM, null, 1f), 0.001f)
         assertEquals(1f, SpeechAudioPlayer.computeFallbackGain(AudioAttributes.USAGE_ALARM, 0.5f, 0f), 0.001f)
+    }
+
+    @Test
+    fun resolveChildReadingPrefsInheritsLegacyAndAllowsIndependentOverride() {
+        val legacyOn = JSONObject().put("autoRead", true).put("readScope", "questionOptions")
+        // 老版本升级后孩子尚未单独存过朗读字段：无缝继承历史配置
+        assertEquals(true to "questionOptions", SpeechSettings.resolveChildReadingPrefs(JSONObject(), legacyOn))
+
+        // 孩子2（高年级）显式关闭自动朗读并只读题干：覆盖旧版共享值，不影响孩子1
+        val child2 = JSONObject().put("autoRead", false).put("readScope", "question")
+        assertEquals(false to "question", SpeechSettings.resolveChildReadingPrefs(child2, legacyOn))
+
+        // 孩子1（低年级）只覆写了 autoRead，readScope 仍兼容兜底；非法 readScope 自动回退 question
+        val badLegacy = JSONObject().put("autoRead", false).put("readScope", "invalid_scope")
+        assertEquals(false to "question", SpeechSettings.resolveChildReadingPrefs(JSONObject(), badLegacy))
+    }
+
+    @Test
+    fun extractChildReadingPatchValidatesScopeAndPreservesOmittedFields() {
+        // 只改 TTS 密钥/模式不传 autoRead/readScope 时，不能误清当前孩子的朗读偏好
+        val keyOnly = SpeechSettings.extractChildReadingPatch(JSONObject().put("mode", "edge"))
+        assertEquals(0, keyOnly.length())
+
+        val valid = SpeechSettings.extractChildReadingPatch(
+            JSONObject().put("autoRead", true).put("readScope", "questionOptionsAnswer")
+        )
+        assertTrue(valid.getBoolean("autoRead"))
+        assertEquals("questionOptionsAnswer", valid.getString("readScope"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun extractChildReadingPatchRejectsUnknownReadScope() {
+        SpeechSettings.extractChildReadingPatch(JSONObject().put("readScope", "all"))
+    }
+
+    @Test
+    fun shouldRebuildOnStartTimeoutOnlyTriggersOnceForActiveUnstartedGeneration() {
+        assertEquals(4500L, SpeechReader.START_TIMEOUT_MS)
+        assertTrue(SpeechReader.shouldRebuildOnStartTimeout(requestGen = 5, currentGen = 5, started = false, alreadyRetried = false, engineSpeaking = false))
+        // 引擎本身已在播报（部分电视 TTS 不回调 onStart 但 isSpeaking=true）时绝不误杀重建或清零 speaking
+        assertFalse(SpeechReader.shouldRebuildOnStartTimeout(requestGen = 5, currentGen = 5, started = false, alreadyRetried = false, engineSpeaking = true))
+        assertEquals(
+            SpeechReader.StartTimeoutAction.IGNORE,
+            SpeechReader.evaluateStartTimeout(requestGen = 5, currentGen = 5, started = false, alreadyRetried = false, engineSpeaking = true)
+        )
+        assertEquals(
+            SpeechReader.StartTimeoutAction.IGNORE,
+            SpeechReader.evaluateStartTimeout(requestGen = 5, currentGen = 5, started = false, alreadyRetried = true, engineSpeaking = true)
+        )
+        // 已开始播放（收到 onStart/onDone）后不再触发重建
+        assertFalse(SpeechReader.shouldRebuildOnStartTimeout(requestGen = 5, currentGen = 5, started = true, alreadyRetried = false))
+        // 已经重建重试过一次且仍未在播报时进入 FAIL，不再死循环重建
+        assertFalse(SpeechReader.shouldRebuildOnStartTimeout(requestGen = 5, currentGen = 5, started = false, alreadyRetried = true))
+        assertEquals(
+            SpeechReader.StartTimeoutAction.FAIL,
+            SpeechReader.evaluateStartTimeout(requestGen = 5, currentGen = 5, started = false, alreadyRetried = true, engineSpeaking = false)
+        )
+        // 过期的旧请求代际不能误重建当前朗读引擎
+        assertFalse(SpeechReader.shouldRebuildOnStartTimeout(requestGen = 4, currentGen = 5, started = false, alreadyRetried = false))
+        assertEquals(
+            SpeechReader.StartTimeoutAction.IGNORE,
+            SpeechReader.evaluateStartTimeout(requestGen = 4, currentGen = 5, started = false, alreadyRetried = true, engineSpeaking = false)
+        )
     }
 }

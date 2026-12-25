@@ -57,64 +57,51 @@ internal class GateOverlayInput(private val context: Context) {
                 setPadding(0, (8 * dp).toInt(), 0, (12 * dp).toInt())
             }, LinearLayout.LayoutParams(-1, -2))
         }
-        lateinit var edit: EditText
-        fun commit(accepted: Boolean) {
-            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.hideSoftInputFromWindow(edit.windowToken, 0)
-            val text = edit.text?.toString().orEmpty()
-            dismiss(targetWeb, notifyCancel = false)
-            if (accepted) {
-                val payload = JSONObject().put("text", text).toString()
-                targetWeb.post {
-                    try { targetWeb.evaluateJavascript("window.SOTV_INPUT&&SOTV_INPUT($payload)", null) } catch (_: Throwable) { }
-                    targetWeb.requestFocus()
-                }
+
+        // 不用函数内 lateinit var + 局部函数：避免 Kotlin 2.0 生成 Ref$ObjectRef 与
+        // throwUninitializedPropertyAccessException + aconst_null 在部分 Android 10 ART 上触发 VerifyError。
+        val edit = EditText(context)
+        edit.hint = if (passwordMode) "输入家长管理密码" else "用遥控器或输入法填写答案，完成后选“确定”"
+        edit.inputType = if (passwordMode) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        edit.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        edit.minLines = if (passwordMode) 1 else 2
+        edit.maxLines = if (passwordMode) 1 else 5
+        edit.gravity = Gravity.TOP or Gravity.START
+        TvUi.field(edit)
+        edit.setText(draft)
+        edit.setSelection(edit.text.length)
+        edit.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) {
+                commit(edit, targetWeb, accepted = true)
+                true
             } else {
-                targetWeb.post {
-                    try { targetWeb.evaluateJavascript("window.SOTV_INPUT_CANCEL&&SOTV_INPUT_CANCEL()", null) } catch (_: Throwable) { }
-                    targetWeb.requestFocus()
-                }
+                false
             }
         }
-        edit = EditText(context).apply {
-            hint = if (passwordMode) "输入家长管理密码" else "用遥控器或输入法填写答案，完成后选“确定”"
-            inputType = if (passwordMode) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            minLines = if (passwordMode) 1 else 2
-            maxLines = if (passwordMode) 1 else 5
-            gravity = Gravity.TOP or Gravity.START
-            TvUi.field(this)
-            setText(draft)
-            setSelection(text.length)
-            setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_DONE) { commit(true); true } else false
-            }
-            setOnKeyListener { _, keyCode, event ->
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    commit(false); true
-                } else false
+        edit.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                commit(edit, targetWeb, accepted = false)
+                true
+            } else {
+                false
             }
         }
         content.addView(edit, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
+
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        fun addBtn(label: String, primary: Boolean = false, action: () -> Unit) {
-            val btn = TvUi.button(context, label, primary, action)
-            btn.setOnKeyListener { _, keyCode, event ->
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    commit(false); true
-                } else false
-            }
-            row.addView(btn, LinearLayout.LayoutParams(-2, -2).apply {
-                leftMargin = (8 * dp).toInt(); rightMargin = (8 * dp).toInt()
-            })
+        addActionButton(row, edit, targetWeb, dp, if (passwordMode) "验证解锁" else "确定", primary = true) {
+            commit(edit, targetWeb, accepted = true)
         }
-        addBtn(if (passwordMode) "验证解锁" else "确定", true) { commit(true) }
-        addBtn("清空") { edit.setText("") }
-        addBtn("取消") { commit(false) }
+        addActionButton(row, edit, targetWeb, dp, "清空", primary = false) {
+            edit.setText("")
+        }
+        addActionButton(row, edit, targetWeb, dp, "取消", primary = false) {
+            commit(edit, targetWeb, accepted = false)
+        }
         content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (20 * dp).toInt() })
         scroll.addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         host.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -124,6 +111,49 @@ internal class GateOverlayInput(private val context: Context) {
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
         }
+    }
+
+    private fun commit(edit: EditText, targetWeb: WebView, accepted: Boolean) {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(edit.windowToken, 0)
+        val text = edit.text?.toString().orEmpty()
+        dismiss(targetWeb, notifyCancel = false)
+        if (accepted) {
+            val payload = JSONObject().put("text", text).toString()
+            targetWeb.post {
+                try { targetWeb.evaluateJavascript("window.SOTV_INPUT&&SOTV_INPUT($payload)", null) } catch (_: Throwable) { }
+                targetWeb.requestFocus()
+            }
+        } else {
+            targetWeb.post {
+                try { targetWeb.evaluateJavascript("window.SOTV_INPUT_CANCEL&&SOTV_INPUT_CANCEL()", null) } catch (_: Throwable) { }
+                targetWeb.requestFocus()
+            }
+        }
+    }
+
+    private fun addActionButton(
+        row: LinearLayout,
+        edit: EditText,
+        targetWeb: WebView,
+        dp: Float,
+        label: String,
+        primary: Boolean,
+        action: () -> Unit
+    ) {
+        val btn = TvUi.button(context, label, primary, action)
+        btn.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                commit(edit, targetWeb, accepted = false)
+                true
+            } else {
+                false
+            }
+        }
+        row.addView(btn, LinearLayout.LayoutParams(-2, -2).apply {
+            leftMargin = (8 * dp).toInt()
+            rightMargin = (8 * dp).toInt()
+        })
     }
 
     fun dismiss(targetWeb: WebView?, notifyCancel: Boolean) {

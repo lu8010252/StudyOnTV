@@ -1,962 +1,282 @@
+/* =====================================================================
+ * 学习页外壳与答题页（电视 / 平板 / 手机）
+ *
+ * 尺寸：电视用 rem，画布固定 128×72rem，由 app-core.js 按屏幕换算；触屏用 px，正文再乘 --learn-scale。
+ * 颜色：不写在这里，全部在 assets/js/study-colors.js，家长可以换主色。
+ * 样子：这里是默认主题「细线留白」，也是其他主题的骨架；另外三种主题的差别在 study-looks.css。
+ * 实色只给主按钮。遥控器停留用外圈，选中用勾，不用底色表示。
+ * 放不下时的收紧规则在 tv-fit.css，最后加载。
+ * 兼容：最低 Android 5 的 WebView（Chrome 37），不用 Grid、gap；动画要带 -webkit- 前缀。
+ * ===================================================================== */
 
-
-
-
-
-
-
-* { -webkit-box-sizing: border-box; box-sizing: border-box; }
-
+* { box-sizing: border-box; }
 html { font-size: 0.78125vw; -webkit-text-size-adjust: 100%; }
+html:not(.tv-device) { font-size: 9px; }
+em, i { font-style: normal; }
+svg { display: block; }
 
 body {
-  margin: 0;
-  min-height: 100vh;
-  background: #08080A;
-  color: #F2F2F4;
-  font-family: "Noto Sans SC", "Source Han Sans SC", "Noto Sans CJK SC",
-               "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
-  overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-  -webkit-tap-highlight-color: rgba(0,0,0,0);
-  cursor: default;
+  margin: 0; min-height: 100vh; overflow: hidden; cursor: default;
+  font-family: "SF Pro Display", "PingFang SC", "Noto Sans SC", "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: rgba(0,0,0,0);
 }
+html:not(.tv-device) body { overflow: auto; }
+button { font-family: inherit; }
+.bg { position: fixed; left: 0; top: 0; right: 0; bottom: 0; }
 
-em { font-style: normal; }
+/* ---------- 顶栏 ---------- */
+.topbar, .topleft, .topright { display: flex; align-items: center; }
+.topbar { position: relative; z-index: 5; justify-content: space-between; }
+.topleft { flex-shrink: 0; }
+.topright { min-width: 0; }
+.brand { font-weight: 800; white-space: nowrap; }
+.pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.clock, .counter { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 答题时右上角只留第几题 */
+.counter, body.on-quiz .pill, body.on-quiz .clock, body.on-lock .pill, body.on-pair .pill, body.is-lit .clock { display: none; }
+body.on-quiz .counter { display: block; font-weight: 700; }
+.counter b { font-weight: 800; }
 
+html.tv-device .topbar { height: 12rem; padding: 0 7rem; }
+html.tv-device .brand { font-size: 2.4rem; }
+html.tv-device .pill, html.tv-device .clock { margin-left: 3rem; font-size: 2.2rem; }
+html.tv-device .clock { font-weight: 600; }
+.clock:empty { display: none; }
+html.tv-device .counter { font-size: 2.4rem; }
+html.tv-device .counter b { margin-right: .3em; font-size: 3.4rem; }
 
-.bg { position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background: #08080A; }
+html:not(.tv-device) .topbar { max-width: 1180px; min-height: 60px; margin: 0 auto; padding: 10px 22px 6px; }
+html:not(.tv-device) body.on-quiz .topbar { max-width: none; }
+html:not(.tv-device) .brand { font-size: 15px; }
+html:not(.tv-device) .pill { margin-left: 14px; font-size: 13px; }
+html:not(.tv-device) .clock { display: none; }
+html:not(.tv-device) .counter { font-size: 15px; }
+html:not(.tv-device) .counter b { margin-right: 4px; font-size: 21px; }
 
-/* 静态环境光：避免老旧 1GB/2GB 电视 WebView 因常驻全屏无限动画持续重绘吃 GPU */
-.glow {
-  position: absolute; border-radius: 50%;
-}
-.glow-a {
-  width: 120rem; height: 120rem; right: -34rem; top: -46rem;
-  background: -webkit-radial-gradient(closest-side, rgba(255,122,26,.20), rgba(255,122,26,0));
-  background: radial-gradient(closest-side, rgba(255,122,26,.20), rgba(255,122,26,0));
-}
-.glow-b {
-  width: 100rem; height: 100rem; left: -30rem; bottom: -52rem;
-  background: -webkit-radial-gradient(closest-side, rgba(255,176,32,.13), rgba(255,176,32,0));
-  background: radial-gradient(closest-side, rgba(255,176,32,.13), rgba(255,176,32,0));
-}
-.grain {
-  position: absolute; left: 0; top: 0; right: 0; bottom: 0;
-  background-image: -webkit-radial-gradient(rgba(255,255,255,.055) 1px, rgba(255,255,255,0) 1.3px);
-  background-image: radial-gradient(rgba(255,255,255,.055) 1px, rgba(255,255,255,0) 1.3px);
-  background-size: 3.2rem 3.2rem;
-  opacity: .7;
-}
+/* ---------- 舞台 ---------- */
+#stage { position: relative; z-index: 4; }
+.screen { display: none; }
+.screen.active { display: flex; -webkit-animation: rise .3s ease-out; animation: rise .3s ease-out; }
+@-webkit-keyframes rise { from { opacity: 0; -webkit-transform: translateY(10px); } to { opacity: 1; -webkit-transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
+/* #141：大字号下放不下时由 #stage 竖向滚动，焦点代码据此滚到可见 */
+html.tv-device #stage { height: calc(100vh - 12rem); padding: 0 7rem 6rem; overflow-y: auto; }
+html.tv-device .screen { min-height: 100%; }
+html.tv-device body.on-quiz #stage { padding: 0 0 6rem; }
+html.tv-device body.on-study #stage { padding-bottom: 2.6rem; }
+html:not(.tv-device) #stage { max-width: 1180px; margin: 0 auto; padding: 4px 20px 32px; }
+html:not(.tv-device) body.on-quiz #stage { max-width: none; padding: 0 0 32px; }
 
-.topbar {
-  position: relative; z-index: 5;
-  height: 9rem; padding: 0 7rem;
-  display: -webkit-flex; display: flex;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: space-between; justify-content: space-between;
-}
-.brand { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-.logo {
-  position: relative; display: block; width: 3.4rem; height: 3.4rem; margin-right: 1.4rem;
-  border-radius: 1rem;
-  background: -webkit-linear-gradient(135deg, #FFB020, #FF5A1A);
-  background: linear-gradient(135deg, #FFB020, #FF5A1A);
-}
-.logo i {
-  position: absolute; left: 1.12rem; top: .85rem;
-  width: 0; height: 0;
-  border-left: 1.2rem solid #08080A;
-  border-top: .85rem solid transparent;
-  border-bottom: .85rem solid transparent;
-}
-.brand-text { font-size: 2rem; font-weight: 700; letter-spacing: .02em; color: #F2F2F4; }
-.topright { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-.pill {
-  font-size: 1.6rem; color: #C9C9CF;
-  background: rgba(255,255,255,.07);
-  border: 1px solid rgba(255,255,255,.09);
-  border-radius: 999px; padding: .9rem 1.9rem;
-}
-.clock { font-size: 1.9rem; font-weight: 600; color: #8E8E96; margin-left: 2.2rem; font-variant-numeric: tabular-nums; }
+/* ---------- 按钮 ---------- */
+.btn { display: flex; align-items: center; justify-content: center; border: 2px solid; outline: none; cursor: default; text-align: center; font-weight: 700; }
+.btn:disabled { opacity: .55; }
+html.tv-device .btn { min-height: 7.2rem; padding: 1rem 4.4rem; font-size: 2.7rem; border-width: .2rem; border-radius: 1.6rem; }
+html:not(.tv-device) .btn { min-height: 54px; padding: 0 24px; font-size: 17px; border-radius: 16px; cursor: pointer; touch-action: manipulation; transition: transform .18s ease-out; }
+html:not(.tv-device) .btn:not(:disabled):active { transform: scale(.97); }
 
+.btn.top-nav-btn { white-space: nowrap; }
+html.tv-device .btn.top-nav-btn { min-height: 5.6rem; margin-left: 1.6rem; padding: 0 2.4rem; font-size: 2.4rem; }
+html:not(.tv-device) .btn.top-nav-btn { min-height: 44px; margin-left: 4px; padding: 0 12px; font-size: 15px; }
 
-#stage { position: relative; z-index: 4; height: calc(100vh - 9rem); padding: 2rem 7rem 6rem; }
-.screen { display: none; height: 100%; }
-.screen.active {
-  display: -webkit-flex; display: flex;
-  -webkit-animation: fadeUp .4s cubic-bezier(.22,.61,.36,1);
-  animation: fadeUp .4s cubic-bezier(.22,.61,.36,1);
-}
-@-webkit-keyframes fadeUp { from { opacity: 0; -webkit-transform: translate3d(0,2rem,0);} to { opacity: 1; -webkit-transform: none;} }
-@keyframes fadeUp { from { opacity: 0; transform: translate3d(0,2rem,0);} to { opacity: 1; transform: none;} }
+/* 朗读只放喇叭图标，名字写在 aria-label 里 */
+.btn.read-aloud-btn { display: inline-flex; flex-shrink: 0; vertical-align: middle; letter-spacing: 0; }
+html.tv-device .btn.read-aloud-btn { width: 5.6rem; min-height: 5.6rem; padding: 0; }
+html.tv-device .read-aloud-btn svg { width: 2.8rem; height: 2.8rem; }
+html.tv-device .question-body { padding-right: 1.8rem; }
+html:not(.tv-device) .btn.read-aloud-btn { width: 44px; min-height: 44px; padding: 0; }
+html:not(.tv-device) .read-aloud-btn svg { width: 21px; height: 21px; }
+html:not(.tv-device) .question-body { padding-right: 10px; }
 
-
-.quiz-wrap {
-  position: relative; width: 100%; height: 100%;
-  display: -webkit-flex; display: flex;
-  -webkit-flex-direction: column; flex-direction: column;
-  -webkit-justify-content: center; justify-content: center;
-}
-.quiz-head {
-  position: absolute; top: 0; left: 0; right: 0;
-  display: -webkit-flex; display: flex;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: space-between; justify-content: space-between;
-}
-.crumb { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; }
-.crumb-sub { font-size: 1.7rem; font-weight: 700; color: #FF8A3D; letter-spacing: .04em; }
-.crumb-sep { margin: 0 1rem; font-size: 1.7rem; color: #4A4A52; }
-.crumb-main { font-size: 1.7rem; color: #9A9AA2; }
-
-.counter { font-size: 1.7rem; color: #6B6B74; font-variant-numeric: tabular-nums; }
-.counter b { font-size: 2.6rem; font-weight: 800; color: #F2F2F4; }
-.counter i { margin-left: .6rem; font-style: normal; }
-
-.question {
-  margin: 0 0 4.6rem;
-  font-size: 5.6rem; line-height: 1.3; font-weight: 800; color: #FAFAFB;
-  letter-spacing: -.01em; max-width: 148rem;
-}
-
-.options { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-.option {
-  width: 47.5%; margin: 0 5% 2.2rem 0;
-  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
-  padding: 2.9rem 3.2rem; border-radius: 1.8rem;
-  background: #141416;
-  border: 2px solid #1F1F23;
-  font-size: 3.2rem; font-weight: 700; color: #E9E9EC;
-  -webkit-transition: -webkit-transform .16s ease, box-shadow .16s ease, background .16s ease, border-color .16s ease;
-  transition: transform .16s ease, box-shadow .16s ease, background .16s ease, border-color .16s ease;
-}
-.option:nth-child(2n) { margin-right: 0; }
-.option .letter {
-  width: 5rem; height: 5rem; margin-right: 2.4rem; line-height: 5rem; text-align: center;
-  font-size: 2rem; font-weight: 800; color: #8E8E96;
-  background: rgba(255,255,255,.06); border-radius: 1.2rem;
-}
-.option.focused {
-  -webkit-transform: scale(1.025); transform: scale(1.025);
-  background: #1D1A16;
-  border-color: #FFB020;
-  -webkit-box-shadow: 0 0 0 .4rem rgba(255,176,32,.20), 0 2.4rem 5rem rgba(0,0,0,.55);
-  box-shadow: 0 0 0 .4rem rgba(255,176,32,.20), 0 2.4rem 5rem rgba(0,0,0,.55);
-}
-.option.focused .letter { background: #FFB020; color: #14100A; }
-.option.right { background: #10241A; border-color: #33D17A; }
-.option.right .letter { background: #33D17A; color: #06210F; }
-.option.wrong { background: #2A1214; border-color: #F2545B; }
-.option.wrong .letter { background: #F2545B; color: #2A0507; }
-
-.quiz-foot {
-  position: absolute; left: 0; right: 0; bottom: 0;
-  display: -webkit-flex; display: flex;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: space-between; justify-content: space-between;
-}
-.dots-progress { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-.dot {
-  width: 2.2rem; height: .6rem; border-radius: 999px; margin-right: .8rem;
-  background: #24242A;
-  -webkit-transition: all .3s ease; transition: all .3s ease;
-}
-.dot.done { background: #5A5A64; }
-.dot.now { width: 5.4rem; background: -webkit-linear-gradient(90deg, #FFB020, #FF5A1A);
-  background: linear-gradient(90deg, #FFB020, #FF5A1A); }
-
-.hint { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; font-size: 1.6rem; color: #6B6B74; }
-.kbd {
-  display: inline-block; min-width: 3.2rem; margin-right: .7rem; padding: .5rem .8rem;
-  font-size: 1.5rem; text-align: center; color: #B9B9C1;
-  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.10);
-  border-radius: .8rem;
-}
-.kbd-wide { min-width: 5rem; margin-left: 2rem; }
-.hint-text { margin-right: 1.4rem; }
-
-
-.btn {
-  display: -webkit-flex; display: flex;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: center; justify-content: center;
-  margin-right: 2rem;
-  padding: 2.1rem 4.2rem;
-  font-family: inherit; font-size: 2.3rem; font-weight: 700;
-  color: #E9E9EC; background: #16161A;
-  border: 2px solid #26262C;
-  border-radius: 1.6rem;
-  cursor: default; outline: none;
-  -webkit-transition: -webkit-transform .16s ease, box-shadow .16s ease, background .16s ease, border-color .16s ease;
-  transition: transform .16s ease, box-shadow .16s ease, background .16s ease, border-color .16s ease;
-}
-.btn:last-child { margin-right: 0; }
-.btn-primary {
-  color: #14100A;
-  background: -webkit-linear-gradient(135deg, #FFC24A, #FF6A1F);
-  background: linear-gradient(135deg, #FFC24A, #FF6A1F);
-  border-color: transparent;
-  -webkit-box-shadow: 0 1.4rem 3.4rem rgba(255,106,31,.28);
-  box-shadow: 0 1.4rem 3.4rem rgba(255,106,31,.28);
-}
-.btn.focused {
-  -webkit-transform: scale(1.04); transform: scale(1.04);
-  -webkit-box-shadow: 0 0 0 .45rem rgba(255,176,32,.42), 0 2rem 4.4rem rgba(0,0,0,.6);
-  box-shadow: 0 0 0 .45rem rgba(255,176,32,.42), 0 2rem 4.4rem rgba(0,0,0,.6);
-}
-.btn-ghost.focused { background: #1F1F25; border-color: #3A3A42; }
-
-
-.lock-wrap {
-  width: 100%; max-width: 118rem; margin: 0 auto;
-  display: -webkit-flex; display: flex;
-  -webkit-flex-direction: column; flex-direction: column;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: center; justify-content: center;
-  text-align: center;
-}
-.lock-badge {
-  position: relative;
-  width: 12rem; height: 12rem; margin-bottom: 3.4rem;
-  line-height: 12rem; color: #FFB020;
-}
-.lock-badge:before {
-  content: ""; position: absolute; left: -3rem; top: -3rem; right: -3rem; bottom: -3rem;
-  border-radius: 50%;
-  background: -webkit-radial-gradient(closest-side, rgba(255,140,40,.22), rgba(255,140,40,0));
-  background: radial-gradient(closest-side, rgba(255,140,40,.22), rgba(255,140,40,0));
-}
-.lock-badge svg { position: relative; width: 11rem; height: 11rem; vertical-align: middle; margin-top: -.6rem; }
-.lock-title {
-  margin: 0 0 2.2rem;
-  font-size: 6rem; font-weight: 800; line-height: 1.24; color: #FAFAFB; letter-spacing: -.015em;
-}
-.lock-title em {
-  background: -webkit-linear-gradient(100deg, #FFC24A 10%, #FF6A1F 90%);
-  background: linear-gradient(100deg, #FFC24A, #FF6A1F);
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: #FFB020;
-}
-.lock-desc { margin: 0 0 4.6rem; font-size: 2.3rem; line-height: 1.7; color: #A2A2AA; }
-.lock-desc b { color: #F2F2F4; }
-.lock-actions { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
-.lock-actions .btn { margin-bottom: 1.6rem; }
-.lock-note { margin-top: 4.2rem; font-size: 1.7rem; color: #63636B; }
-
-
-.word-card {
-  padding: 4.6rem 5.6rem; border-radius: 2.4rem;
-  background: #121214; border: 2px solid #1E1E23;
-  text-align: center;
-}
-.word { font-size: 9rem; font-weight: 800; color: #FAFAFB; letter-spacing: -.02em; }
-.word-phon { margin-top: 1rem; font-size: 2.4rem; color: #FF8A3D; }
-.word-mean { margin-top: 2.4rem; font-size: 3.2rem; color: #E9E9EC; }
-.word-sentence { margin-top: 1.6rem; font-size: 2rem; color: #8E8E96; line-height: 1.6; }
-.word-actions { margin-top: 4rem; display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; }
-
-
-.remote-hint {
-  position: fixed; left: 7rem; right: 7rem; bottom: 2.6rem; z-index: 6;
-  display: -webkit-flex; display: flex;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: flex-end; justify-content: flex-end;
-  font-size: 1.5rem; color: #4E4E56;
-}
-body.on-quiz .remote-hint { display: none; }
-
-
-.no-anim .screen.active,
-.no-anim .glow {
-  -webkit-animation: none !important;
-  animation: none !important;
-  opacity: 1 !important;
-}
-
-
-.toast {
-  position: fixed; left: 50%; bottom: 9rem; z-index: 20;
-  -webkit-transform: translateX(-50%) translateY(1rem);
-  transform: translateX(-50%) translateY(1rem);
-  padding: 1.6rem 3.2rem; border-radius: 1.4rem;
-  background: #16161A; border: 2px solid #2C2C33;
-  color: #F2F2F4; font-size: 2rem; font-weight: 600; white-space: nowrap;
-  opacity: 0; pointer-events: none;
-  -webkit-transition: opacity .22s ease, -webkit-transform .22s ease;
-  transition: opacity .22s ease, transform .22s ease;
-}
-.toast.show { opacity: 1; -webkit-transform: translateX(-50%) translateY(0); transform: translateX(-50%) translateY(0); }
-
-
-body.on-lock .pill,
-body.on-lock .remote-hint { display: none; }
-
-
-.pair-code {
-  margin: 2.4rem 0 1rem;
-  font-size: 10rem; font-weight: 800; letter-spacing: .14em;
-  color: #FFB020; font-variant-numeric: tabular-nums;
-  text-indent: .14em;
-}
-
-
-.qr-box {
-  width: 34rem; height: 34rem; margin-bottom: 3rem;
-  border-radius: 2.4rem; padding: 1.6rem;
-  background: #FFFFFF;
-  display: -webkit-flex; display: flex;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: center; justify-content: center;
-  -webkit-box-shadow: 0 2rem 5rem rgba(0,0,0,.5);
-  box-shadow: 0 2rem 5rem rgba(0,0,0,.5);
-}
-.qr-box img, .qr-box canvas { display: block; width: 30rem; height: 30rem; }
-
-
-.update-tip {
-  position: fixed; right: 6.4rem; top: 10rem; z-index: 30;
-  display: none; -webkit-align-items: center; align-items: center;
-  padding: 1.4rem 1.6rem 1.4rem 2rem;
-  border-radius: 1.6rem;
-  background: #17171B; border: 2px solid #2A2A31;
-  -webkit-box-shadow: 0 1.6rem 4rem rgba(0,0,0,.55);
-  box-shadow: 0 1.6rem 4rem rgba(0,0,0,.55);
-}
-.update-tip.show { display: -webkit-flex; display: flex; }
-.update-dot { width: 1rem; height: 1rem; border-radius: 50%; background: #FFB020; margin-right: 1.2rem; }
-.update-text { font-size: 1.9rem; color: #E9E9EC; margin-right: 1.8rem; }
-.update-btn {
-  font-family: inherit; font-size: 1.7rem; font-weight: 700; color: #14100A;
-  padding: .9rem 1.8rem; border: 0; border-radius: 999px;
-  background: -webkit-linear-gradient(135deg, #FFC24A, #FF6A1F);
-  background: linear-gradient(135deg, #FFC24A, #FF6A1F);
-}
-.update-btn.focused { -webkit-transform: scale(1.06); transform: scale(1.06); }
-.update-close {
-  margin-left: 1rem; width: 3.4rem; height: 3.4rem; border: 0; border-radius: 50%;
-  background: rgba(255,255,255,.08); color: #A2A2AA; font-size: 2.2rem; line-height: 1;
-}
-
-button.option { font-family:inherit; text-align:left; }
-.option.selected { border-color:#FFB020; background:#332611; }
-.written-answer { width:100%; padding:2rem; border:2px solid #FFB020; border-radius:1.2rem; background:#16161A; color:#fff; font:inherit; font-size:3rem; margin-bottom:2rem; }
-.answer-submit { margin-top:1rem; }
-.pool-status { color:#FFB020; font-size:1.8rem; margin-top:1rem; }
-.lock-badge { font-size:8rem; }
-@media (max-width:1400px) {
-  html:not(.tv-device) { font-size:8px; }
-  html:not(.tv-device) body { overflow:auto; }
-  html:not(.tv-device) .topbar { height:auto; min-height:8rem; padding:2rem 3rem; flex-wrap:wrap; }
-  html:not(.tv-device) .brand { margin-bottom:1rem; }
-  html:not(.tv-device) .topright { flex-wrap:wrap; }
-  html:not(.tv-device) .clock { display:none; }
-  html:not(.tv-device) #stage { height:auto; min-height:calc(100vh - 12rem); padding:2rem 3rem 4rem; }
-  html:not(.tv-device) .screen { min-height:calc(100vh - 18rem); height:auto; }
-  html:not(.tv-device) .quiz-wrap { height:auto; min-height:calc(100vh - 18rem); }
-  html:not(.tv-device) .quiz-head, html:not(.tv-device) .quiz-foot { position:relative; margin-bottom:3rem; }
-  html:not(.tv-device) .question { font-size:4rem; margin:1rem 0 3rem; }
-  html:not(.tv-device) .option { padding:2rem; font-size:2.5rem; min-height:9rem; }
-  html:not(.tv-device) .option.focused { transform:none; }
-  html:not(.tv-device) .option .letter { flex-shrink:0; }
-  html:not(.tv-device) .hint { display:none; }
-  html:not(.tv-device) .lock-title { font-size:4rem; }
-  html:not(.tv-device) .lock-desc { font-size:2rem; overflow-wrap:break-word; max-width:100%; }
-  html:not(.tv-device) .toast { max-width:90%; white-space:normal; font-size:2rem; bottom:3rem; }
-  html:not(.tv-device) .lock-wrap { padding:3rem 0; }
-}
-@media (max-width:600px) {
-  html:not(.tv-device) .option { width:100%; margin:0 0 1.5rem; }
-  html:not(.tv-device) .lock-actions { flex-direction:column; }
-  html:not(.tv-device) .lock-actions .btn { margin:0 0 2rem; }
-  html:not(.tv-device) .brand-text { font-size:2.5rem; }
-  html:not(.tv-device) .pill { font-size:1.7rem; }
-}
-
-html:not(.tv-device) { font-size:9px; }
-html:not(.tv-device) body { background:#f8f9f6; color:#28322e; overflow:auto; }
-html:not(.tv-device) .bg { background:#f8f9f6; }
-html:not(.tv-device) .glow,html:not(.tv-device) .grain { display:none; }
-html:not(.tv-device) .topbar { height:auto; min-height:96px; max-width:1200px; margin:auto; padding:24px 40px; }
-html:not(.tv-device) .brand-text { color:#29332f; font-size:22px; font-weight:650; }
-html:not(.tv-device) .logo { width:30px;height:30px; background:#f3a74e; border-radius:10px; }
-html:not(.tv-device) .logo i { border-left-color:#fff; }
-html:not(.tv-device) .topright { margin:0; }
-html:not(.tv-device) .pill { border:0;background:#eff1eb;color:#7a867f;font-size:13px;padding:9px 15px; }
-html:not(.tv-device) .clock { display:none; }
-html:not(.tv-device) #stage { max-width:1100px;margin:auto;padding:16px 40px 48px;height:auto;min-height:calc(100vh - 96px); }
-html:not(.tv-device) .screen { min-height:0;height:auto; }
-html:not(.tv-device) .quiz-wrap { height:auto;min-height:600px; padding:36px 44px;background:#fff;border:1px solid #edf0e9;border-radius:28px;box-shadow:0 10px 44px rgba(54,71,50,.035);justify-content:flex-start; }
-html:not(.tv-device) .quiz-head { position:relative;margin:0 0 48px; }
-html:not(.tv-device) .crumb-main { font-size:14px;color:#879385;letter-spacing:1px; }
-html:not(.tv-device) .counter { font-size:14px;color:#a3aba3; }
-html:not(.tv-device) .counter b { color:#303a33;font-size:22px; }
-html:not(.tv-device) .question { font-size:32px;font-weight:600;color:#26312b;line-height:1.8;letter-spacing:0;margin:0 0 44px;max-width:100%; }
-html:not(.tv-device) .options { width:100%; }
-html:not(.tv-device) .option { background:#f9faf7;color:#384239;font-size:19px;font-weight:500;border:1px solid #edf0e8;border-radius:16px;padding:20px 24px;min-height:80px;margin-bottom:16px; }
-html:not(.tv-device) .option .letter { width:34px;height:34px;line-height:34px;margin-right:18px;font-size:14px;color:#929d8b;background:#edf1e8;border-radius:11px; }
-html:not(.tv-device) .option.focused,html:not(.tv-device) .option.selected { transform:none;box-shadow:none;background:#fff7ec;border-color:#f3bd76; }
-html:not(.tv-device) .option.focused .letter,html:not(.tv-device) .option.selected .letter { background:#f7dfbd;color:#925d20; }
-html:not(.tv-device) .option.right { background:#eff7ed;border-color:#a9c7a0; }
-html:not(.tv-device) .option.wrong { background:#fff3ed;border-color:#e4b6a6; }
-html:not(.tv-device) .quiz-foot { position:relative;margin:30px 0 0; }
-html:not(.tv-device) .hint { display:none; }
-html:not(.tv-device) .pool-status { margin-top:24px;font-size:14px;color:#b37d3a; }
-html:not(.tv-device) .btn { font-size:16px;padding:14px 24px;font-weight:500;border-radius:14px;background:#f1f3ee;color:#6b7768;border:0;box-shadow:none; }
-html:not(.tv-device) .btn-primary { background:#edaa5a;color:#fff; }
-html:not(.tv-device) .btn.focused { transform:none;box-shadow:0 0 0 3px #f9e6ce; }
-html:not(.tv-device) .written-answer { display:block;resize:vertical;min-height:170px;border:1px solid #e6ece0;border-radius:16px;padding:20px;font-size:20px;line-height:1.8;background:#fcfdfb;color:#2f3b31;font-family:inherit; }
-html:not(.tv-device) .written-answer:focus { outline:none;border-color:#e5bb87; }
-html:not(.tv-device) .answer-submit { margin:0;min-width:136px; }
-.answer-actions { display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;-webkit-justify-content:flex-end;justify-content:flex-end;width:100%;margin-top:16px; }
-.answer-actions > * + * { margin-left:10px; }
-.answer-actions .btn { margin-right:0;margin-bottom:8px; }
-.answer-actions .is-recording { background:#DC2626 !important;color:#FFFFFF !important;border-color:#DC2626 !important; }
-.inline-handwrite { width:100%;margin-top:14px;border:1px solid var(--m-line,#e5e7eb);border-radius:16px;overflow:hidden;background:#ffffff; }
-.inline-hw-bar { display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #eceef2;background:#f8f9fb;color:#52525b;font-size:13px; }
-.inline-hw-tools { display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center; }
-.inline-hw-btn { border:1px solid #e2e5ec;background:#ffffff;color:#27272a;border-radius:8px;padding:4px 10px;font-size:12px;font-family:inherit;margin-left:8px;cursor:pointer; }
-.inline-hw-canvas { display:block;width:100%;height:240px;touch-action:none;cursor:crosshair;background:#ffffff; }
-.input-tools { display:-webkit-flex;display:flex;width:100%;margin-top:8px; }
-.input-tools .btn { margin-right:0; }
-.input-tools > * + * { margin-left:12px; }
-.drawing-preview { display:block;width:100%;max-height:300px;object-fit:contain;background:white;border:1px solid #e7ebe2;border-radius:12px;margin-top:16px; }
-html:not(.tv-device) .lock-wrap { min-height:65vh;padding:48px 16px; }
-html:not(.tv-device) .lock-title { color:#2e3a31;font-size:36px;font-weight:600; }
-html:not(.tv-device) .lock-desc { color:#8b9589;font-size:18px;line-height:1.8; }
-html:not(.tv-device) .lock-desc b { color:#657660; }
-html:not(.tv-device) .lock-badge { color:#d8a465;font-size:54px; }
-html:not(.tv-device) .lock-badge:before { display:none; }
-html:not(.tv-device) .lock-note { font-size:12px;color:#a1aa9d; }
-html:not(.tv-device) .toast { background:#fffaf2;border:1px solid #ebdfce;color:#755d3f;font-size:16px;box-shadow:0 8px 30px #d6d1c340;max-width:85%;white-space:normal; }
-html:not(.tv-device) .qr-box { box-shadow:none;border:1px solid #edece6; }
-.katex-display { overflow-x:auto;overflow-y:hidden;padding:12px 0; }
-@media (max-width:600px) {
-  html:not(.tv-device) .topbar { padding:20px;min-height:80px; }
-  html:not(.tv-device) .brand-text { font-size:20px; }
-  html:not(.tv-device) #stage { padding:4px 16px 32px; }
-  html:not(.tv-device) .quiz-wrap { padding:28px 22px;min-height:65vh;border-radius:22px; }
-  html:not(.tv-device) .quiz-head { margin-bottom:30px; }
-  html:not(.tv-device) .question { font-size:25px;margin-bottom:30px; }
-  html:not(.tv-device) .option { width:100%;margin-right:0;font-size:17px;padding:16px;min-height:66px; }
-  html:not(.tv-device) .pill { font-size:11px;padding:7px 10px; }
-  html:not(.tv-device) .lock-title { font-size:28px; }
-  html:not(.tv-device) .input-tools .btn { font-size:14px;padding:12px 16px; }
-}
-
-.tv-device .glow,.tv-device .grain{display:none}.tv-device .bg{background:#08080a}
-
-#lockDesc{white-space:pre-line;max-height:32vh;overflow-y:auto}
+/* ---------- 题目区：先问，答完在原地给结果 ---------- */
+.quiz-wrap { width: 100%; min-width: 0; }
+html.tv-device .quiz-wrap { margin: auto 0; }
+.quiz-card { position: relative; }
+.under { display: none; }
+.ask { display: flex; align-items: center; }
+.ask-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ask-text { min-width: 0; }
+.question { margin: 0; font-weight: 700; letter-spacing: -.01em; white-space: normal; }
+.question-body, .fb-tip { white-space: pre-wrap; }
+.quiz-tags { display: flex; flex-wrap: wrap; }
+.quiz-tag { font-weight: 700; }
+.feedback, .fb-actions { display: none; }
+.feedback.show { display: block; -webkit-animation: rise .3s; animation: rise .3s; }
+.is-answered .fb-actions { display: flex; align-items: center; flex-shrink: 0; }
+.is-answered .question { font-weight: 500; }
+.is-answered .question-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.is-answered .quiz-tags, .is-answered .question .read-aloud-btn { display: none; }
+.fb-title { font-weight: 700; letter-spacing: -.01em; line-height: 1.25; }
+.fb-answer { font-weight: 700; }
+.fb-tip { font-weight: 500; line-height: 1.5; }
 .ver { font-size: 1.1rem; color: #B5B5BC; margin-left: 1.2rem; }
 html:not(.tv-device) .ver { font-size: 11px; margin-left: 8px; }
-
-/* ---- 遥控器体验补充 ---- */
-/* 电视 GPU 较弱：关闭背景光晕的循环动画 */
-html.tv-device .glow { -webkit-animation: none; animation: none; }
-/* 长题干 / 长选项自动缩小，避免在固定高度的电视画面里被裁掉 */
-.question.long { font-size: 4.4rem; line-height: 1.35; margin-bottom: 3.6rem; }
-.question.longer { font-size: 3.4rem; line-height: 1.45; margin-bottom: 3rem; }
-.options.wordy .option { font-size: 2.5rem; padding: 2.2rem 2.8rem; }
-.options.many .option { padding: 1.8rem 2.6rem; margin-bottom: 1.6rem; }
-.options.many .option .letter { width: 4.2rem; height: 4.2rem; line-height: 4.2rem; }
-/* 遥控器选中输入框 / 更新提示时要有明显焦点 */
-.written-answer.focusable { cursor: default; border-color: #3A3A42; }
-.written-answer.focused { border-color: #FFB020; -webkit-box-shadow: 0 0 0 .45rem rgba(255,176,32,.32); box-shadow: 0 0 0 .45rem rgba(255,176,32,.32); }
-.update-btn.focused, .update-close.focused { -webkit-box-shadow: 0 0 0 .35rem rgba(255,176,32,.55); box-shadow: 0 0 0 .35rem rgba(255,176,32,.55); outline: none; }
-.update-close.focused { background: rgba(255,176,32,.25); color: #fff; }
-#screen-pair .lock-desc { margin-bottom: 3.4rem; }
-#screen-pair .lock-actions .btn { padding: 1.8rem 3.6rem; }
-html.tv-device .hint { display: -webkit-flex; display: flex; }
-
-/* ---- 答题反馈条（参考多邻国：答完在底部给出结果，孩子按“继续”进入下一题） ---- */
-.feedback {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 12;
-  display: none; -webkit-align-items: center; align-items: center;
-  padding: 3rem 7rem 3.4rem; border-top: .4rem solid #33D17A; background: #0F1F17;
-  -webkit-animation: fbUp .26s cubic-bezier(.22,.61,.36,1); animation: fbUp .26s cubic-bezier(.22,.61,.36,1);
-}
-.feedback.show { display: -webkit-flex; display: flex; }
-.feedback.is-wrong { border-top-color: #F2545B; background: #24100F; }
-@-webkit-keyframes fbUp { from { -webkit-transform: translate3d(0,100%,0); } to { -webkit-transform: none; } }
-@keyframes fbUp { from { transform: translate3d(0,100%,0); } to { transform: none; } }
-.fb-icon { -webkit-flex-shrink: 0; flex-shrink: 0; width: 7.2rem; height: 7.2rem; margin-right: 3rem; border-radius: 50%; text-align: center; line-height: 7.2rem;
-  font-size: 4.2rem; font-weight: 800; color: #06210F; background: #33D17A; }
-.is-wrong .fb-icon { background: #F2545B; color: #2A0507; }
-.fb-body { -webkit-flex: 1; flex: 1; min-width: 0; }
-.fb-title { font-size: 3.6rem; font-weight: 800; color: #7BE3A4; }
-.is-wrong .fb-title { color: #FF9A9E; }
-.fb-answer { margin-top: 1rem; font-size: 2.6rem; font-weight: 700; color: #F2F2F4; }
-.fb-tip { margin-top: .8rem; font-size: 2rem; line-height: 1.5; color: #B9B9C1; max-height: 22vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .fb-answer:empty, .fb-tip:empty { display: none; }
-.fb-actions { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-flex-shrink: 0; flex-shrink: 0; margin-left: 3rem; }
-.feedback .btn { -webkit-flex-shrink: 0; flex-shrink: 0; margin-left: 0; margin-right: 1.6rem; min-width: 22rem; font-size: 2.6rem; }
-.feedback .btn:last-child { margin-right: 0; }
-.feedback .fb-read-btn { min-width: auto; padding: 1.8rem 2.8rem; background: rgba(255,255,255,.12); color: #E8E8E8; }
-.feedback.is-right .btn-primary { background: #33D17A; color: #06210F; -webkit-box-shadow: none; box-shadow: none; }
-.btn-danger { background: #F2545B; color: #2A0507; border-color: transparent; }
-.feedback .btn.focused { -webkit-box-shadow: 0 0 0 .45rem rgba(255,255,255,.85); box-shadow: 0 0 0 .45rem rgba(255,255,255,.85); }
-.option.answered { opacity: .55; }
+
+html.tv-device .ask { padding: 0 7rem; }
+html.tv-device .quiz-tags { margin-bottom: 1.2rem; }
+html.tv-device .quiz-tag { margin-right: 2rem; font-size: 2.4rem; }
+html.tv-device .question { font-size: 5rem; line-height: 1.36; }
+html.tv-device .question.long { font-size: 4.2rem; }
+html.tv-device .question.longer { font-size: 3.4rem; line-height: 1.4; }
+html.tv-device .has-image .question { font-size: 4.6rem; }
+html.tv-device .has-image .question.long, html.tv-device .has-image .question.longer { font-size: 3.4rem; }
+html.tv-device .is-answered .question { font-size: 2.3rem; line-height: 1.4; }
+html.tv-device .fb-title { margin: .8rem 0; font-size: 4.4rem; }
+html.tv-device .fb-answer { margin-bottom: .4rem; font-size: 2.8rem; }
+html.tv-device .fb-tip { font-size: 2.6rem; }
+html.tv-device .fb-actions { margin-left: 5rem; }
+html.tv-device .fb-actions .btn-primary { min-width: 26rem; }
+html.tv-device .fb-actions .read-aloud-btn { width: 7.6rem; min-height: 7.6rem; margin-right: 2rem; }
+
+/* 手机竖屏：题目在上，选项靠下，拇指够得到 */
+html:not(.tv-device) .quiz-face { display: flex; flex-direction: column; min-height: calc(100vh - 100px); }
+html:not(.tv-device) .ask { padding: 40px 22px 24px; }
+html:not(.tv-device) .quiz-tags { margin-bottom: 8px; }
+html:not(.tv-device) .quiz-tag { margin-right: 12px; font-size: 15px; }
+html:not(.tv-device) .question { font-size: calc(28px * var(--learn-scale, 1)); line-height: 1.38; }
+html:not(.tv-device) .question.long { font-size: calc(25px * var(--learn-scale, 1)); }
+html:not(.tv-device) .question.longer { font-size: calc(20px * var(--learn-scale, 1)); line-height: 1.5; }
+html:not(.tv-device) .has-image .question { font-size: calc(23px * var(--learn-scale, 1)); }
+html:not(.tv-device) .is-answered .question { font-size: calc(15px * var(--learn-scale, 1)); line-height: 1.45; }
+html:not(.tv-device) .fb-title { margin: 10px 0 8px; font-size: 27px; }
+html:not(.tv-device) .fb-answer { margin-bottom: 4px; font-size: calc(18px * var(--learn-scale, 1)); }
+html:not(.tv-device) .fb-tip { font-size: calc(17px * var(--learn-scale, 1)); }
+/* 手机上「继续」固定在拇指够得到的底部 */
+html:not(.tv-device) .fb-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; padding: 12px 20px 24px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+html:not(.tv-device) .fb-actions .btn { min-height: 58px; }
+html:not(.tv-device) .fb-actions .btn-primary { flex: 1; font-size: 18px; }
+html:not(.tv-device) .fb-actions .read-aloud-btn { width: 58px; margin-right: 12px; }
+html:not(.tv-device) .is-answered + .options { padding-bottom: 104px; }
+
+/* ---------- 选项 ---------- */
+.options { display: flex; flex-wrap: wrap; }
+.option { position: relative; display: flex; align-items: center; border: 2px solid; outline: none; cursor: default; text-align: left; font-family: inherit; font-weight: 600; }
+.option .letter { flex-shrink: 0; text-align: center; font-weight: 700; }
+.opt-body { flex: 1; min-width: 0; }
+/* 勾和叉在行尾，字母不变：孩子能对着字母回看自己选了哪个 */
+.opt-check { flex-shrink: 0; display: none; border-radius: 50%; }
+.opt-check svg { width: 100%; height: 100%; }
+.opt-check .pen { display: none; }
+.option.selected .opt-check, .option.right .opt-check, .option.wrong .opt-check { display: block; }
+.option.answered { opacity: .42; }
 .option.answered.right, .option.answered.wrong { opacity: 1; }
-html:not(.tv-device) .feedback { padding: 18px 24px 22px; border-top-width: 3px; background: #effaf0; }
-html:not(.tv-device) .feedback.is-wrong { background: #fff1ee; }
-html:not(.tv-device) .fb-icon { width: 46px; height: 46px; line-height: 46px; font-size: 26px; margin-right: 16px; }
-html:not(.tv-device) .fb-title { font-size: 20px; color: #2f8a52; }
-html:not(.tv-device) .is-wrong .fb-title { color: #c4473f; }
-html:not(.tv-device) .fb-answer { font-size: 16px; color: #303a33; margin-top: 4px; }
-html:not(.tv-device) .fb-tip { font-size: 14px; color: #6b7768; max-height: 28vh; overflow-y: auto; }
-html:not(.tv-device) .fb-actions { margin-left: 16px; }
-html:not(.tv-device) .feedback .btn { min-width: 112px; font-size: 16px; margin-left: 0; margin-right: 10px; padding: 14px 22px; }
-html:not(.tv-device) .feedback .btn:last-child { margin-right: 0; }
-html:not(.tv-device) .feedback .fb-read-btn { min-width: auto; padding: 14px 16px; }
-@media (max-width:600px) { html:not(.tv-device) .feedback { -webkit-flex-wrap: wrap; flex-wrap: wrap; } html:not(.tv-device) .fb-actions { width: 100%; margin: 14px 0 0; } html:not(.tv-device) .fb-actions .btn { -webkit-flex: 1; flex: 1; margin: 0 10px 0 0; } html:not(.tv-device) .fb-actions .btn:last-child { margin-right: 0; } html:not(.tv-device) .fb-actions .fb-read-btn { -webkit-flex: 0 0 auto; flex: 0 0 auto; } }
+.option.answered.right .opt-check, .option.answered.wrong .opt-check { -webkit-animation: mark .3s ease-out; animation: mark .3s ease-out; }
+@-webkit-keyframes mark { from { opacity: 0; -webkit-transform: scale(.4); } }
+@keyframes mark { from { opacity: 0; transform: scale(.4); } }
 
-
-/* =====================================================================
- * 电视界面（参考 Apple TV / Netflix 的遥控器交互）
- * - 未选中：低调的半透明灰；选中：白色卡片“浮起”+ 放大 + 阴影（深色）/ 深色反白（浅色）
- * - 大字号、宽安全边距、只用系统语义色（绿 = 对，红 = 错，蓝 = 已选）
- * - 不使用 CSS 变量，旧电视 WebView 也能得到同样的效果
- * 深色为默认；html[data-mode=light] 为浅色
- * ===================================================================== */
-html.tv-device body { background: #141414; color: #E8E8E8; font-family: "SF Pro Display", "PingFang SC", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif; }
-html.tv-device .bg { background: #141414; background: -webkit-radial-gradient(50% -20%, ellipse, #242424 0%, #141414 60%); background: radial-gradient(ellipse at 50% -20%, #242424 0%, #141414 60%); }
-html.tv-device .glow, html.tv-device .grain { display: none; }
-
-/* 顶栏 */
-html.tv-device .topbar { height: 10rem; padding: 0 9rem; }
-html.tv-device .logo { width: 3.6rem; height: 3.6rem; border-radius: 1rem; background: #E8E8E8; }
-html.tv-device .logo i { border-left-color: #141414; }
-html.tv-device .brand-text { font-size: 2.2rem; font-weight: 600; color: #E8E8E8; letter-spacing: 0; }
-html.tv-device .pill { font-size: 1.8rem; color: #A3A3A3; background: rgba(255,255,255,.08); border: 0; padding: 1rem 2.2rem; }
-html.tv-device .clock { font-size: 2.2rem; font-weight: 500; color: #A3A3A3; }
-html.tv-device #stage { height: calc(100vh - 10rem); padding: 1rem 9rem 7rem; }
-
-/* 题目 */
-html.tv-device .crumb-main { font-size: 1.9rem; font-weight: 500; color: #A3A3A3; letter-spacing: .02em; }
-html.tv-device .counter { font-size: 1.9rem; color: #6E6E6E; }
-html.tv-device .counter b { font-size: 2.8rem; font-weight: 700; color: #E8E8E8; }
-html.tv-device .question { font-size: 6rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; color: #E8E8E8; margin-bottom: 5rem; }
-html.tv-device .question.long { font-size: 4.6rem; }
-html.tv-device .question.longer { font-size: 3.6rem; }
-
-html.tv-device .option { width: 48.5%; margin: 0 3% 2.4rem 0; padding: 3rem 3.4rem; border-radius: 2.2rem; border: 0; background: rgba(255,255,255,.09); background: #222222; color: #E8E8E8; font-size: 3.2rem; font-weight: 600;
-  -webkit-box-shadow: none; box-shadow: none; -webkit-transform: none; transform: none;
-  -webkit-transition: -webkit-transform .22s cubic-bezier(.2,.8,.2,1), background .18s ease, color .18s ease, box-shadow .22s ease;
-  transition: transform .22s cubic-bezier(.2,.8,.2,1), background .18s ease, color .18s ease, box-shadow .22s ease; }
+html.tv-device .options { padding: 5.2rem 7rem 0; }
+html.tv-device .option { width: calc(50% - 1.2rem); min-height: 10.6rem; margin: 0 2.4rem 2.4rem 0; padding: 1.2rem 3rem; font-size: 3.2rem; line-height: 1.3; border-width: .2rem; border-radius: 1.8rem; }
 html.tv-device .option:nth-child(2n) { margin-right: 0; }
-html.tv-device .option .letter { width: 5.4rem; height: 5.4rem; line-height: 5.4rem; border-radius: 50%; margin-right: 2.6rem; font-size: 2.2rem; font-weight: 700; color: #A3A3A3; background: rgba(255,255,255,.1); }
-html.tv-device .option.focused { background: #E8E8E8; color: #141414; -webkit-transform: scale(1.05); transform: scale(1.05);
-  -webkit-box-shadow: 0 2.6rem 6rem rgba(0,0,0,.55); box-shadow: 0 2.6rem 6rem rgba(0,0,0,.55); }
-html.tv-device .option.focused .letter { background: #141414; color: #E8E8E8; }
-html.tv-device .option.selected { -webkit-box-shadow: inset 0 0 0 .4rem #AEB4BB; box-shadow: inset 0 0 0 .4rem #AEB4BB; }
-html.tv-device .option.selected .letter { background: #AEB4BB; color: #FFFFFF; }
-html.tv-device .option.selected.focused { -webkit-box-shadow: inset 0 0 0 .4rem #AEB4BB, 0 2.6rem 6rem rgba(0,0,0,.55); box-shadow: inset 0 0 0 .4rem #AEB4BB, 0 2.6rem 6rem rgba(0,0,0,.55); }
-html.tv-device .option.right { background: #1E2820; color: #E8E8E8; -webkit-box-shadow: inset 0 0 0 .4rem #86B98C; box-shadow: inset 0 0 0 .4rem #86B98C; -webkit-transform: none; transform: none; }
-html.tv-device .option.right .letter { background: #86B98C; color: #16251A; }
-html.tv-device .option.wrong { background: #2E201D; color: #E8E8E8; -webkit-box-shadow: inset 0 0 0 .4rem #D98276; box-shadow: inset 0 0 0 .4rem #D98276; -webkit-transform: none; transform: none; }
-html.tv-device .option.wrong .letter { background: #D98276; color: #2A1714; }
-html.tv-device .option.answered { opacity: .4; }
-html.tv-device .option.answered.right, html.tv-device .option.answered.wrong { opacity: 1; }
-html.tv-device .pool-status { color: #A3A3A3; font-size: 2rem; margin-top: 1.4rem; }
+html.tv-device .option .letter { min-width: 2.6rem; margin-right: 2.4rem; }
+html.tv-device .option .opt-check { width: 3.8rem; height: 3.8rem; margin-left: 1.6rem; }
+html.tv-device .option.focused { z-index: 2; }
+html.tv-device .options.solo .option { width: 100%; margin-right: 0; }
+html.tv-device .options.wordy .option { font-size: 2.6rem; }
+html.tv-device .options.many .option { min-height: 8.4rem; margin-bottom: 1.8rem; font-size: 2.8rem; }
+html.tv-device .options > .btn { min-width: 26rem; margin: .8rem 0 1rem; }
 
-/* 按钮：未选中是灰色胶囊，选中变白并放大 */
-html.tv-device .btn { padding: 2rem 4.4rem; margin-right: 2.4rem; border: 0; border-radius: 1.6rem; font-size: 2.4rem; font-weight: 600; color: #E8E8E8; background: #2E2E2E;
-  -webkit-box-shadow: none; box-shadow: none;
-  -webkit-transition: -webkit-transform .2s cubic-bezier(.2,.8,.2,1), background .18s ease, color .18s ease; transition: transform .2s cubic-bezier(.2,.8,.2,1), background .18s ease, color .18s ease; }
-html.tv-device .btn-primary { background: #333333; }
-html.tv-device .btn.focused, html.tv-device .btn-ghost.focused { background: #E8E8E8; color: #141414; -webkit-transform: scale(1.06); transform: scale(1.06);
-  -webkit-box-shadow: 0 1.8rem 4.4rem rgba(0,0,0,.55); box-shadow: 0 1.8rem 4.4rem rgba(0,0,0,.55); }
+html:not(.tv-device) .options { margin-top: auto; padding: 0 20px; }
+html:not(.tv-device) .option { width: 100%; min-height: 66px; margin-bottom: 12px; padding: 12px 18px; font-size: calc(19px * var(--learn-scale, 1)); line-height: 1.35; border-radius: 18px; cursor: pointer; touch-action: manipulation; transition: transform .18s ease-out; }
+html:not(.tv-device) .option:not(.answered):active { transform: scale(.98); }
+html:not(.tv-device) .option .letter { min-width: 18px; margin-right: 14px; }
+html:not(.tv-device) .option .opt-check { width: 26px; height: 26px; margin-left: 12px; }
+html:not(.tv-device) .option.answered { min-height: 60px; margin-bottom: 9px; cursor: default; }
+html:not(.tv-device) .options.wordy .option { font-size: calc(17px * var(--learn-scale, 1)); }
+html:not(.tv-device) .options > .btn { width: 100%; margin-top: 6px; }
 
-/* 底部按键提示 */
-html.tv-device .quiz-foot { bottom: -2rem; }
-html.tv-device .hint { font-size: 1.7rem; color: #6E6E6E; }
-html.tv-device .kbd { min-width: 0; padding: .5rem 1.1rem; margin-right: .8rem; font-size: 1.5rem; color: #A3A3A3; background: rgba(255,255,255,.08); border: 0; border-radius: .8rem; }
-html.tv-device .hint .hint-text { margin-right: 2.8rem; }
+/* ---------- 填空 / 主观题 ---------- */
+.written-answer { display: block; width: 100%; border: 2px solid; outline: none; font-family: inherit; font-weight: 600; resize: none; }
+html.tv-device .written-answer { height: 13rem; padding: 2.4rem 3rem; font-size: 3.2rem; border-width: .2rem; border-radius: 1.8rem; }
+html:not(.tv-device) .written-answer { height: 26vh; min-height: 120px; max-height: 240px; padding: 16px 18px; font-size: calc(19px * var(--learn-scale, 1)); line-height: 1.5; border-radius: 18px; }
+.tv-input-hint { width: 100%; }
+html.tv-device .tv-input-hint { margin: 1.4rem 0 0 .4rem; font-size: 2rem; }
 
-/* 锁定 / 完成 / 等待批改 */
-html.tv-device .lock-wrap { max-width: 120rem; }
-html.tv-device .lock-badge { width: 12.5rem; height: 12.5rem; line-height: 12.5rem; margin-bottom: 3rem; color: #E8E8E8; border-radius: 50%; background: rgba(255,255,255,.08); background: #222222; -webkit-flex-shrink: 0; flex-shrink: 0; }
-html.tv-device .lock-badge:before { display: none; }
-html.tv-device .lock-badge svg { width: 6.4rem; height: 6.4rem; margin-top: 0; vertical-align: middle; }
-html.tv-device .lock-title { font-size: 6rem; font-weight: 700; letter-spacing: -.015em; color: #E8E8E8; margin-bottom: 1.8rem; -webkit-flex-shrink: 0; flex-shrink: 0; }
-html.tv-device .lock-title em { background: none; -webkit-text-fill-color: currentColor; color: #E8E8E8; }
-html.tv-device .lock-desc { font-size: 2.6rem; color: #A3A3A3; margin-bottom: 3.8rem; -webkit-flex-shrink: 0; flex-shrink: 0; }
-html.tv-device .lock-desc b { color: #E8E8E8; font-weight: 600; }
-html.tv-device .lock-note { font-size: 1.9rem; color: #6E6E6E; margin-top: 3.4rem; -webkit-flex-shrink: 0; flex-shrink: 0; }
+.answer-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; width: 100%; }
+html.tv-device .answer-actions { margin-top: 1.8rem; }
+html.tv-device .answer-actions .btn { margin-left: 2.4rem; }
+html:not(.tv-device) .answer-actions { margin: 12px -5px 0; width: calc(100% + 10px); }
+html:not(.tv-device) .answer-actions .btn { flex: 1 0 auto; min-height: 48px; margin: 0 5px 10px; padding: 0 16px; font-size: 16px; }
+html:not(.tv-device) .answer-actions .answer-submit { flex-basis: calc(100% - 10px); min-height: 58px; font-size: 18px; }
+html .answer-actions .btn.is-recording { background: #B9483C; border-color: #B9483C; color: #FFFFFF; }
 
-/* 连接家长手机（参考 Netflix“用手机登录”页：左边步骤，右边二维码） */
-.pair-wrap { width: 100%; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-between; justify-content: space-between; }
-.pair-copy { -webkit-flex: 1; flex: 1; min-width: 0; padding-right: 8rem; }
-.pair-eyebrow { font-size: 2rem; font-weight: 600; color: #A3A3A3; letter-spacing: .04em; margin: 0 0 1.6rem; }
-.pair-title { font-size: 6rem; font-weight: 700; line-height: 1.2; margin: 0 0 4.4rem; color: #E8E8E8; }
-.pair-steps { list-style: none; margin: 0 0 5rem; padding: 0; }
-.pair-steps li { position: relative; padding-left: 7rem; margin-bottom: 3rem; font-size: 2.6rem; line-height: 1.5; color: #CFCFCF; min-height: 4.6rem; }
-.pair-steps li b { position: absolute; left: 0; top: -.2rem; width: 4.6rem; height: 4.6rem; line-height: 4.6rem; border-radius: 50%; text-align: center; font-size: 2.2rem; background: rgba(255,255,255,.1); background: #2E2E2E; color: #E8E8E8; }
-.pair-url { display: inline-block; margin-top: 1rem; padding: .8rem 1.6rem; border-radius: 1rem; background: #222222; color: #E8E8E8; font-weight: 600; font-size: 2.4rem; letter-spacing: .01em; text-decoration: none; word-break: break-all; }
-.pair-wrap .lock-actions { -webkit-justify-content: flex-start; justify-content: flex-start; }
-html.tv-device .qr-box { width: 42rem; height: 42rem; padding: 3rem; border-radius: 3.2rem; background: #FFFFFF; margin: 0; -webkit-flex-shrink: 0; flex-shrink: 0; -webkit-box-shadow: 0 3rem 8rem rgba(0,0,0,.5); box-shadow: 0 3rem 8rem rgba(0,0,0,.5); }
-html.tv-device .qr-box img, html.tv-device .qr-box canvas { width: 36rem; height: 36rem; }
-@media (max-width: 720px), (orientation: portrait) {
-  html.tv-device #screen-pair { -webkit-justify-content: flex-start; justify-content: flex-start; overflow-y: auto; padding-top: 8rem; padding-bottom: 5rem; }
-  html.tv-device .pair-wrap { -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: stretch; align-items: stretch; -webkit-justify-content: flex-start; justify-content: flex-start; }
-  html.tv-device .pair-copy { -webkit-flex: none; flex: none; width: 100%; padding-right: 0; }
-  html.tv-device .pair-title { font-size: 4.8rem; margin-bottom: 2.8rem; }
-  html.tv-device .pair-steps { margin-bottom: 3.2rem; }
-  html.tv-device .pair-steps li { margin-bottom: 2rem; font-size: 2.4rem; }
-  html.tv-device .pair-url { display: block; word-break: break-all; font-size: 2.2rem; }
-  html.tv-device .pair-wrap .qr-box { width: 32rem; height: 32rem; padding: 2.2rem; border-radius: 2.4rem; margin: 3.2rem auto 0; }
-  html.tv-device .pair-wrap .qr-box img, html.tv-device .pair-wrap .qr-box canvas { width: 27.6rem; height: 27.6rem; }
-  html.tv-device #screen-pair .lock-actions { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-  html.tv-device #screen-pair .lock-actions .btn { padding: 1.5rem 2.4rem; white-space: nowrap; }
+.inline-handwrite { width: 100%; border: 2px solid; border-radius: 18px; overflow: hidden; }
+.inline-hw-bar, .inline-hw-tools { display: flex; align-items: center; }
+.inline-hw-bar { justify-content: space-between; padding: 6px 8px 6px 18px; font-size: 14px; }
+.inline-hw-btn { min-width: 44px; min-height: 44px; margin-left: 8px; padding: 0 16px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.inline-hw-canvas { display: block; width: 100%; height: 34vh; min-height: 160px; max-height: 280px; touch-action: none; cursor: crosshair; background: #FFFFFF; }
+.drawing-preview-wrap { position: relative; width: 100%; margin-top: 12px; }
+.drawing-preview { display: block; width: 100%; max-height: 160px; object-fit: contain; border: 2px solid; border-radius: 18px; }
+.drawing-clear-btn { position: absolute; top: 8px; right: 8px; margin-left: 0; }
+
+.pool-status:empty { display: none; }
+html.tv-device .pool-status { padding: 0 7rem 2rem; font-size: 2.2rem; }
+html:not(.tv-device) .pool-status { padding: 4px 24px 0; font-size: 14px; }
+
+/* ---------- 提示条与更新卡片 ---------- */
+.toast { position: fixed; left: 50%; z-index: 20; max-width: 90%; font-weight: 700; opacity: 0; pointer-events: none;
+  transform: translateX(-50%) translateY(10px); transition: opacity .22s ease, transform .22s ease; }
+.toast.show { opacity: 1; transform: translateX(-50%); }
+html.tv-device .toast { bottom: 5rem; padding: 1.8rem 3.6rem; border-radius: 3rem; font-size: 2.4rem; }
+html:not(.tv-device) .toast { bottom: 28px; width: max-content; padding: 13px 22px; border-radius: 22px; font-size: 15px; }
+
+.update-tip { position: fixed; z-index: 30; display: none; align-items: center; box-shadow: 0 8px 30px rgba(0,0,0,.16); }
+.update-tip.show { display: flex; }
+.update-text { flex: 1; min-width: 0; font-weight: 600; }
+.update-btn, .update-close { flex-shrink: 0; border: 0; outline: none; font-weight: 800; border-radius: 99rem; }
+.update-close { line-height: 1; }
+html.tv-device .update-tip { right: 7rem; top: 10rem; max-width: calc(100vw - 14rem); padding: 1.6rem 1.6rem 1.6rem 3rem; border-radius: 3rem; }
+html.tv-device .update-text { margin-right: 2rem; font-size: 2.2rem; }
+html.tv-device .update-btn { padding: 1.2rem 2.8rem; font-size: 2.2rem; }
+html.tv-device .update-close { width: 5rem; height: 5rem; margin-left: 1.2rem; font-size: 2.6rem; }
+html:not(.tv-device) .update-tip { right: 16px; top: 8px; max-width: calc(100vw - 32px); padding: 10px 10px 10px 18px; border-radius: 24px; }
+html:not(.tv-device) .update-text { margin-right: 12px; font-size: 14px; overflow-wrap: break-word; }
+html:not(.tv-device) .update-btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
+html:not(.tv-device) .update-close { width: 44px; height: 44px; margin-left: 8px; font-size: 20px; }
+@media (max-width: 600px) { html:not(.tv-device) .update-tip { left: 16px; } }
+
+/* ---------- 矮屏手机：留白收一点，四个选项仍在首屏 ---------- */
+@media (max-height: 740px) and (max-width: 899px) {
+  html:not(.tv-device) .ask { padding-top: 20px; }
+  html:not(.tv-device) .option { min-height: 60px; }
 }
-html:not(.tv-device) .pair-wrap { display: block; text-align: center; }
-html:not(.tv-device) .pair-copy { padding: 0; }
-html:not(.tv-device) .pair-title { font-size: 26px; color: #26312b; margin-bottom: 20px; }
-html:not(.tv-device) .pair-eyebrow { font-size: 13px; color: #879385; }
-html:not(.tv-device) .pair-steps { text-align: left; display: inline-block; margin-bottom: 24px; }
-html:not(.tv-device) .pair-steps li { font-size: 15px; padding-left: 40px; margin-bottom: 14px; min-height: 28px; color: #4b5650; }
-html:not(.tv-device) .pair-steps li b { width: 28px; height: 28px; line-height: 28px; font-size: 13px; background: #eef1eb; color: #4b5650; }
-html:not(.tv-device) .pair-url { font-size: 14px; background: #eef1eb; color: #26312b; padding: 6px 12px; text-decoration: underline; cursor: pointer; }
-html:not(.tv-device) .pair-wrap .qr-box { margin: 0 auto 24px; }
-html:not(.tv-device) .pair-wrap .lock-actions { -webkit-justify-content: center; justify-content: center; }
-body.on-pair .pill { display: none; }
-
-/* 答题反馈：底部半透明面板 */
-html.tv-device .feedback { padding: 3.4rem 9rem 4rem; border-top: 0; background: #1C1C1C; -webkit-box-shadow: 0 -2rem 6rem rgba(0,0,0,.5); box-shadow: 0 -2rem 6rem rgba(0,0,0,.5); }
-html.tv-device .feedback.is-wrong { background: #1C1C1C; }
-html.tv-device .fb-icon { width: 7.6rem; height: 7.6rem; line-height: 7.6rem; background: #86B98C; color: #16251A; }
-html.tv-device .is-wrong .fb-icon { background: #D98276; color: #2A1714; }
-html.tv-device .fb-title { font-size: 3.8rem; font-weight: 700; color: #86B98C; }
-html.tv-device .is-wrong .fb-title { color: #D98276; }
-html.tv-device .fb-answer { font-size: 2.8rem; font-weight: 600; color: #E8E8E8; }
-html.tv-device .fb-tip { font-size: 2.1rem; color: #A3A3A3; }
-html.tv-device .feedback .btn, html.tv-device .feedback.is-right .btn-primary, html.tv-device .btn-danger { background: #333333; color: #E8E8E8; min-width: 24rem; }
-html.tv-device .feedback .btn.focused { background: #E8E8E8; color: #141414; }
-
-/* 输入框、提示、更新卡片 */
-html.tv-device .written-answer { background: #222222; color: #E8E8E8; border: 0; border-radius: 2rem; padding: 3rem; font-size: 3rem; -webkit-box-shadow: none; box-shadow: none; }
-html.tv-device .written-answer.focused { background: #E8E8E8; color: #141414; -webkit-box-shadow: 0 2.4rem 5rem rgba(0,0,0,.5); box-shadow: 0 2.4rem 5rem rgba(0,0,0,.5); }
-html.tv-device .written-answer::-webkit-input-placeholder { color: #8E8E93; }
-html.tv-device .toast { background: #2E2E2E; border: 0; color: #E8E8E8; font-size: 2.2rem; border-radius: 1.6rem; padding: 1.8rem 3.4rem; }
-html.tv-device .update-tip { right: 9rem; top: 11rem; background: #222222; border: 0; border-radius: 2rem; padding: 1.6rem 1.6rem 1.6rem 2.6rem; }
-html.tv-device .update-text { color: #E8E8E8; font-size: 2rem; }
-html.tv-device .update-btn { background: #333333; color: #E8E8E8; padding: 1.1rem 2.4rem; font-size: 1.9rem; }
-html.tv-device .update-close { background: #2E2E2E; color: #A3A3A3; }
-html.tv-device .update-btn.focused, html.tv-device .update-close.focused { background: #E8E8E8; color: #141414; -webkit-box-shadow: none; box-shadow: none; -webkit-transform: scale(1.08); transform: scale(1.08); }
-
-/* ---------- 浅色模式 ---------- */
-html.tv-device[data-mode="light"] body, html.tv-device[data-mode="light"] .bg { background: #F4F4F4; color: #1E1E1E; }
-html.tv-device[data-mode="light"] .bg { background: -webkit-radial-gradient(50% -20%, ellipse, #FFFFFF 0%, #F4F4F4 60%); background: radial-gradient(ellipse at 50% -20%, #FFFFFF 0%, #F4F4F4 60%); }
-html.tv-device[data-mode="light"] .logo { background: #1E1E1E; }
-html.tv-device[data-mode="light"] .logo i { border-left-color: #F4F4F4; }
-html.tv-device[data-mode="light"] .brand-text, html.tv-device[data-mode="light"] .counter b, html.tv-device[data-mode="light"] .question,
-html.tv-device[data-mode="light"] .lock-title, html.tv-device[data-mode="light"] .lock-title em, html.tv-device[data-mode="light"] .lock-desc b,
-html.tv-device[data-mode="light"] .pair-title, html.tv-device[data-mode="light"] .fb-answer, html.tv-device[data-mode="light"] .update-text { color: #1E1E1E; }
-html.tv-device[data-mode="light"] .pill, html.tv-device[data-mode="light"] .kbd { background: rgba(0,0,0,.06); color: #666666; }
-html.tv-device[data-mode="light"] .clock, html.tv-device[data-mode="light"] .crumb-main, html.tv-device[data-mode="light"] .lock-desc,
-html.tv-device[data-mode="light"] .pair-eyebrow, html.tv-device[data-mode="light"] .fb-tip, html.tv-device[data-mode="light"] .pool-status { color: #666666; }
-html.tv-device[data-mode="light"] .counter, html.tv-device[data-mode="light"] .hint, html.tv-device[data-mode="light"] .lock-note { color: #999999; }
-html.tv-device[data-mode="light"] .option, html.tv-device[data-mode="light"] .written-answer, html.tv-device[data-mode="light"] .lock-badge,
-html.tv-device[data-mode="light"] .update-tip, html.tv-device[data-mode="light"] .pair-url { background: #FFFFFF; color: #1E1E1E; -webkit-box-shadow: 0 .6rem 2rem rgba(0,0,0,.06); box-shadow: 0 .6rem 2rem rgba(0,0,0,.06); }
-html.tv-device[data-mode="light"] .option .letter, html.tv-device[data-mode="light"] .pair-steps li b { background: #F4F4F4; color: #666666; }
-html.tv-device[data-mode="light"] .pair-steps li { color: #444444; }
-html.tv-device[data-mode="light"] .option.focused, html.tv-device[data-mode="light"] .written-answer.focused { background: #1E1E1E; color: #FFFFFF; -webkit-box-shadow: 0 2.6rem 5rem rgba(0,0,0,.22); box-shadow: 0 2.6rem 5rem rgba(0,0,0,.22); }
-html.tv-device[data-mode="light"] .option.focused .letter { background: #FFFFFF; color: #1E1E1E; }
-html.tv-device[data-mode="light"] .option.right { background: #EEF4EC; color: #1E1E1E; }
-html.tv-device[data-mode="light"] .option.wrong { background: #F8ECE8; color: #1E1E1E; }
-html.tv-device[data-mode="light"] .lock-badge { color: #1E1E1E; }
-html.tv-device[data-mode="light"] .btn, html.tv-device[data-mode="light"] .btn-primary, html.tv-device[data-mode="light"] .feedback .btn,
-html.tv-device[data-mode="light"] .update-btn, html.tv-device[data-mode="light"] .update-close { background: #E9E9E9; color: #1E1E1E; }
-html.tv-device[data-mode="light"] .btn.focused, html.tv-device[data-mode="light"] .feedback .btn.focused, html.tv-device[data-mode="light"] .update-btn.focused,
-html.tv-device[data-mode="light"] .update-close.focused { background: #1E1E1E; color: #FFFFFF; -webkit-box-shadow: 0 1.8rem 4rem rgba(0,0,0,.2); box-shadow: 0 1.8rem 4rem rgba(0,0,0,.2); }
-html.tv-device[data-mode="light"] .feedback { background: #FFFFFF; -webkit-box-shadow: 0 -1.4rem 4rem rgba(0,0,0,.08); box-shadow: 0 -1.4rem 4rem rgba(0,0,0,.08); }
-html.tv-device[data-mode="light"] .fb-title { color: #4E8A57; }
-html.tv-device[data-mode="light"] .is-wrong .fb-title { color: #B8574B; }
-html.tv-device[data-mode="light"] .toast { background: #1E1E1E; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .qr-box { -webkit-box-shadow: 0 2rem 6rem rgba(0,0,0,.12); box-shadow: 0 2rem 6rem rgba(0,0,0,.12); }
-html:not(.tv-device) .lock-badge svg { width: 56px; height: 56px; margin-top: 0; }
-
-
-/* ---------- 焦点（方案 B，参考 Netflix）：底色几乎不变，选中项加一圈柔和的浅灰描边并放大 5%，文字颜色不变 ---------- */
-html.tv-device .logo { background: #B3B3B3; }
-html.tv-device .logo i { border-left-color: #141414; }
-html.tv-device .lock-badge, html.tv-device .pair-steps li b { color: #CFCFCF; }
-
-html.tv-device .option, html.tv-device .written-answer { background: #222222; color: #E8E8E8; }
-html.tv-device .option .letter { background: #2E2E2E; color: #A3A3A3; }
-html.tv-device .btn, html.tv-device .btn-primary, html.tv-device .btn-ghost, html.tv-device .feedback .btn, html.tv-device .update-btn, html.tv-device .update-close { background: #2A2A2A; color: #E8E8E8; }
-
-html.tv-device .option.focused, html.tv-device .written-answer.focused,
-html.tv-device .btn.focused, html.tv-device .btn-ghost.focused, html.tv-device .feedback .btn.focused, html.tv-device .update-btn.focused, html.tv-device .update-close.focused {
-  background: #2A2A2A; color: #F0F0F0; -webkit-transform: scale(1.05); transform: scale(1.05);
-  -webkit-box-shadow: inset 0 0 0 .22rem rgba(229,229,229,.72); box-shadow: inset 0 0 0 .22rem rgba(229,229,229,.72); }
-html.tv-device .option.focused .letter { background: #3A3A3A; color: #F0F0F0; }
-html.tv-device .option.selected { -webkit-box-shadow: inset 0 0 0 .22rem rgba(229,229,229,.35); box-shadow: inset 0 0 0 .22rem rgba(229,229,229,.35); }
-html.tv-device .option.selected .letter { background: #8A8A8A; color: #141414; }
-html.tv-device .option.selected.focused { -webkit-box-shadow: inset 0 0 0 .22rem rgba(229,229,229,.72); box-shadow: inset 0 0 0 .22rem rgba(229,229,229,.72); }
-
-html.tv-device[data-mode="light"] .logo { background: #555555; }
-html.tv-device[data-mode="light"] .logo i { border-left-color: #F4F4F4; }
-html.tv-device[data-mode="light"] .lock-badge, html.tv-device[data-mode="light"] .pair-steps li b { color: #555555; }
-html.tv-device[data-mode="light"] .pair-steps li b { background: #FFFFFF; }
-html.tv-device[data-mode="light"] .option, html.tv-device[data-mode="light"] .written-answer { background: #FFFFFF; color: #1E1E1E; -webkit-box-shadow: none; box-shadow: none; }
-html.tv-device[data-mode="light"] .option .letter { background: #EFEFEF; color: #666666; }
-html.tv-device[data-mode="light"] .btn, html.tv-device[data-mode="light"] .btn-primary, html.tv-device[data-mode="light"] .btn-ghost, html.tv-device[data-mode="light"] .feedback .btn,
-html.tv-device[data-mode="light"] .update-btn, html.tv-device[data-mode="light"] .update-close { background: #E9E9E9; color: #1E1E1E; }
-html.tv-device[data-mode="light"] .option.focused, html.tv-device[data-mode="light"] .written-answer.focused,
-html.tv-device[data-mode="light"] .btn.focused, html.tv-device[data-mode="light"] .btn-ghost.focused, html.tv-device[data-mode="light"] .feedback .btn.focused, html.tv-device[data-mode="light"] .update-btn.focused, html.tv-device[data-mode="light"] .update-close.focused {
-  background: #FFFFFF; color: #1E1E1E;
-  -webkit-box-shadow: inset 0 0 0 .22rem rgba(30,30,30,.5), 0 1.2rem 3rem rgba(0,0,0,.08); box-shadow: inset 0 0 0 .22rem rgba(30,30,30,.5), 0 1.2rem 3rem rgba(0,0,0,.08); }
-html.tv-device[data-mode="light"] .option.focused .letter { background: #E4E4E4; color: #1E1E1E; }
-html.tv-device[data-mode="light"] .option.selected .letter { background: #666666; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .toast { background: #333333; color: #F4F4F4; }
-
-/* =====================================================================
- * 手机 / 平板学习页（与电视方案 B 同一套中性灰配色），支持深色 / 浅色
- * 手机 WebView 都较新，这里使用 CSS 变量
- * ===================================================================== */
-html:not(.tv-device) {
-  --m-bg: #F4F4F4; --m-surface: #FFFFFF; --m-surface-2: #E9E9E9; --m-line: rgba(0,0,0,.08);
-  --m-text: #1E1E1E; --m-text-2: #666666; --m-text-3: #999999;
-  --m-ok: #4E8A57; --m-ok-bg: #EEF4EC; --m-bad: #B8574B; --m-bad-bg: #F8ECE8;
-  --m-primary: #1E1E1E; --m-primary-ink: #FFFFFF; --m-ring: rgba(30,30,30,.5);
+/* ---------- 竖放的平板：排法同手机，字大一档 ---------- */
+@media (min-width: 600px) {
+  html:not(.tv-device) .ask { padding: 60px 40px 32px; }
+  html:not(.tv-device) .options { padding: 0 40px; }
+  html:not(.tv-device) .question { font-size: calc(38px * var(--learn-scale, 1)); }
+  html:not(.tv-device) .question.long, html:not(.tv-device) .has-image .question { font-size: calc(31px * var(--learn-scale, 1)); }
+  html:not(.tv-device) .question.longer { font-size: calc(24px * var(--learn-scale, 1)); }
+  html:not(.tv-device) .is-answered .question { font-size: calc(18px * var(--learn-scale, 1)); }
+  html:not(.tv-device) .fb-title { font-size: 38px; }
+  html:not(.tv-device) .fb-tip, html:not(.tv-device) .fb-answer { font-size: calc(20px * var(--learn-scale, 1)); }
+  html:not(.tv-device) .option, html:not(.tv-device) .option.answered { min-height: 8vh; font-size: calc(23px * var(--learn-scale, 1)); }
+  html:not(.tv-device) .options.wordy .option { font-size: calc(20px * var(--learn-scale, 1)); }
 }
-html:not(.tv-device)[data-mode="dark"] {
-  --m-bg: #141414; --m-surface: #222222; --m-surface-2: #2E2E2E; --m-line: rgba(255,255,255,.08);
-  --m-text: #E8E8E8; --m-text-2: #A3A3A3; --m-text-3: #6E6E6E;
-  --m-ok: #86B98C; --m-ok-bg: #1E2820; --m-bad: #D98276; --m-bad-bg: #2E201D;
-  --m-primary: #E8E8E8; --m-primary-ink: #141414; --m-ring: rgba(229,229,229,.72);
-  color-scheme: dark;
-}
-html:not(.tv-device) body, html:not(.tv-device) .bg { background: var(--m-bg); color: var(--m-text); font-family: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; }
-html:not(.tv-device) .topbar { padding: 18px 20px 8px; min-height: 0; }
-html:not(.tv-device) .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--m-primary); }
-html:not(.tv-device) .logo i { left: 11px; top: 8px; border-left: 10px solid var(--m-primary-ink); border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
-html:not(.tv-device) .brand-text { color: var(--m-text); font-size: 19px; font-weight: 650; }
-html:not(.tv-device) .pill { background: var(--m-surface); color: var(--m-text-2); border: 1px solid var(--m-line); }
-html:not(.tv-device) #stage { padding: 8px 20px 140px; }
-html:not(.tv-device) .quiz-wrap { background: transparent; border: 0; box-shadow: none; padding: 8px 0 0; min-height: 0; }
-html:not(.tv-device) .crumb-main, html:not(.tv-device) .counter { color: var(--m-text-2); }
-html:not(.tv-device) .counter b { color: var(--m-text); }
-html:not(.tv-device) .question { color: var(--m-text); font-size: 28px; line-height: 1.5; margin: 0 0 28px; }
-html:not(.tv-device) .question.long { font-size: 23px; }
-html:not(.tv-device) .question.longer { font-size: 19px; }
-html:not(.tv-device) .option { background: var(--m-surface); color: var(--m-text); border: 1px solid var(--m-line); border-radius: 16px; min-height: 68px; padding: 16px 18px; margin-bottom: 12px; font-size: 18px; -webkit-transition: background .15s, box-shadow .15s; transition: background .15s, box-shadow .15s; }
-html:not(.tv-device) .option .letter { background: var(--m-surface-2); color: var(--m-text-2); border-radius: 50%; }
-html:not(.tv-device) .option:active, html:not(.tv-device) .option.focused { background: var(--m-surface); box-shadow: inset 0 0 0 2px var(--m-ring); border-color: transparent; }
-html:not(.tv-device) .option.focused .letter { background: var(--m-surface-2); color: var(--m-text); }
-html:not(.tv-device) .option.selected { box-shadow: inset 0 0 0 2px var(--m-ring); border-color: transparent; }
-html:not(.tv-device) .option.selected .letter { background: var(--m-primary); color: var(--m-primary-ink); }
-html:not(.tv-device) .option.right { background: var(--m-ok-bg); box-shadow: inset 0 0 0 2px var(--m-ok); border-color: transparent; }
-html:not(.tv-device) .option.right .letter { background: var(--m-ok); color: var(--m-surface); }
-html:not(.tv-device) .option.wrong { background: var(--m-bad-bg); box-shadow: inset 0 0 0 2px var(--m-bad); border-color: transparent; }
-html:not(.tv-device) .option.wrong .letter { background: var(--m-bad); color: var(--m-surface); }
-html:not(.tv-device) .option.answered { opacity: .45; }
-html:not(.tv-device) .option.answered.right, html:not(.tv-device) .option.answered.wrong { opacity: 1; }
-html:not(.tv-device) .pool-status { color: var(--m-text-2); }
-html:not(.tv-device) .btn { background: var(--m-surface-2); color: var(--m-text); border: 0; border-radius: 14px; min-height: 48px; box-shadow: none; }
-html:not(.tv-device) .btn-primary { background: var(--m-primary); color: var(--m-primary-ink); }
-html:not(.tv-device) .btn.focused { box-shadow: inset 0 0 0 2px var(--m-ring); }
-html:not(.tv-device) .written-answer { background: var(--m-surface); color: var(--m-text); border: 1px solid var(--m-line); }
-html:not(.tv-device) .written-answer:focus { border-color: var(--m-ring); }
-html:not(.tv-device) .lock-badge { color: var(--m-text-2); background: var(--m-surface); border-radius: 50%; width: 96px; height: 96px; line-height: 96px; }
-html:not(.tv-device) .lock-badge:before { display: none; }
-html:not(.tv-device) .lock-badge svg { width: 44px; height: 44px; vertical-align: middle; }
-html:not(.tv-device) .lock-title, html:not(.tv-device) .lock-title em, html:not(.tv-device) .lock-desc b { color: var(--m-text); -webkit-text-fill-color: currentColor; background: none; }
-html:not(.tv-device) .lock-desc { color: var(--m-text-2); }
-html:not(.tv-device) .lock-note { color: var(--m-text-3); }
-html:not(.tv-device) .feedback { background: var(--m-surface); border-top: 0; box-shadow: 0 -10px 30px rgba(0,0,0,.08); padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
-html:not(.tv-device) .feedback.is-wrong { background: var(--m-surface); }
-html:not(.tv-device) .fb-icon { background: var(--m-ok); color: var(--m-surface); }
-html:not(.tv-device) .is-wrong .fb-icon { background: var(--m-bad); }
-html:not(.tv-device) .fb-title { color: var(--m-ok); }
-html:not(.tv-device) .is-wrong .fb-title { color: var(--m-bad); }
-html:not(.tv-device) .fb-answer { color: var(--m-text); }
-html:not(.tv-device) .fb-tip { color: var(--m-text-2); }
-html:not(.tv-device) .feedback .btn, html:not(.tv-device) .feedback.is-right .btn-primary, html:not(.tv-device) .btn-danger { background: var(--m-primary); color: var(--m-primary-ink); box-shadow: none; border: 0; }
-html:not(.tv-device) .toast { background: var(--m-primary); color: var(--m-primary-ink); border: 0; }
-html:not(.tv-device) .update-tip { background: var(--m-surface); border: 1px solid var(--m-line); }
-html:not(.tv-device) .update-text { color: var(--m-text); }
-html:not(.tv-device) .update-btn { background: var(--m-primary); color: var(--m-primary-ink); }
-html:not(.tv-device) .update-close { background: var(--m-surface-2); color: var(--m-text-2); }
-html:not(.tv-device) .pair-title { color: var(--m-text); }
-html:not(.tv-device) .pair-eyebrow { color: var(--m-text-2); }
-html:not(.tv-device) .pair-steps li { color: var(--m-text-2); }
-html:not(.tv-device) .pair-steps li b, html:not(.tv-device) .pair-url { background: var(--m-surface); color: var(--m-text); }
-
-/* =====================================================================
- * 对错配色（设计稿方案 2「淡雅色调」）：面板是接近白色的淡绿 / 淡红，标题和按钮用中等饱和度的绿 / 红
- * ===================================================================== */
-html.tv-device .option.right { background: #1E2A23; color: #E8E8E8; -webkit-box-shadow: inset 0 0 0 .3rem #5DB07A; box-shadow: inset 0 0 0 .3rem #5DB07A; }
-html.tv-device .option.right .letter { background: #5DB07A; color: #FFFFFF; }
-html.tv-device .option.wrong { background: #2F2120; color: #E8E8E8; -webkit-box-shadow: inset 0 0 0 .3rem #E07870; box-shadow: inset 0 0 0 .3rem #E07870; }
-html.tv-device .option.wrong .letter { background: #E07870; color: #FFFFFF; }
-html.tv-device .feedback, html.tv-device .feedback.is-right { background: #1B2620; -webkit-box-shadow: none; box-shadow: none; }
-html.tv-device .feedback.is-wrong { background: #2C1D1C; }
-html.tv-device .fb-icon { background: #5DB07A; color: #FFFFFF; }
-html.tv-device .is-wrong .fb-icon { background: #E07870; color: #FFFFFF; }
-html.tv-device .fb-title { color: #7BC294; }
-html.tv-device .is-wrong .fb-title { color: #EB8E87; }
-html.tv-device .fb-answer { color: #E8E8E8; }
-html.tv-device .feedback .btn, html.tv-device .feedback.is-right .btn-primary, html.tv-device .feedback .btn.focused { background: #5DB07A; color: #FFFFFF; }
-html.tv-device .feedback.is-wrong .btn, html.tv-device .feedback .btn-danger, html.tv-device .feedback.is-wrong .btn.focused { background: #E07870; color: #FFFFFF; }
-html.tv-device .feedback .btn.focused { -webkit-box-shadow: 0 0 0 .3rem #1B2620, 0 0 0 .55rem rgba(229,229,229,.72); box-shadow: 0 0 0 .3rem #1B2620, 0 0 0 .55rem rgba(229,229,229,.72); }
-html.tv-device .feedback.is-wrong .btn.focused { -webkit-box-shadow: 0 0 0 .3rem #2C1D1C, 0 0 0 .55rem rgba(229,229,229,.72); box-shadow: 0 0 0 .3rem #2C1D1C, 0 0 0 .55rem rgba(229,229,229,.72); }
-
-html.tv-device[data-mode="light"] .option.right { background: #F3F9F4; color: #1E1E1E; -webkit-box-shadow: inset 0 0 0 .3rem #3B9A5A; box-shadow: inset 0 0 0 .3rem #3B9A5A; }
-html.tv-device[data-mode="light"] .option.right .letter { background: #3B9A5A; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .option.wrong { background: #FDF3F2; color: #1E1E1E; -webkit-box-shadow: inset 0 0 0 .3rem #D2544C; box-shadow: inset 0 0 0 .3rem #D2544C; }
-html.tv-device[data-mode="light"] .option.wrong .letter { background: #D2544C; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .feedback, html.tv-device[data-mode="light"] .feedback.is-right { background: #EEF6F0; }
-html.tv-device[data-mode="light"] .feedback.is-wrong { background: #FBEEEE; }
-html.tv-device[data-mode="light"] .fb-icon { background: #3B9A5A; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .is-wrong .fb-icon { background: #D2544C; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .fb-title { color: #2F8A4E; }
-html.tv-device[data-mode="light"] .is-wrong .fb-title { color: #C04840; }
-html.tv-device[data-mode="light"] .fb-answer { color: #1E1E1E; }
-html.tv-device[data-mode="light"] .feedback .btn, html.tv-device[data-mode="light"] .feedback .btn.focused { background: #3B9A5A; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .feedback.is-wrong .btn, html.tv-device[data-mode="light"] .feedback.is-wrong .btn.focused { background: #D2544C; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .feedback .btn.focused { -webkit-box-shadow: 0 0 0 .3rem #EEF6F0, 0 0 0 .55rem rgba(30,30,30,.5); box-shadow: 0 0 0 .3rem #EEF6F0, 0 0 0 .55rem rgba(30,30,30,.5); }
-html.tv-device[data-mode="light"] .feedback.is-wrong .btn.focused { -webkit-box-shadow: 0 0 0 .3rem #FBEEEE, 0 0 0 .55rem rgba(30,30,30,.5); box-shadow: 0 0 0 .3rem #FBEEEE, 0 0 0 .55rem rgba(30,30,30,.5); }
-
-/* 手机 / 平板 */
-html:not(.tv-device) { --m-ok: #3B9A5A; --m-ok-strong: #2F8A4E; --m-ok-bg: #EEF6F0; --m-ok-opt: #F3F9F4; --m-ok-ink: #FFFFFF; --m-bad: #D2544C; --m-bad-strong: #C04840; --m-bad-bg: #FBEEEE; --m-bad-opt: #FDF3F2; --m-bad-ink: #FFFFFF; }
-html:not(.tv-device)[data-mode="dark"] { --m-ok: #5DB07A; --m-ok-strong: #7BC294; --m-ok-bg: #1B2620; --m-ok-opt: #1E2A23; --m-ok-ink: #FFFFFF; --m-bad: #E07870; --m-bad-strong: #EB8E87; --m-bad-bg: #2C1D1C; --m-bad-opt: #2F2120; --m-bad-ink: #FFFFFF; }
-html:not(.tv-device) .option.right { background: var(--m-ok-opt); box-shadow: inset 0 0 0 2px var(--m-ok); border-color: transparent; }
-html:not(.tv-device) .option.right .letter { background: var(--m-ok); color: var(--m-ok-ink); }
-html:not(.tv-device) .option.wrong { background: var(--m-bad-opt); box-shadow: inset 0 0 0 2px var(--m-bad); border-color: transparent; }
-html:not(.tv-device) .option.wrong .letter { background: var(--m-bad); color: var(--m-bad-ink); }
-html:not(.tv-device) .feedback, html:not(.tv-device) .feedback.is-right { background: var(--m-ok-bg); box-shadow: none; }
-html:not(.tv-device) .feedback.is-wrong { background: var(--m-bad-bg); }
-html:not(.tv-device) .fb-icon { background: var(--m-ok); color: var(--m-ok-ink); }
-html:not(.tv-device) .is-wrong .fb-icon { background: var(--m-bad); color: var(--m-bad-ink); }
-html:not(.tv-device) .fb-title { color: var(--m-ok-strong); }
-html:not(.tv-device) .is-wrong .fb-title { color: var(--m-bad-strong); }
-html:not(.tv-device) .feedback .btn, html:not(.tv-device) .feedback.is-right .btn-primary { background: var(--m-ok); color: var(--m-ok-ink); font-weight: 700; }
-html:not(.tv-device) .feedback.is-wrong .btn, html:not(.tv-device) .btn-danger { background: var(--m-bad); color: var(--m-bad-ink); font-weight: 700; }
-
-/* 平板（宽度 ≥ 900px）：放大字号和点按区域，内容整体下移，不再缩在左上角 */
+/* ---------- 平板（≥ 900px）：和电视一样横着排 ---------- */
 @media (min-width: 900px) {
-  html:not(.tv-device) .topbar { max-width: 1180px; padding: 28px 40px 8px; }
-  html:not(.tv-device) #stage { max-width: 1180px; padding: 4vh 40px 180px; }
-  html:not(.tv-device) .quiz-head { margin-bottom: 36px; }
-  html:not(.tv-device) .crumb-main, html:not(.tv-device) .counter { font-size: 17px; }
-  html:not(.tv-device) .counter b { font-size: 28px; }
-  html:not(.tv-device) .question { font-size: 40px; margin-bottom: 40px; }
-  html:not(.tv-device) .question.long { font-size: 32px; }
-  html:not(.tv-device) .question.longer { font-size: 26px; }
-  html:not(.tv-device) .options { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-  html:not(.tv-device) .option { width: auto; margin: 0; min-height: 96px; padding: 22px 26px; font-size: 24px; }
-  html:not(.tv-device) .option .letter { width: 44px; height: 44px; line-height: 44px; font-size: 17px; margin-right: 20px; }
-  html:not(.tv-device) .written-answer { grid-column: 1 / -1; font-size: 22px; min-height: 200px; }
-  html:not(.tv-device) .input-tools, html:not(.tv-device) .answer-actions, html:not(.tv-device) .inline-handwrite, html:not(.tv-device) .answer-submit,
-  #qOptions .drawing-preview, #qOptions [data-action="clear-drawing"] { grid-column: 1 / -1; }
-  html:not(.tv-device) .btn { font-size: 18px; min-height: 56px; padding: 0 30px; }
-  html:not(.tv-device) .feedback { padding: 22px max(40px, calc((100vw - 1100px) / 2)) 26px; }
-  html:not(.tv-device) .fb-title { font-size: 24px; }
-  html:not(.tv-device) .fb-answer { font-size: 19px; }
-  html:not(.tv-device) .fb-tip { font-size: 16px; }
-  html:not(.tv-device) .feedback .btn { min-width: 200px; }
+  html:not(.tv-device) .topbar { min-height: 76px; padding: 16px 40px 8px; }
+  html:not(.tv-device) .brand, html:not(.tv-device) .btn.top-nav-btn { font-size: 18px; }
+  html:not(.tv-device) .counter { font-size: 18px; }
+  html:not(.tv-device) .counter b { font-size: 26px; }
+  html:not(.tv-device) #stage { padding: 6px 40px 48px; }
+  html:not(.tv-device) .quiz-face { justify-content: center; min-height: calc(100vh - 150px); }
+  html:not(.tv-device) .ask { padding: 0 40px; }
+  html:not(.tv-device) .fb-actions { position: static; margin-left: 32px; padding: 0; background: transparent; }
+  html:not(.tv-device) .fb-actions .btn-primary { min-width: 220px; }
+  html:not(.tv-device) .options, html:not(.tv-device) .is-answered + .options { margin-top: 0; padding: 48px 40px 0; }
+  html:not(.tv-device) .option, html:not(.tv-device) .option.answered { width: calc(50% - 10px); min-height: 88px; margin: 0 20px 20px 0; padding: 14px 26px; }
+  html:not(.tv-device) .option:nth-child(2n) { margin-right: 0; }
+  html:not(.tv-device) .options.solo .option { width: 100%; margin-right: 0; }
+  html:not(.tv-device) .option .opt-check { width: 32px; height: 32px; }
+  html:not(.tv-device) .options > .btn, html:not(.tv-device) .answer-actions .answer-submit { flex: 0 0 auto; width: auto; min-width: 240px; }
+  html:not(.tv-device) .answer-actions .btn { flex: 0 0 auto; }
+}
+@media (min-width: 1180px) {
+  html:not(.tv-device) body.on-quiz .topbar, html:not(.tv-device) .ask, html:not(.tv-device) .options, html:not(.tv-device) .is-answered + .options { padding-left: calc(50vw - 550px); padding-right: calc(50vw - 550px); }
 }
 
-/* #141：系统字体被调大（WebView 已经用 textZoom=100 挡住一遍）或家长把「学习页字号」调到 150–200% 时，
-   题干会被顶到页头后面、选项超出屏幕。fitQuiz() 量过之后按需要加这两档更紧凑的排版，
-   仍然放不下就整页滚动——所以 #stage 在电视上要允许竖向滚动。 */
-html.tv-device #stage { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 
-html.tv-device .quiz-wrap.compact .question { font-size: 4.4rem; margin-bottom: 3rem; }
-html.tv-device .quiz-wrap.compact .option { padding: 2rem 2.6rem; font-size: 2.7rem; margin-bottom: 1.8rem; }
-html.tv-device .quiz-wrap.compact .option .letter { width: 4.4rem; height: 4.4rem; line-height: 4.4rem; margin-right: 1.8rem; font-size: 1.9rem; }
-html.tv-device .quiz-wrap.compact .btn { padding: 1.5rem 3.4rem; font-size: 2.1rem; }
-
-html.tv-device .quiz-wrap.compact-2 .question { font-size: 3.6rem; margin-bottom: 2.2rem; }
-html.tv-device .quiz-wrap.compact-2 .option { padding: 1.5rem 2.2rem; font-size: 2.3rem; margin-bottom: 1.4rem; }
-html.tv-device .quiz-wrap.compact-2 .option .letter { width: 3.6rem; height: 3.6rem; line-height: 3.6rem; margin-right: 1.6rem; font-size: 1.6rem; }
-html.tv-device .quiz-wrap.compact-2 .btn { padding: 1.3rem 2.8rem; font-size: 1.9rem; }
-
-/* 不再垂直居中 / 拉伸：内容从页头下面开始排，超出的部分交给 #stage 滚 */
-html.tv-device .quiz-wrap.scroll { height: auto; min-height: 100%; padding-top: 1rem; padding-bottom: 6rem;
-  -webkit-align-self: flex-start; align-self: flex-start;
-  -webkit-justify-content: flex-start; justify-content: flex-start; }
-html.tv-device .quiz-wrap.scroll .quiz-head { position: static; margin-bottom: 2.4rem; }
-html.tv-device .quiz-wrap.scroll .quiz-foot { position: static; margin-top: 2rem; }
-
-/* =====================================================================
- * 电视端学习页交互补充
- * ===================================================================== */
-
-/* 选项卡片：Grid 两列，彻底解决 5 个以上选项换行后右边距错位。
-   极老 WebView 不支持 Grid 时 JS 会给 .options 加 .no-grid，退回原来的两列 flex */
-html.tv-device .options:not(.no-grid) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2rem;
+@media (prefers-reduced-motion: reduce) {
+  * { -webkit-animation: none !important; animation: none !important; transition: none !important; }
 }
-html.tv-device .options:not(.no-grid) .option { width: 100%; margin: 0; }
-/* 只有 1 个选项时铺满一行 */
-html.tv-device .options.solo:not(.no-grid) { grid-template-columns: 1fr; }
-/* 输入框 / 工具条 / 操作提示 / 配图 / 按钮永远占满整行 */
-html.tv-device .options:not(.no-grid) > .written-answer,
-html.tv-device .options:not(.no-grid) > .input-tools,
-html.tv-device .options:not(.no-grid) > .answer-actions,
-html.tv-device .options:not(.no-grid) > .tv-input-hint,
-html.tv-device .options:not(.no-grid) > .drawing-preview,
-html.tv-device .options:not(.no-grid) > .btn { grid-column: 1 / -1; margin-left: 0; margin-right: 0; }
-
-/* Grid 降级：保留原来的两列 flex 与右边距 */
-html.tv-device .options.no-grid { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-html.tv-device .options.no-grid .option { width: 47.5%; margin: 0 5% 2.2rem 0; }
-html.tv-device .options.no-grid .option:nth-child(2n) { margin-right: 0; }
-
-/* 语音按钮文字已清晰表明语义，不再拼接 Emoji */
-
-/* 填空题输入框下方的常驻操作提示（有草稿时 placeholder 不显示，所以需要这条） */
-.tv-input-hint { display: none; }
-html.tv-device .tv-input-hint {
-  display: block;
-  font-size: 1.8rem; color: #6E6E6E;
-  margin-top: 1.4rem; padding: .8rem 1.6rem;
-  border-radius: 1rem; background: rgba(255,255,255,.04);
-}
-html.tv-device .written-answer.focused + .tv-input-hint { color: #A3A3A3; }
-html.tv-device[data-mode="light"] .tv-input-hint { color: #8A8A8A; background: rgba(0,0,0,.04); }
-
-/* 「朗读」按钮紧跟题干最后一行末尾，与题干末行齐平 */
-.quiz-foot-right { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-.read-aloud-btn {
-  display: -webkit-inline-flex; display: inline-flex;
-  -webkit-align-items: center; align-items: center;
-  -webkit-justify-content: center; justify-content: center;
-  vertical-align: middle;
-  white-space: nowrap;
-  line-height: 1;
-  border-radius: 999px;
-}
-.read-aloud-btn svg { display: block; -webkit-flex-shrink: 0; flex-shrink: 0; }
-html.tv-device .read-aloud-btn { font-size: 1.9rem; font-weight: 600; padding: .9rem 1.8rem; margin: 0 0 0 1.8rem; opacity: .75; }
-html.tv-device .read-aloud-btn svg { width: 2rem; height: 2rem; margin-right: .7rem; }
-html.tv-device .read-aloud-btn.focused { opacity: 1; }
-/* 手机 / 平板内联朗读胶囊：紧跟题目末行，与文字视觉中线齐平 */
-html:not(.tv-device) .read-aloud-btn {
-  font-size: 14px; font-weight: 500;
-  height: 34px; min-height: 34px;
-  padding: 0 12px; margin: 0 0 0 10px;
-  border-radius: 999px;
-  transform: translateY(-2px);
-}
-html:not(.tv-device) .read-aloud-btn svg { width: 15px; height: 15px; margin-right: 5px; }
-@media (min-width: 900px) {
-  html:not(.tv-device) .read-aloud-btn {
-    font-size: 16px;
-    height: 40px; min-height: 40px;
-    padding: 0 16px; margin: 0 0 0 14px;
-    transform: translateY(-3px);
-  }
-  html:not(.tv-device) .read-aloud-btn svg { width: 17px; height: 17px; margin-right: 6px; }
-}
-/* 反馈条内的「朗读」保持次按钮样式，不与主操作「继续」抢视觉焦点 */
-html.tv-device .feedback .fb-read-btn, html.tv-device .feedback.is-wrong .fb-read-btn { min-width: auto; background: #2E2E2E; color: #E8E8E8; }
-html.tv-device .feedback .fb-read-btn.focused, html.tv-device .feedback.is-wrong .fb-read-btn.focused { background: #3A3A3A; color: #FFFFFF; }
-html.tv-device[data-mode="light"] .feedback .fb-read-btn, html.tv-device[data-mode="light"] .feedback.is-wrong .fb-read-btn { background: #E4E4E4; color: #1E1E1E; }
-html.tv-device[data-mode="light"] .feedback .fb-read-btn.focused, html.tv-device[data-mode="light"] .feedback.is-wrong .fb-read-btn.focused { background: #FFFFFF; color: #1E1E1E; }
-html:not(.tv-device) .feedback .fb-read-btn, html:not(.tv-device) .feedback.is-wrong .fb-read-btn { min-width: auto; background: var(--m-surface-2); color: var(--m-text); font-weight: 500; }

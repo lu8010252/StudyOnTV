@@ -183,7 +183,7 @@ internal fun LocalStore.applyScopedSyncImpl(payload: JSONObject, scopes: Set<Str
         }
     }
     if (strippedMedia > 0) Diag.warn("Store", "scoped sync sanitized $strippedMedia invalid media ref(s)")
-    if ("questions" in validScopes && !db.inTransaction()) pruneMedia()
+    if ("questions" in validScopes && !db.inTransaction()) { pruneMedia(); MdnsDiscovery.refreshRegistration() }
     val totalQ = readableDatabase.rawQuery("SELECT COUNT(*) FROM questions", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
     return JSONObject()
         .put("ok", true)
@@ -219,6 +219,7 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
                 db.delete("reviews", null, null)
                 db.delete("question_progress", null, null)
                 db.delete("question_stats", null, null)
+                db.delete("rt_docs", null, null)
                 db.delete("kv", "k NOT IN ('admin_token','grading_settings','speech_settings','daily_report_settings','onboarded')", null)
                 if (backup.optBoolean("includeQuestions", true) && backup.has("questions")) {
                     db.delete("questions", null, null)
@@ -250,7 +251,7 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
                 }
             }
 
-            val usageDayFields = setOf("usage_day_rounds", "usage_day_source", "usage_day_rejected_system")
+            val usageDayFields = setOf("usage_day_rounds", "usage_day_correct", "usage_day_source", "usage_day_rejected_system")
             backup.optJSONObject("kv")?.let { kv ->
                 val keys = kv.keys()
                 while (keys.hasNext()) {
@@ -301,6 +302,7 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
                         put("correct", s.optInt("correct", 0).coerceAtLeast(0))
                         put("last_at", s.optLong("lastAt", 0L))
                         put("last_correct", s.optInt("lastCorrect", -1).coerceIn(-1, 1))
+                        put("last_wrong_answer", s.optString("lastWrongAnswer", "").trim().take(200))
                     }, conflictPolicy)
                 }
             }
@@ -345,6 +347,16 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
                         val rounds = rawGet(roundsKey).toIntOrNull() ?: continue
                         val end = dayEnds.getOrPut(child) { nextDayStart(day, child) }
                         if (ts in day until end) rawSet(roundsKey, (rounds + 1).toString())
+                    } else {
+                        val parsed = payloadObj ?: try { JSONObject(payloadStr) } catch (_: Exception) { JSONObject() }
+                        val correctDelta = eventCorrectDelta(type, parsed)
+                        if (correctDelta > 0) {
+                            val day = priorUsageDays[scoped("usage_day", child)] ?: continue
+                            val correctKey = scoped("usage_day_correct", child)
+                            val prev = rawGet(correctKey).toIntOrNull() ?: continue
+                            val end = dayEnds.getOrPut(child) { nextDayStart(day, child) }
+                            if (ts in day until end) rawSet(correctKey, (prev + correctDelta).toString())
+                        }
                     }
                 }
             }
@@ -357,8 +369,8 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
                     if (!replace && review(id) != null) continue
                     r.optJSONObject("input")?.let { input ->
                         val d = input.optString("drawing").trim()
-                        if (d.startsWith("data:image/", ignoreCase = true)) {
-                            val saved = migrateDataUrlField(d)
+                        if (d.isNotEmpty()) {
+                            val saved = MediaStore.sanitizeDrawingRef(mediaDir, d)
                             if (saved.isEmpty()) input.remove("drawing") else input.put("drawing", saved)
                         }
                     }
@@ -372,6 +384,7 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
                     }, conflictPolicy)
                 }
             }
+            restoreRuntimeDocsImpl(db, backup.optJSONArray("rtDocs"), conflictPolicy)
 
             backup.optJSONObject("grading")?.let { g ->
                 if (replace || rawGet("grading_settings").isEmpty()) {
@@ -417,7 +430,7 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
         }
     }
     if (strippedMedia > 0) Diag.warn("Store", "backup restore sanitized $strippedMedia invalid media ref(s)")
-    if (!db.inTransaction()) pruneMedia()
+    if (!db.inTransaction()) { pruneMedia(); MdnsDiscovery.refreshRegistration() }
     val totalQ = readableDatabase.rawQuery("SELECT COUNT(*) FROM questions", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
     val totalEv = readableDatabase.rawQuery("SELECT COUNT(*) FROM events", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
     val totalRev = readableDatabase.rawQuery("SELECT COUNT(*) FROM reviews", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }

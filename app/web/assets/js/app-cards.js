@@ -34,15 +34,10 @@
     var qBody = $('qBody') || $('qText');
     if (window.SOTV_RICH) window.SOTV_RICH(qBody, card.q);
     else qBody.textContent = card.q;
-    $('qIndex').textContent = idx + 1;
-    $('qTotal').textContent = '/ ' + cards.length;
-    $('qMode').textContent = '';
-    $('qPool').textContent = '';
-    $('qDots').textContent = '';
-    if (app.isHubAvailable()) app.setTopNav(T('common.backHub'), 'back-hub');
-    else app.setTopNav('', '');
-    var qLength = app.speakable(card.q).length;
-    $('qText').className = 'question' + (qLength > 120 ? ' longer' : qLength > 56 ? ' long' : '');
+    app.showCardProgress(idx, cards.length);
+    document.body.className = 'on-quiz on-study';
+    if ($('quizCard')) $('quizCard').className = 'quiz-card is-flash has-' + Math.min(2, cards.length - idx - 1) + (state.cardRevealed ? ' is-back' : '');
+    $('qText').className = app.questionClass(card.q);
     app.renderMedia(card);
     if (!state.cardRevealed) {
       if (card.listen && state.speech && state.speech.autoRead) app.playListen(card);
@@ -50,11 +45,14 @@
       else app.nativeCall('stopReading');
     }
 
-    var options = $('qOptions');
+    var options = $('qOptions'), actions = $('qCardActions') || options;
     options.innerHTML = '';
-    options.className = 'options solo study-card-area' + (app.supportsGrid() ? '' : ' no-grid');
+    if (actions !== options) actions.innerHTML = '';
+    options.className = 'options solo';
 
-    if (Array.isArray(card.a) && card.a.length > 0 && card.type !== 'boolean') {
+    // 翻面后答案已写出完整选项，再留着其余选项只会干扰记忆；图片选项的答案只有字母，仍要对照着看
+    var keepChoices = !state.cardRevealed || (Array.isArray(card.optionImages) && card.optionImages.some(Boolean));
+    if (keepChoices && Array.isArray(card.a) && card.a.length > 0 && card.type !== 'boolean') {
       var preview = document.createElement('div');
       preview.className = 'study-choices-preview';
       options.appendChild(preview);
@@ -72,7 +70,7 @@
         var optImg = Array.isArray(card.optionImages) ? card.optionImages[i] : '';
         if (optImg && app.MEDIA_SRC_RE.test(optImg)) {
           var img = document.createElement('img');
-          img.className = 'opt-image';
+          img.className = 'opt-image' + (app.isSvgSrc(optImg) ? ' is-svg' : '');
           img.src = optImg;
           img.alt = T('common.optionLabel', { letter: String.fromCharCode(65 + i) });
           img.onload = function () { window.setTimeout(app.fitQuiz, 0); };
@@ -102,19 +100,15 @@
         prevFront.textContent = T('card.prev');
         frontRow.appendChild(prevFront);
       }
-      options.appendChild(frontRow);
+      actions.appendChild(frontRow);
     } else {
       var backBox = document.createElement('div');
       backBox.className = 'study-card-back';
       options.appendChild(backBox);
-      var ansLabel = document.createElement('div');
-      ansLabel.className = 'study-back-label';
-      ansLabel.textContent = T('card.correctAnswer');
+      var ansStr = formatCardAnswerFallback(card), ansSize = app.textSize(ansStr);
       var ansBody = document.createElement('div');
-      ansBody.className = 'study-back-answer';
-      backBox.appendChild(ansLabel);
+      ansBody.className = 'study-back-answer' + (ansSize > 22 ? ' longer' : ansSize > 6 ? ' long' : '');
       backBox.appendChild(ansBody);
-      var ansStr = formatCardAnswerFallback(card);
       if (window.SOTV_RICH) window.SOTV_RICH(ansBody, ansStr || T('card.seeTipBelow'));
       else ansBody.textContent = ansStr || T('card.seeTipBelow');
 
@@ -122,8 +116,8 @@
         var tipBody = document.createElement('div');
         tipBody.className = 'study-back-tip';
         backBox.appendChild(tipBody);
-        if (window.SOTV_RICH) window.SOTV_RICH(tipBody, T('card.keyTipPrefix') + card.tip);
-        else tipBody.textContent = T('card.keyTipPrefix') + card.tip;
+        if (window.SOTV_RICH) window.SOTV_RICH(tipBody, card.tip);
+        else tipBody.textContent = card.tip;
       }
 
       if (round.focus === 'memorize') {
@@ -151,7 +145,7 @@
           b.appendChild(t2);
           rateGrid.appendChild(b);
         });
-        options.appendChild(rateGrid);
+        actions.appendChild(rateGrid);
       } else {
         var navRow = document.createElement('div');
         navRow.className = 'memorize-nav-row';
@@ -168,7 +162,7 @@
           prevBtn.textContent = T('card.prev');
           navRow.appendChild(prevBtn);
         }
-        options.appendChild(navRow);
+        actions.appendChild(navRow);
       }
     }
 
@@ -190,18 +184,16 @@
       app.focusDefault();
     }
     window.setTimeout(app.fitQuiz, 0);
+    if (app.markQuestionRendered) app.markQuestionRendered();
   }
 
   function finishFlashcards(count) {
     app.nativeCall('stopReading');
+    if (app.playSound) app.playSound('clear');
     state.round = null;
     app.clearRound();
     app.loadState();
-    app.show('lock');
-    app.icon($('lockIcon'), 'check');
-    $('lockTitle').textContent = T('card.doneTitle');
-    $('lockDesc').textContent = T('card.doneDesc', { count: count });
-    $('lockNote').textContent = '';
+    app.showRoundResult({ title: T('card.doneTitle'), done: count, total: count, passed: true, cards: true });
     $('lockActions').innerHTML =
       (app.isHubAvailable() ? '<button class="btn btn-primary focusable" data-action="back-hub">' + T('common.backHub') + '</button>' : '') +
       '<button class="btn ' + (app.isHubAvailable() ? 'btn-ghost' : 'btn-primary') + ' focusable" data-action="start-study" data-focus="memorize">' + T('card.anotherRound') + '</button>' +
@@ -210,6 +202,7 @@
   }
 
   function revealCard() {
+    if (app.questionInputBlocked && app.questionInputBlocked()) return;
     state.cardRevealed = true;
     renderStudyCard();
     if (state.speech && state.speech.autoRead && state.round && state.round.studyCards) {
@@ -235,14 +228,14 @@
   }
 
   function nextCard() {
-    if (!state.round || !state.round.studyCards || state.cardIndex + 1 >= state.round.studyCards.length) return;
+    if ((app.questionInputBlocked && app.questionInputBlocked()) || !state.round || !state.round.studyCards || state.cardIndex + 1 >= state.round.studyCards.length) return;
     state.cardIndex += 1;
     state.cardRevealed = false;
     renderStudyCard();
   }
 
   function rateCard(el) {
-    if (state.busy || !state.round || !state.round.studyCards) return;
+    if (state.busy || (app.questionInputBlocked && app.questionInputBlocked()) || !state.round || !state.round.studyCards) return;
     var reqRoundId = state.round.id;
     var rCard = state.round.studyCards[state.cardIndex || 0];
     var quality = +el.getAttribute('data-quality') || 4;
@@ -265,7 +258,7 @@
   }
 
   function finishMemorize() {
-    if (state.busy || !state.round) return;
+    if (state.busy || (app.questionInputBlocked && app.questionInputBlocked()) || !state.round) return;
     var memRoundId = state.round.id;
     state.busy = true;
     app.request('/api/quiz/memorized', { roundId: memRoundId }, function (error, response) {

@@ -19,6 +19,7 @@ internal fun LanServer.registerSettingsRoutes() {
     router.put("/api/config") { ctx ->
         val input = try { JSONObject(ctx.body) } catch (_: Exception) { return@put json(ctx, 200, err("bad_json")) }
         val config = DeviceRuntime.learning.saveConfig(input)
+        RuntimeManager.notifyEvent("config_saved", config.toString())
         GateService.refreshNow()
         json(ctx, 200, JSONObject().put("config", config))
     }
@@ -54,10 +55,27 @@ internal fun LanServer.registerSettingsRoutes() {
     router.put("/api/update") { ctx -> json(ctx, 200, Updater.saveSettings(context, JSONObject(ctx.body))) }
     router.post("/api/update/check") { ctx ->
         Updater.startCheck(context)
+        RuntimeManager.startCheck(context)
         json(ctx, 200, Updater.status(context))
     }
     router.post("/api/update/install") { ctx ->
         val (code, payload) = Updater.startRemoteInstall(context)
         json(ctx, code, payload)
+    }
+    router.post("/api/update/cancel") { ctx ->
+        val (code, payload) = Updater.cancelPendingInstall(context)
+        json(ctx, code, payload)
+    }
+    router.get("/api/runtime") { ctx -> json(ctx, 200, RuntimeManager.status(context)) }
+    router.post("/api/runtime/check") { ctx ->
+        RuntimeManager.startCheck(context)
+        json(ctx, 200, RuntimeManager.status(context))
+    }
+    router.post("/api/runtime/update") { ctx ->
+        val (code, payload) = RuntimeManager.startUpdate(context)
+        json(ctx, code, payload)
+    }
+    router.post("/api/runtime/rollback") { ctx ->
+        json(ctx, 200, RuntimeManager.rollbackToBuiltin(context))
     }
 }

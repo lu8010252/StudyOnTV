@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">StudyOnTV</string>
-    <string name="app_name_tv">StudyOnTV · TV</string>
     <string name="navigation_unavailable">Hiện không khả dụng</string>
     <string name="accessibility_label">StudyOnTV Bảo vệ Thời gian Xem</string>
     <string name="notification_listener_label">StudyOnTV · Khôi phục nền (Không đọc thông báo)</string>
@@ -45,7 +44,7 @@
     <string name="onboard_perm_battery_title">Chạy nền</string>
     <string name="onboard_perm_battery_desc">Tắt tối ưu hóa pin để tránh bị hệ thống đóng ứng dụng nền</string>
     <string name="onboard_perm_uninstall_title">Chống gỡ cài đặt</string>
-    <string name="onboard_perm_uninstall_desc">Ngăn trẻ tự ý xóa ứng dụng; phụ huynh có thể tắt bất cứ lúc nào</string>
+    <string name="onboard_perm_uninstall_desc">Ngăn trẻ tự ý gỡ cài đặt ứng dụng; phụ huynh có thể tắt bất cứ lúc nào</string>
     <string name="onboard_perm_uninstall_unsupported">Thiết bị này không hỗ trợ Quản trị viên thiết bị để chống gỡ cài đặt</string>
     <string name="onboard_perm_notify_title">Thông báo</string>
     <string name="onboard_perm_notify_desc">Hiển thị thông báo thường trực \"Đang bảo vệ thời gian xem\"</string>
@@ -66,7 +65,7 @@
     <string name="onboard_mode_ready_desc">Màn hình học tập sẽ tự động hiện lên với thời gian tính chính xác</string>
     <string name="onboard_mode_basic_title">Sẵn sàng cơ bản</string>
     <string name="onboard_mode_basic_desc">Tính thời gian bật màn hình sau khi rời khỏi màn hình học tập</string>
-    <string name="onboard_mode_usage_only_title">Có thể theo dõi sử dụng</string>
+    <string name="onboard_mode_usage_only_title">Có thể theo dõi thời gian sử dụng</string>
     <string name="onboard_mode_usage_only_desc">Bật quyền Hiển thị trên ứng dụng khác để hiện màn hình học tập khi hết giờ</string>
     <string name="onboard_mode_not_ready_title">Chưa kích hoạt</string>
     <string name="onboard_mode_not_ready_desc">Cần bật ít nhất quyền Hiển thị trên ứng dụng khác</string>
@@ -122,7 +121,7 @@
     <string name="video_err_no_picture">Không phát hiện hình ảnh video; đã dừng phát lặp. Hãy dùng link MP4 H.264 trực tiếp hoặc chuyển sang chế độ Làm bài.</string>
     <string name="video_err_playback">Không thể phát video (lỗi %1$d/%2$d). Hãy kiểm tra URL video trực tiếp hoặc chuyển sang chế độ Làm bài.</string>
     <string name="video_btn_claim">Hoàn tất &amp; Nhận thời gian xem</string>
-    <string name="video_err_local_only">Phiên bản bảo mật nội bộ Local-Only chỉ cho phép phát video giáo dục cục bộ hoặc qua mạng LAN.</string>
+    <string name="video_err_local_only">Phiên bản riêng tư Local-Only chỉ cho phép phát video giáo dục cục bộ hoặc qua mạng LAN.</string>
 
     <!-- GateNotifications / UninstallGuard / DeviceBridge -->
     <string name="notif_channel_guard">Bảo vệ Thời gian Xem</string>

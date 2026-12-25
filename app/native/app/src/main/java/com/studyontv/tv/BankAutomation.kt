@@ -13,12 +13,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 object BankAutomation {
     private val worker = Executors.newSingleThreadExecutor()
     private val running = AtomicBoolean(false)
+    private val configLock = Any()
     private var checkedAt = 0L
     @Volatile private var autoAiFailureCount = 0
     @Volatile private var autoAiNextRetryAt = 0L
     @Volatile private var autoAiPausedFingerprint = ""
     private const val TICK_INTERVAL_MS = 15 * 60_000L
     private const val MAX_AI_BACKOFF_MS = 4 * 60 * 60_000L
+    private const val MIN_VALID_REFILL_YEAR = 2024
+    private val DATE_KEY_PATTERN = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$")
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         .take(12).joinToString("") { "%02x".format(it.toInt() and 255) }
 
@@ -44,6 +47,52 @@ object BankAutomation {
 
     private fun aiConfigFingerprint(store: LocalStore): String =
         hash(store.get("grading_settings", "{}") + "|" + store.get("bank_automation", "{}"))
+
+    internal data class RefillDecision(
+        val shouldGenerate: Boolean,
+        val mode: String,
+        val skipReason: String = ""
+    )
+
+    internal fun localCalendar(millis: Long): java.util.Calendar =
+        java.util.Calendar.getInstance(java.util.TimeZone.getDefault()).apply { timeInMillis = millis }
+
+    internal fun todayDateKey(cal: java.util.Calendar): String = "%04d-%02d-%02d".format(
+        java.util.Locale.US,
+        cal.get(java.util.Calendar.YEAR),
+        cal.get(java.util.Calendar.MONTH) + 1,
+        cal.get(java.util.Calendar.DAY_OF_MONTH)
+    )
+
+    internal fun isValidRefillDateKey(dateKey: String): Boolean {
+        val m = DATE_KEY_PATTERN.matchEntire(dateKey.trim()) ?: return false
+        val year = m.groupValues[1].toIntOrNull() ?: return false
+        val month = m.groupValues[2].toIntOrNull() ?: return false
+        val day = m.groupValues[3].toIntOrNull() ?: return false
+        return year >= MIN_VALID_REFILL_YEAR && month in 1..12 && day in 1..31
+    }
+
+    internal fun decideAiRefill(
+        dailyRefill: Boolean,
+        lastDailyRefillDate: String,
+        todayDate: String,
+        enabledCount: Int,
+        minimum: Int
+    ): RefillDecision {
+        if (dailyRefill) {
+            val today = todayDate.trim()
+            val last = lastDailyRefillDate.trim()
+            if (!isValidRefillDateKey(today)) {
+                if (enabledCount < minimum) return RefillDecision(true, "threshold")
+                return RefillDecision(false, "skip", "系统时间尚未校准，暂不触发每日补题")
+            }
+            if (!isValidRefillDateKey(last) || today > last) return RefillDecision(true, "daily")
+            if (enabledCount < minimum) return RefillDecision(true, "threshold")
+            return RefillDecision(false, "skip", "今日已完成自动补题")
+        }
+        if (enabledCount < minimum) return RefillDecision(true, "threshold")
+        return RefillDecision(false, "skip", "当前启用题 $enabledCount 道，未低于阈值 $minimum")
+    }
 
     internal fun resetAutoAiCircuit() {
         autoAiFailureCount = 0
@@ -93,12 +142,17 @@ object BankAutomation {
         } catch (_: Exception) { false }
     }
 
-    fun settings(store: LocalStore): JSONObject = JSONObject(store.get("bank_automation", "{}"))
-        .apply {
-            if (!has("sources")) put("sources", JSONArray())
-            if (optJSONArray("types") == null || optJSONArray("types")!!.length() == 0) put("types", JSONArray(LEGACY_TYPES))
-        }
-        .put("running", running.get()).put("status", JSONObject(store.get("bank_automation_status", "{}")))
+    fun settings(store: LocalStore): JSONObject {
+        val raw = synchronized(configLock) { store.get("bank_automation", "{}") }
+        return JSONObject(raw)
+            .apply {
+                if (!has("sources")) put("sources", JSONArray())
+                if (!has("dailyRefill")) put("dailyRefill", false)
+                if (!has("lastDailyRefillDate")) put("lastDailyRefillDate", "")
+                if (optJSONArray("types") == null || optJSONArray("types")!!.length() == 0) put("types", JSONArray(LEGACY_TYPES))
+            }
+            .put("running", running.get()).put("status", JSONObject(store.get("bank_automation_status", "{}")))
+    }
 
     fun save(store: LocalStore, input: JSONObject): JSONObject {
         val sources = input.optJSONArray("sources") ?: JSONArray()
@@ -125,12 +179,17 @@ object BankAutomation {
             (0 until array.length()).map { array.optString(it) }.filter { it in QUESTION_TYPES }.distinct()
         }
         if (input.has("types")) require(!types.isNullOrEmpty()) { "请选择至少一种自动补题的题型" }
-        val saved = if (types?.isNotEmpty() == true) types
-            else settings(store).optJSONArray("types")?.let { array -> (0 until array.length()).map { array.optString(it) }.filter { it in QUESTION_TYPES } }.orEmpty()
-                .ifEmpty { LEGACY_TYPES }
-        store.set("bank_automation", JSONObject().put("sources", clean).put("autoAi", input.optBoolean("autoAi"))
-            .put("minimum", minimum).put("batch", batch).put("masteryAttempts", attempts).put("masteryAccuracy", accuracy)
-            .put("topic", topic).put("types", JSONArray(saved)).toString())
+        synchronized(configLock) {
+            val existing = try { JSONObject(store.get("bank_automation", "{}")) } catch (_: Exception) { JSONObject() }
+            val saved = if (types?.isNotEmpty() == true) types
+                else existing.optJSONArray("types")?.let { array -> (0 until array.length()).map { array.optString(it) }.filter { it in QUESTION_TYPES } }.orEmpty()
+                    .ifEmpty { LEGACY_TYPES }
+            store.set("bank_automation", JSONObject().put("sources", clean).put("autoAi", input.optBoolean("autoAi"))
+                .put("dailyRefill", input.optBoolean("dailyRefill", existing.optBoolean("dailyRefill", false)))
+                .put("lastDailyRefillDate", existing.optString("lastDailyRefillDate", ""))
+                .put("minimum", minimum).put("batch", batch).put("masteryAttempts", attempts).put("masteryAccuracy", accuracy)
+                .put("topic", topic).put("types", JSONArray(saved)).toString())
+        }
         resetAutoAiCircuit()
         return settings(store)
     }
@@ -163,7 +222,7 @@ object BankAutomation {
                     }
                     results.put(entry)
                 }
-                report.put("sources", results)
+                report.put("sources", results).put("skipReason", "")
                 if (config.optBoolean("autoAi")) {
                     val fp = aiConfigFingerprint(store)
                     val now = android.os.SystemClock.elapsedRealtime()
@@ -172,10 +231,14 @@ object BankAutomation {
                     if (pausedByConfig) {
                         val prevMsg = try { JSONObject(store.get("bank_automation_status", "{}")).optString("message") } catch (_: Exception) { "" }
                         report.put("ok", false).put("paused", true)
+                            .put("skipReason", "自动补题因上次配置错误已暂停")
                             .put("message", prevMsg.ifEmpty { "自动补题已暂停，请修正模型 API 配置后点击「立即同步 / 补题」" })
                         return@execute
                     }
-                    if (!inBackoff) {
+                    if (inBackoff) {
+                        val waitMin = ((autoAiNextRetryAt - now + 59_999L) / 60_000L).coerceAtLeast(1L)
+                        report.put("generated", 0).put("skipReason", "上次补题失败，约 $waitMin 分钟后自动重试")
+                    } else {
                         val all = store.questions(limit = 50000)
                         val mastered = mutableListOf<String>()
                         for (i in 0 until all.length()) {
@@ -185,15 +248,38 @@ object BankAutomation {
                         }
                         if (mastered.isNotEmpty()) pauseQuestionsHandler(store, mastered)
                         report.put("pausedMastered", mastered.size)
-                        if (store.countQuestions() < config.optInt("minimum", 30)) {
-                            val result = GradingService.generateQuestions(store, JSONObject().put("topic", config.getString("topic"))
-                                .put("count", config.optInt("batch", 10))
-                                .put("types", config.optJSONArray("types")?.takeIf { it.length() > 0 } ?: JSONArray(LEGACY_TYPES))
+                        // 使用设备本地日历，避免多孩切换 config.timezone 导致日期跳变反复触发每日补题
+                        val todayDate = todayDateKey(localCalendar(store.clockReading().millis))
+                        val latestConfig = settings(store)
+                        val decision = decideAiRefill(
+                            dailyRefill = latestConfig.optBoolean("dailyRefill", false),
+                            lastDailyRefillDate = latestConfig.optString("lastDailyRefillDate", ""),
+                            todayDate = todayDate,
+                            enabledCount = store.countQuestions(),
+                            minimum = latestConfig.optInt("minimum", 30)
+                        )
+                        if (decision.shouldGenerate) {
+                            val result = GradingService.generateQuestions(store, JSONObject().put("topic", latestConfig.optString("topic"))
+                                .put("count", latestConfig.optInt("batch", 10))
+                                .put("types", latestConfig.optJSONArray("types")?.takeIf { it.length() > 0 } ?: JSONArray(LEGACY_TYPES))
                                 .put("difficulty", "mixed").put("withTip", true).put("skipDuplicates", true))
                             val items = result.getJSONArray("items")
                             for (i in 0 until items.length()) items.getJSONObject(i).put("bank", "AI补题")
-                            if (items.length() > 0) store.importQuestions(items)
-                            report.put("generated", items.length())
+                            val added = if (items.length() > 0) store.importQuestions(items).optInt("added", items.length()) else 0
+                            report.put("generated", added)
+                            if (added == 0) report.put("skipReason", "本批生成题目与题库重复，未新增")
+                            if (isValidRefillDateKey(todayDate)) {
+                                synchronized(configLock) {
+                                    val latest = try { JSONObject(store.get("bank_automation", "{}")) } catch (_: Exception) { JSONObject() }
+                                    val prevDate = latest.optString("lastDailyRefillDate", "").trim()
+                                    if (latest.optBoolean("dailyRefill", false) && (!isValidRefillDateKey(prevDate) || todayDate > prevDate)) {
+                                        latest.put("lastDailyRefillDate", todayDate)
+                                        store.set("bank_automation", latest.toString())
+                                    }
+                                }
+                            }
+                        } else {
+                            report.put("generated", 0).put("skipReason", decision.skipReason)
                         }
                         resetAutoAiCircuit()
                     }

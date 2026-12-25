@@ -7,7 +7,8 @@ import org.json.JSONObject
 import java.util.UUID
 
 internal fun LocalStore.upsertQuestionImpl(item: JSONObject): String {
-    val stem = item.optString("q").trim()
+    val listen = item.optString("listen").trim()
+    val stem = item.optString("q").trim().ifEmpty { if (listen.isNotEmpty()) "听录音作答" else "" }
     require(stem.isNotEmpty() && stem.length <= 10000) { "请填写题干" }
     val type = item.optString("type", "single")
     require(type in listOf("single", "multiple", "boolean", "text", "subjective")) { "不支持此题型" }
@@ -42,7 +43,7 @@ internal fun LocalStore.upsertQuestionImpl(item: JSONObject): String {
     val difficulty = item.optInt("difficulty", 2)
     require(difficulty in 1..5) { "难度需要为 1–5 星" }
     val id = item.optString("id").ifEmpty { "q_" + UUID.randomUUID().toString() }
-    val details = JSONObject(item.toString()).put("type", type)
+    val details = JSONObject(item.toString()).put("type", type).put("q", stem)
     details.remove("stats")
     if (normalizedOptionImages != null) details.put("optionImages", normalizedOptionImages) else details.remove("optionImages")
     val bank = item.optString("bank", "默认题库").trim()
@@ -54,7 +55,6 @@ internal fun LocalStore.upsertQuestionImpl(item: JSONObject): String {
     require(rawAudio.isEmpty() || ((rawAudio.startsWith("https://") || rawAudio.startsWith("http://")) && rawAudio.length <= 2048)) { "图片或音频地址无效" }
     details.put("audio", rawAudio)
     // 听力题：listen 只交给朗读，屏幕上不显示，与音频地址二选一
-    val listen = item.optString("listen").trim()
     require(listen.isEmpty() || listen.length <= 1000) { "听力文本不能超过 1000 字" }
     require(listen.isEmpty() || rawAudio.isEmpty()) { "听力文本和音频地址只能二选一" }
     details.put("listen", listen)
@@ -93,6 +93,7 @@ internal fun LocalStore.upsertQuestionImpl(item: JSONObject): String {
         put("details", details.toString())
         put("bank", bank); put("type", type)
     }, SQLiteDatabase.CONFLICT_REPLACE)
+    if (!writableDatabase.inTransaction()) MdnsDiscovery.refreshRegistration()
     return id
 }
 
@@ -100,16 +101,30 @@ internal fun LocalStore.upsertQuestionImpl(item: JSONObject): String {
 private fun stemKey(stem: String): String =
     stem.lowercase().replace(Regex("[\\s，。？?！!、；;：:（）()\"'“”‘’《》<>]"), "")
 
+/** 批量导入去重键：纯听力题结合 `listen` 文本生成复合键，防止多道「听录音作答」互相静默吞掉。 */
+internal fun questionDedupKey(rawStem: String, rawListen: String = ""): String {
+    val listen = rawListen.trim()
+    val stem = rawStem.trim().ifEmpty { if (listen.isNotEmpty()) "听录音作答" else "" }
+    val sk = stemKey(stem)
+    val lk = stemKey(listen)
+    return if (lk.isNotEmpty()) "$sk|$lk" else sk
+}
+
 internal fun LocalStore.importQuestionsImpl(items: JSONArray, skipDuplicates: Boolean): JSONObject {
     require(items.length() in 1..50000) { "每次导入 1–50000 道题" }
     val db = writableDatabase
     val ids = HashSet<String>()
     val stems = HashSet<String>()
     if (skipDuplicates) {
-        db.rawQuery("SELECT id, stem FROM questions", null).use { cursor ->
+        db.rawQuery("SELECT id, stem, details FROM questions", null).use { cursor ->
             while (cursor.moveToNext()) {
                 ids.add(cursor.getString(0))
-                stems.add(stemKey(cursor.getString(1) ?: ""))
+                val details = cursor.getString(2)
+                val listen = if (details != null && details.contains("listen")) {
+                    try { JSONObject(details).optString("listen") } catch (_: Exception) { "" }
+                } else ""
+                val key = questionDedupKey(cursor.getString(1) ?: "", listen)
+                if (key.isNotEmpty()) stems.add(key)
             }
         }
     }
@@ -120,7 +135,7 @@ internal fun LocalStore.importQuestionsImpl(items: JSONArray, skipDuplicates: Bo
             val item = items.optJSONObject(i) ?: throw IllegalArgumentException("第 ${i + 1} 题：不是一条题目对象")
             if (skipDuplicates) {
                 val id = item.optString("id")
-                val key = stemKey(item.optString("q"))
+                val key = questionDedupKey(item.optString("q"), item.optString("listen"))
                 val replaces = id.isNotEmpty() && id in ids
                 if (!replaces && key.isNotEmpty() && !stems.add(key)) continue
                 if (id.isNotEmpty()) ids.add(id)
@@ -132,6 +147,7 @@ internal fun LocalStore.importQuestionsImpl(items: JSONArray, skipDuplicates: Bo
         }
         db.setTransactionSuccessful()
     } finally { db.endTransaction() }
+    if (!db.inTransaction()) MdnsDiscovery.refreshRegistration()
     return JSONObject().put("added", added).put("skipped", items.length() - added)
 }
 
@@ -145,7 +161,10 @@ internal fun LocalStore.clearQuestionsImpl(): Int {
         db.delete("question_stats", null, null)
         db.setTransactionSuccessful()
     } finally { db.endTransaction() }
-    if (!db.inTransaction()) pruneMedia()
+    if (!db.inTransaction()) {
+        pruneMedia()
+        MdnsDiscovery.refreshRegistration()
+    }
     return deleted
 }
 
@@ -162,7 +181,10 @@ internal fun LocalStore.deleteQuestionsImpl(ids: List<String>): Int {
         }
         db.setTransactionSuccessful()
     } finally { db.endTransaction() }
-    if (!db.inTransaction()) pruneMedia()
+    if (!db.inTransaction()) {
+        pruneMedia()
+        MdnsDiscovery.refreshRegistration()
+    }
     return count
 }
 
@@ -175,6 +197,7 @@ internal fun LocalStore.setEnabledImpl(ids: List<String>, enabled: Boolean): Int
         }
         db.setTransactionSuccessful()
     } finally { db.endTransaction() }
+    if (count > 0 && !db.inTransaction()) MdnsDiscovery.refreshRegistration()
     return count
 }
 

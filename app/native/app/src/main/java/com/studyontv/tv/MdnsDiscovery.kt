@@ -36,6 +36,8 @@ object MdnsDiscovery {
     private var regListener: NsdManager.RegistrationListener? = null
     private var discListener: NsdManager.DiscoveryListener? = null
     private var registeredServiceName: String? = null
+    private var lastRegisteredMeta: String? = null
+    private var pendingReregister = false
     private var started = false
 
     // API < 34: resolveService 严禁并发调用，串行排队
@@ -123,9 +125,37 @@ object MdnsDiscovery {
         }
     }
 
+    /** 题数或设备名变更后刷新本机 mDNS TXT 属性，避免家长端发现停留在启动时旧题数。 */
+    fun refreshRegistration() {
+        val (ctx, store) = synchronized(lock) {
+            if (!started) return
+            appContext to localStore
+        }
+        val safeCtx = ctx ?: return
+        val name = Prefs.deviceName(safeCtx).take(32)
+        val port = currentPort()
+        val questions = runCatching { store?.countQuestions() ?: 0 }.getOrDefault(0)
+        val fp = registrationFingerprint(name, port, questions)
+        synchronized(lock) {
+            if (!started || fp == lastRegisteredMeta) return
+            val mgr = nsdManager ?: return
+            if (regListener != null) {
+                pendingReregister = true
+                unregisterLocked(mgr)
+            } else if (!pendingReregister) {
+                registerLocked(mgr)
+            }
+        }
+    }
+
+    internal fun registrationFingerprint(name: String, port: Int, questions: Int): String =
+        "$name|$port|$questions"
+
     fun stop() {
         synchronized(lock) {
             started = false
+            pendingReregister = false
+            lastRegisteredMeta = null
             val mgr = nsdManager
             if (mgr != null) {
                 stopBrowseLocked(mgr)
@@ -149,6 +179,7 @@ object MdnsDiscovery {
         val name = Prefs.deviceName(ctx).take(32)
         val port = currentPort()
         val questions = runCatching { localStore?.countQuestions() ?: 0 }.getOrDefault(0)
+        lastRegisteredMeta = registrationFingerprint(name, port, questions)
         val info = NsdServiceInfo().apply {
             serviceName = buildServiceName(id)
             serviceType = SERVICE_TYPE
@@ -168,13 +199,24 @@ object MdnsDiscovery {
 
             override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
                 Diag.warn("Mdns", "register failed code=$errorCode")
+                synchronized(lock) {
+                    if (regListener === this) regListener = null
+                }
             }
 
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {
-                synchronized(lock) { registeredServiceName = null }
+                synchronized(lock) {
+                    registeredServiceName = null
+                    if (started && pendingReregister) {
+                        pendingReregister = false
+                        nsdManager?.let { registerLocked(it) }
+                    }
+                }
             }
 
-            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                synchronized(lock) { pendingReregister = false }
+            }
         }
         regListener = listener
         runCatching {

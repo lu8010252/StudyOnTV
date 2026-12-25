@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">StudyOnTV</string>
-    <string name="app_name_tv">StudyOnTV · TV</string>
     <string name="navigation_unavailable">현재 사용할 수 없습니다</string>
     <string name="accessibility_label">StudyOnTV 시청 시간 보호</string>
     <string name="notification_listener_label">StudyOnTV · 백그라운드 복구 (알림을 읽지 않음)</string>

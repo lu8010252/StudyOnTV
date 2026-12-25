@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field as UiField, FieldDescription, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -127,8 +127,9 @@ export default function QuestionFormDialog({ initial, meta, onClose, onSaved }: 
   function submit() {
     const f = form;
     const images: string[] = (f.images || []).filter(Boolean);
+    const listenText = String(f.listen || '').trim();
     const q: any = {
-      q: f.q.trim(),
+      q: f.q.trim() || (listenText ? t('bank.listenDefaultStem') : ''),
       type: f.type,
       difficulty: Number(f.difficulty),
       tip: f.tip,
@@ -138,7 +139,7 @@ export default function QuestionFormDialog({ initial, meta, onClose, onSaved }: 
       image: images[0] || '',
       images,
       audio: f.audio.trim(),
-      listen: String(f.listen || '').trim(),
+      listen: listenText,
       language: f.language,
     };
     if (f.enabled === false) q.enabled = false;

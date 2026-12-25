@@ -43,6 +43,13 @@ class CountdownOverlay(private val context: Context) {
             "bottom-right" -> Gravity.BOTTOM or Gravity.END
             else -> Gravity.TOP or Gravity.END
         }
+
+        /** 四角安全边距（dp）：右上角额外下移避开电视系统时间与状态图标。 */
+        internal fun resolveOffsetsDp(position: String): Pair<Int, Int> = when (normalizePosition(position)) {
+            "top-right" -> 24 to 48
+            "top-left" -> 24 to 24
+            else -> 24 to 28
+        }
     }
 
     private fun dp(v: Int) = (v * context.resources.displayMetrics.density).toInt()
@@ -63,10 +70,14 @@ class CountdownOverlay(private val context: Context) {
         // leaving a default grey label with no backdrop that is unreadable on dark footage.
         if (lastUrgent == urgent) return
         lastUrgent = urgent
-        chip.setTextColor(if (urgent) Color.rgb(255, 92, 92) else Color.WHITE)
+        chip.setTextColor(if (urgent) Color.rgb(255, 112, 112) else Color.WHITE)
         chip.background = GradientDrawable().apply {
             cornerRadius = dp(18).toFloat()
-            setColor(if (urgent) Color.argb(180, 40, 0, 0) else Color.argb(150, 0, 0, 0))
+            setColor(if (urgent) Color.argb(228, 68, 12, 12) else Color.argb(215, 12, 14, 18))
+            setStroke(
+                dp(1).coerceAtLeast(1),
+                if (urgent) Color.argb(120, 255, 110, 110) else Color.argb(72, 255, 255, 255)
+            )
         }
     }
 
@@ -82,7 +93,9 @@ class CountdownOverlay(private val context: Context) {
         if (label != lastText) { chip.text = label; lastText = label }
         paint(urgent)
         val targetGravity = resolveGravity(normalizedPos)
-        val targetY = if (normalizedPos.startsWith("bottom-")) dp(24) else dp(12)
+        val (offsetXDp, offsetYDp) = resolveOffsetsDp(normalizedPos)
+        val targetX = dp(offsetXDp)
+        val targetY = dp(offsetYDp)
         if (!attached) {
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -90,7 +103,7 @@ class CountdownOverlay(private val context: Context) {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
             params.gravity = targetGravity
-            params.x = dp(20); params.y = targetY
+            params.x = targetX; params.y = targetY
             params.title = "StudyOnTV countdown"
             try {
                 manager.addView(chip, params)
@@ -106,7 +119,7 @@ class CountdownOverlay(private val context: Context) {
             val params = layoutParams
             if (params != null) {
                 params.gravity = targetGravity
-                params.x = dp(20)
+                params.x = targetX
                 params.y = targetY
                 try {
                     manager.updateViewLayout(chip, params)

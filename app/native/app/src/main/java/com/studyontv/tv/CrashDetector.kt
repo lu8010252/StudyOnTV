@@ -30,6 +30,7 @@ object CrashDetector {
                     throwable.stackTrace.take(8).forEach { append("  at $it\n") }
                 }
                 File(appCtx.filesDir, PENDING_FILE).writeText(summary)
+                RuntimeManager.noteUncaughtCrash(appCtx, throwable)
                 Diag.error("Crash", "uncaught: ${throwable.javaClass.simpleName} ${throwable.message}")
             } catch (_: Exception) { }
             original?.uncaughtException(thread, throwable)

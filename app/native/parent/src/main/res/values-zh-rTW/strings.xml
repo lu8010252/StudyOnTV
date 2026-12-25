@@ -85,4 +85,5 @@
     <string name="updater_badge_available">可更新</string>
     <string name="updater_keep_devices">覆蓋安裝不遺失已存裝置</string>
     <string name="updater_no_browser_copied">找不到瀏覽器，已複製下載連結</string>
+    <string name="home_upgrade_btn">升級</string>
 </resources>

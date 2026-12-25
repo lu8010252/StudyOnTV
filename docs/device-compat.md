@@ -27,6 +27,9 @@
 | 小米 / Redmi | 85 吋 | HyperOS | ⚠️ 部分可用 | 题目排版看不全，配置界面调不出来 | [#141](https://github.com/chadyi/StudyOnTV/issues/141) |
 | 小米 / Redmi | 电视 S 75 miniLED | — | ❌ 不可用 | 无法使用，详见 Issue | [#113](https://github.com/chadyi/StudyOnTV/issues/113) |
 | 小米 / Redmi | HyperOS 3.0.106 机型 | HyperOS | ⚠️ 部分可用 | 退后台数秒被强杀；`SYSTEM_ALERT_WINDOW=allow` 可保活 | [#43](https://github.com/chadyi/StudyOnTV/issues/43) |
+| 小米 / Redmi | MiTV-ANTL0（`starwars`） | Android 5.1.1（固件 22.8.17.1977） | ⚠️ 部分可用 | 退回桌面会被 `xiaomi.tvservice` 强停并撤销无障碍，且固件拒绝应用写 `Settings.Secure`；悬浮窗必须保持 `allow`（不可设 `ignore`），需开启通知监听复活；冷启动会重置 `adb_enabled=0` | [#219](https://github.com/chadyi/StudyOnTV/issues/219) [#228](https://github.com/chadyi/StudyOnTV/issues/228) |
+| 小米 / Redmi | MiTV4-ANSM0（`xmen`） | Android 6.0.1（GITV 定制安装器） | ⚠️ 部分可用 | 电视端内置 GITV 安装器会弹「未经过安全审核」且易静默失败；建议先按右键选「继续更新」，仍失败时用家长端或电脑 ADB 会话安装（`pm install-create/write/commit`） | [#227](https://github.com/chadyi/StudyOnTV/issues/227) |
+| 小米 / Redmi | MiTV-ASTP0 | Android 9 | ✅ 已修复 | 会话安装交接时被 ROM 强停曾误报「上次安装未完成」并触发重复会话，现已按确认窗口保护 | [#225](https://github.com/chadyi/StudyOnTV/issues/225) |
 | 小米 / Redmi | MiTV-ASTR0 | — | ⚠️ 部分可用 | 周期清理强停，Issue 附固件开关与回滚方法 | [#73](https://github.com/chadyi/StudyOnTV/issues/73) |
 | 小米 / Redmi | MiTV-ANSP0 | Android 9 | ⚠️ 部分可用 | 断电重启后不自启，管控静默失效 | [#46](https://github.com/chadyi/StudyOnTV/issues/46) |
 | 小米 / Redmi | miTV（型号未注明） | — | ⚠️ 部分可用 | 按返回键回桌面后进程被杀，8099 管理页中断 | [#52](https://github.com/chadyi/StudyOnTV/issues/52) |

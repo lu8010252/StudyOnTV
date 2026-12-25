@@ -313,7 +313,7 @@ run_watchdog ensure
 check_rc 0 'background service: exits 0 after requesting start'
 check_contains '"status":"recovery_requested"' 'background service: recovery requested'
 check_contains '"action":"start_application"' 'background service: action start_application'
-check_log_line "$STATE/am.log" 'am start -n com.studyontv.tv/com.studyontv.tv.MainActivity' 1 \
+check_log_line "$STATE/am.log" 'am start -n com.studyontv.tv/com.studyontv.tv.MainActivity --ez watchdog_revive true' 1 \
     'background service: am start called once'
 
 # ---------------------------------------------------------------------------
@@ -328,7 +328,7 @@ check_rc 0 'missing process: exits 0 after requesting start'
 check_contains '"process":false' 'missing process: process false'
 check_contains '"status":"recovery_requested"' 'missing process: recovery requested'
 check_contains '"action":"start_application"' 'missing process: action start_application'
-check_log_line "$STATE/am.log" 'am start -n com.studyontv.tv/com.studyontv.tv.MainActivity' 1 \
+check_log_line "$STATE/am.log" 'am start -n com.studyontv.tv/com.studyontv.tv.MainActivity --ez watchdog_revive true' 1 \
     'missing process: am start called once'
 
 # ---------------------------------------------------------------------------
@@ -403,7 +403,7 @@ state_put start-output 'Error: Activity not started, unable to resolve Intent'
 run_watchdog ensure
 check_rc_nonzero 'am start error: exits non-zero'
 check_contains '"status":"start_rejected"' 'am start error: reports start_rejected'
-check_log_line "$STATE/am.log" 'am start -n com.studyontv.tv/com.studyontv.tv.MainActivity' 1 \
+check_log_line "$STATE/am.log" 'am start -n com.studyontv.tv/com.studyontv.tv.MainActivity --ez watchdog_revive true' 1 \
     'am start error: am start was attempted once'
 
 # ---------------------------------------------------------------------------

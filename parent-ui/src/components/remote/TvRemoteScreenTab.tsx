@@ -1,8 +1,9 @@
 import { t } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Download, LoaderCircle, RefreshCw } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/api';
+import { dataUrlToBlob, exportFile } from '@/lib/file-export';
 import { Button } from '@/components/ui/button';
 
 type Props = {
@@ -95,14 +96,18 @@ export default function TvRemoteScreenTab({ connected, active }: Props) {
     }
   };
 
-  const saveScreenshot = () => {
+  const saveScreenshot = async () => {
     if (!image) return;
-    const a = document.createElement('a');
-    a.href = image;
-    a.download = `tv-screen-${Date.now()}.jpg`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    try {
+      const blob = dataUrlToBlob(image) ?? await fetch(image).then(r => r.blob());
+      await exportFile({
+        filename: `tv-screen-${Date.now()}.jpg`,
+        mimeType: blob.type || 'image/jpeg',
+        blob,
+      });
+    } catch (e: any) {
+      toast.error(e?.message || t('remote.t069'));
+    }
   };
 
   return (
@@ -110,7 +115,7 @@ export default function TvRemoteScreenTab({ connected, active }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Button type="button" size="sm" variant="outline" className="h-8 text-xs" disabled={!connected || loading} onClick={() => void capture(false)}>
-            {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}{t('remote.t070')}</Button>
+            {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}{t('remote.t070')}</Button>
           <Button
             type="button"
             size="sm"
@@ -124,7 +129,7 @@ export default function TvRemoteScreenTab({ connected, active }: Props) {
         </div>
         {image && (
           <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={saveScreenshot}>
-            <Download className="size-3.5" />{t('children.t026')}</Button>
+            {t('children.t026')}</Button>
         )}
       </div>
 

@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
@@ -26,8 +28,9 @@ import org.json.JSONObject
 class TvTextInputActivity : Activity() {
     private lateinit var edit: EditText
     private lateinit var voiceButton: Button
-    /** DeepSeek 录音识别（家长面板填了 Key 才有）；为空时走系统识别器 */
+    /** DeepSeek 录音识别（家长面板填了 Key 才有）；为空时走系统进程内识别器，绝不跳外部应用 */
     private var capture: VoiceCapture.Session? = null
+    private var recognizer: SpeechRecognizer? = null
     private var delivered = false
     private var cancelled = false
     private val requestId get() = intent.getStringExtra("requestId") ?: ""
@@ -62,6 +65,7 @@ class TvTextInputActivity : Activity() {
             TvUi.field(this)
             setText(savedInstanceState?.getString("draft") ?: intent.getStringExtra("draft").orEmpty())
             setSelection(text.length)
+            setOnClickListener { showKeyboard() }
             setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_DONE) { finishWith(true); true } else false }
         }
         root.addView(edit, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
@@ -79,56 +83,141 @@ class TvTextInputActivity : Activity() {
         edit.requestFocus()
         edit.post {
             if (!passwordMode && intent.getBooleanExtra("voice", false) && savedInstanceState == null) voice()
-            else (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+            else showKeyboard()
+        }
+    }
+
+    private fun showKeyboard() {
+        edit.requestFocus()
+        edit.post {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager ?: return@post
+            if (!imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)) {
+                imm.showSoftInput(edit, InputMethodManager.SHOW_FORCED)
+            }
         }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // 遥控器的语音键 / 搜索键直接进入语音输入（密码模式不录音）
+        // 遥控器的语音键 / 搜索键直接进入进程内语音输入（密码模式不录音）
         if (!passwordMode && event.action == KeyEvent.ACTION_DOWN && (event.keyCode == KeyEvent.KEYCODE_SEARCH || event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST)) { voice(); return true }
         return super.dispatchKeyEvent(event)
     }
 
     /**
-     * 语音输入：家长面板填了 DeepSeek Key 就自己录音上传识别（电视上通常没有系统识别器），
-     * 没填还是走系统识别器。录着的时候再按一次就停止并开始识别。
+     * 语音输入：优先走 DeepSeek 录音识别，否则走进程内 SpeechRecognizer。
+     * 不再发隐式 startActivityForResult(ACTION_RECOGNIZE_SPEECH)：小米盒子等 TV ROM 常由语音助手或音乐搜索抢注该 Action，
+     * 触发后会直接跳出答题页进入无关应用且无法回传识别结果。
      */
     private fun voice() {
         if (passwordMode) return
-        val key = try { SpeechReader.recognizeKey(DeviceRuntime.store) } catch (_: Exception) { "" }
-        if (key.isEmpty()) { systemVoice(); return }
-        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 9); return
-        }
         capture?.let { session ->
             if (session.active) { session.stop(); voiceButton.text = "正在识别…"; return }
         }
-        val session = VoiceCapture.Session(key,
-            onState = { state -> voiceButton.text = if (state == "recording") "停止并识别" else "正在识别…" },
-            onResult = { text ->
-                capture = null; voiceButton.text = "语音输入 / 重录"
-                edit.setText(text); edit.setSelection(edit.text.length)
-            },
-            onError = { message ->
-                capture = null; voiceButton.text = "语音输入 / 重录"
-                android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
-            })
-        if (!session.start()) {
-            voiceButton.text = "语音输入 / 重录"
-            android.widget.Toast.makeText(this, "这台电视没有可用的麦克风，改用系统语音识别", android.widget.Toast.LENGTH_LONG).show()
-            systemVoice(); return
+        recognizer?.let { sr ->
+            try { sr.stopListening() } catch (_: Exception) { }
+            voiceButton.text = "正在识别…"
+            return
         }
-        capture = session
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 9); return
+        }
+        val key = try { SpeechReader.recognizeKey(DeviceRuntime.store) } catch (_: Exception) { "" }
+        if (key.isNotEmpty()) {
+            val session = VoiceCapture.Session(key,
+                onState = { state -> voiceButton.text = if (state == "recording") "停止并识别" else "正在识别…" },
+                onResult = { text ->
+                    capture = null; voiceButton.text = "语音输入 / 重录"
+                    edit.setText(text); edit.setSelection(edit.text.length)
+                },
+                onError = { message ->
+                    capture = null; voiceButton.text = "语音输入 / 重录"
+                    android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+                    showKeyboard()
+                })
+            if (session.start()) {
+                capture = session
+                return
+            }
+            voiceButton.text = "语音输入 / 重录"
+        }
+        systemVoice()
     }
 
     private fun systemVoice() {
-        try {
-            startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, intent.getStringExtra("language") ?: "zh-CN"), 7)
-        } catch (_: Exception) {
-            android.widget.Toast.makeText(this, "这台电视没有语音识别；家长可以在面板里填写 DeepSeek Key 用云端识别", android.widget.Toast.LENGTH_LONG).show()
+        val appCtx = applicationContext
+        if (!SpeechRecognizer.isRecognitionAvailable(appCtx)) {
+            android.widget.Toast.makeText(this, "当前设备无内置语音转文字，请用遥控器或输入法输入；也可在家长后台配 DeepSeek 识别", android.widget.Toast.LENGTH_LONG).show()
+            showKeyboard()
+            return
         }
+        releaseRecognizer()
+        val sr = try { SpeechRecognizer.createSpeechRecognizer(appCtx) } catch (_: Exception) { null }
+        if (sr == null) {
+            android.widget.Toast.makeText(this, "系统语音识别不可用，请用遥控器或输入法输入", android.widget.Toast.LENGTH_LONG).show()
+            showKeyboard()
+            return
+        }
+        recognizer = sr
+        sr.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { voiceButton.text = "停止并识别" }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { voiceButton.text = "正在识别…" }
+            override fun onError(error: Int) {
+                releaseRecognizer()
+                voiceButton.text = "语音输入 / 重录"
+                val msg = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没有听清，请再说一次"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "没有麦克风权限，请用输入法输入"
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别网络异常，请重试"
+                    else -> "当前设备语音识别不可用，请用遥控器或输入法输入"
+                }
+                android.widget.Toast.makeText(this@TvTextInputActivity, msg, android.widget.Toast.LENGTH_LONG).show()
+                showKeyboard()
+            }
+            override fun onResults(results: Bundle?) {
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                releaseRecognizer()
+                voiceButton.text = "语音输入 / 重录"
+                if (spoken.isBlank()) {
+                    android.widget.Toast.makeText(this@TvTextInputActivity, "没有听清，请再说一次", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    edit.setText(spoken)
+                    edit.setSelection(edit.text.length)
+                }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val spoken = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (spoken.isNotBlank()) {
+                    edit.setText(spoken)
+                    edit.setSelection(edit.text.length)
+                }
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val recIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, this@TvTextInputActivity.intent.getStringExtra("language") ?: "zh-CN")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+        try {
+            voiceButton.text = "停止并识别"
+            sr.startListening(recIntent)
+        } catch (_: Exception) {
+            releaseRecognizer()
+            voiceButton.text = "语音输入 / 重录"
+            android.widget.Toast.makeText(this, "无法启动系统语音识别，请用遥控器或输入法输入", android.widget.Toast.LENGTH_LONG).show()
+            showKeyboard()
+        }
+    }
+
+    private fun releaseRecognizer() {
+        val sr = recognizer ?: return
+        recognizer = null
+        try { sr.cancel() } catch (_: Exception) { }
+        try { sr.destroy() } catch (_: Exception) { }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -136,18 +225,9 @@ class TvTextInputActivity : Activity() {
         if (requestCode != 9) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) voice()
         else {
-            android.widget.Toast.makeText(this, "没有麦克风权限，改用系统语音识别", android.widget.Toast.LENGTH_LONG).show()
-            systemVoice()
+            android.widget.Toast.makeText(this, "未授予麦克风权限，请用遥控器或输入法输入", android.widget.Toast.LENGTH_LONG).show()
+            showKeyboard()
         }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 7 || resultCode != RESULT_OK) return
-        val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
-        edit.setText(spoken)
-        edit.setSelection(edit.text.length)
     }
 
     private fun finishWith(save: Boolean) {
@@ -165,6 +245,7 @@ class TvTextInputActivity : Activity() {
 
     override fun onDestroy() {
         capture?.cancel(); capture = null
+        releaseRecognizer()
         // 遥控器「返回键」退出时不算取消：把已输入的内容带回去，避免辛苦打的字白打（#64）
         if (!delivered && !isChangingConfigurations) {
             // 密码模式按返回键 = 取消，不能把半截密码当成解锁尝试提交

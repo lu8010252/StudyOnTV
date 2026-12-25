@@ -59,7 +59,7 @@ check_once() {
         ACTION=restore_accessibility
     fi
     if [ "$PROCESS" = false ] || [ "$SERVICE" = false ]; then
-        OUTPUT=$(adb_run shell "am start -n $PKG/com.studyontv.tv.MainActivity") || { report false start_failed "$ACTION"; return 2; }
+        OUTPUT=$(adb_run shell "am start -n $PKG/com.studyontv.tv.MainActivity --ez watchdog_revive true") || { report false start_failed "$ACTION"; return 2; }
         if printf '%s' "$OUTPUT" | grep -Eqi 'Error:|Permission Denial|Exception'; then report false start_rejected "$ACTION"; return 2; fi
         ACTION=start_application
     fi

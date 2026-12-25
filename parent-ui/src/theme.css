@@ -1,7 +1,7 @@
 :root {
-  /* 现代清爽微冷白底 + 唯一主蓝强调色；使用标准 sRGB 色值兼容老旧 Android/华为 WebView */
+  /* 页底带明显的蓝灰，白卡片靠底色差站出来，不再依赖描边和投影；使用标准 sRGB 色值兼容老旧 Android/华为 WebView */
   --radius: 0.625rem;
-  --background: #F7F8FA;
+  --background: #EBF0F9;
   --foreground: #161922;
   --card: #FFFFFF;
   --card-foreground: #161922;
@@ -10,34 +10,55 @@
   /* 全站唯一强调色：现代钴蓝 */
   --primary: #2563EB;
   --primary-foreground: #FFFFFF;
-  --secondary: #F0F2F6;
+  /* 主色的浅底：导航选中态与次要但常用的按钮 */
+  --primary-soft: #D5E3FF;
+  --primary-soft-foreground: #173F9C;
+  --secondary: #EBF0F9;
   --secondary-foreground: #161922;
-  --muted: #F0F2F6;
-  --muted-foreground: #667085;
-  --accent: #EAECEF;
+  --muted: #EBF0F9;
+  --muted-foreground: #586377;
+  --accent: #DFE7F4;
   --accent-foreground: #161922;
   --destructive: #DC2626;
-  --border: #E5E7EB;
-  --input: #E2E5EC;
+  --border: #DDE4EF;
+  --input: #CFD8E6;
   --ring: #2563EB;
-  --floating-surface: rgba(247, 248, 250, 0.9);
+  --floating-surface: rgba(235, 240, 249, 0.92);
   --floating-border: rgba(15, 23, 42, 0.08);
-  --status-success: #16A34A;
-  --status-warning: #D97706;
+  /* 状态色同时用于小字，浅色下需满足 4.5:1 对比度 */
+  --status-success: #15803D;
+  --status-warning: #B45309;
+  --surface-shadow: 0 1px 2px rgba(23, 43, 99, 0.04);
 
   --chart-1: #2563EB;
   --chart-2: #10B981;
   --chart-3: #F59E0B;
   --chart-4: #0EA5E9;
   --chart-5: #EF4444;
+  /* 孩子头像底色：只用来区分是哪个孩子；配白字，深浅主题通用 */
+  --avatar-blue: #2F67E0;
+  --avatar-amber: #B45309;
+  --avatar-green: #15803D;
+  --avatar-rose: #BE3455;
+  --avatar-violet: #6D4BE0;
+  --avatar-teal: #0E7490;
+  /* 学习页颜色的色块：与 app/web 的 study-colors.js 主色一致，深浅主题通用 */
+  --study-green: #2F7A4E;
+  --study-teal: #22817E;
+  --study-blue: #4272CC;
+  --study-violet: #7E62AC;
+  --study-clay: #AA593C;
+  --study-honey: #EAB358;
+  --study-white: #FFFFFF;
+  --study-black: #000000;
 
-  --sidebar: #FAFBFC;
+  --sidebar: #EBF0F9;
   --sidebar-foreground: #161922;
   --sidebar-primary: #2563EB;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #EEF1F6;
+  --sidebar-accent: #DFE7F4;
   --sidebar-accent-foreground: #161922;
-  --sidebar-border: #E5E7EB;
+  --sidebar-border: #DDE4EF;
   --sidebar-ring: #2563EB;
 }
 
@@ -51,6 +72,8 @@
   /* 深色下用更明亮的蓝，文字用深色保证对比度 */
   --primary: #60A5FA;
   --primary-foreground: #0F1218;
+  --primary-soft: #1F3560;
+  --primary-soft-foreground: #C3D9FF;
   --secondary: #222836;
   --secondary-foreground: #F1F5F9;
   --muted: #222836;
@@ -65,14 +88,30 @@
   --floating-border: rgba(255, 255, 255, 0.1);
   --status-success: #4ADE80;
   --status-warning: #FBBF24;
+  --surface-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+
 
   --chart-1: #60A5FA;
   --chart-2: #34D399;
   --chart-3: #FBBF24;
   --chart-4: #38BDF8;
   --chart-5: #FB7185;
+  --avatar-blue: #7BA4F7;
+  --avatar-amber: #E0A05A;
+  --avatar-green: #5FBF85;
+  --avatar-rose: #EE8BA3;
+  --avatar-violet: #A894F5;
+  --avatar-teal: #5FB6CC;
+  --study-green: #2F7A4E;
+  --study-teal: #22817E;
+  --study-blue: #4272CC;
+  --study-violet: #7E62AC;
+  --study-clay: #AA593C;
+  --study-honey: #EAB358;
+  --study-white: #FFFFFF;
+  --study-black: #000000;
 
-  --sidebar: #131720;
+  --sidebar: #0F1218;
   --sidebar-foreground: #F1F5F9;
   --sidebar-primary: #60A5FA;
   --sidebar-primary-foreground: #0F1218;
@@ -87,13 +126,13 @@
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1.45;
 
-  /* 统一圆角体系：控件 6–8px，卡片与浮层 10–12px */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: var(--radius);
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
-  --radius-3xl: 1.25rem;
+  /* 统一圆角体系：按钮与页签是胶囊，输入框 10–12px，卡片与浮层 16–20px */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.5rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -102,6 +141,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -114,6 +155,7 @@
   --color-ring: var(--ring);
   --color-floating-surface: var(--floating-surface);
   --color-floating-border: var(--floating-border);
+  --shadow-surface: var(--surface-shadow);
   --color-status-success: var(--status-success);
   --color-status-warning: var(--status-warning);
   --color-chart-1: var(--chart-1);
@@ -121,6 +163,20 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-avatar-blue: var(--avatar-blue);
+  --color-avatar-amber: var(--avatar-amber);
+  --color-avatar-green: var(--avatar-green);
+  --color-avatar-rose: var(--avatar-rose);
+  --color-avatar-violet: var(--avatar-violet);
+  --color-avatar-teal: var(--avatar-teal);
+  --color-study-green: var(--study-green);
+  --color-study-teal: var(--study-teal);
+  --color-study-blue: var(--study-blue);
+  --color-study-violet: var(--study-violet);
+  --color-study-clay: var(--study-clay);
+  --color-study-honey: var(--study-honey);
+  --color-study-white: var(--study-white);
+  --color-study-black: var(--study-black);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

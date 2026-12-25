@@ -10,7 +10,7 @@ internal fun LocalStore.exportBackupImpl(includeQuestions: Boolean): JSONObject 
     readableDatabase.rawQuery("SELECT k,v FROM kv", null).use { c ->
         while (c.moveToNext()) {
             val k = c.getString(0) ?: continue
-            if (k in LocalStore.SECRET_KV_KEYS || LocalStore.isEphemeralKvKey(k)) continue
+            if (k in LocalStore.SECRET_KV_KEYS || k.startsWith("rt_secret_") || k.contains(":rt_secret_") || LocalStore.isEphemeralKvKey(k)) continue
             kvObj.put(k, c.getString(1) ?: "")
         }
     }
@@ -27,14 +27,16 @@ internal fun LocalStore.exportBackupImpl(includeQuestions: Boolean): JSONObject 
         }
     }
     val statsArr = JSONArray()
-    readableDatabase.rawQuery("SELECT qid,child,presented,answered,correct,last_at,last_correct FROM question_stats", null).use { c ->
+    readableDatabase.rawQuery("SELECT qid,child,presented,answered,correct,last_at,last_correct,COALESCE(last_wrong_answer,'') FROM question_stats", null).use { c ->
         while (c.moveToNext()) {
+            val lw = c.getString(7) ?: ""
             statsArr.put(
                 JSONObject()
                     .put("qid", c.getString(0)).put("child", c.getString(1) ?: "")
                     .put("presented", c.getInt(2)).put("answered", c.getInt(3))
                     .put("correct", c.getInt(4)).put("lastAt", c.getLong(5))
                     .put("lastCorrect", c.getInt(6))
+                    .apply { if (lw.isNotEmpty()) put("lastWrongAnswer", lw) }
             )
         }
     }
@@ -97,6 +99,7 @@ internal fun LocalStore.exportBackupImpl(includeQuestions: Boolean): JSONObject 
         .put("questionProgress", progressArr)
         .put("events", eventsArr)
         .put("reviews", reviewsArr)
+        .put("rtDocs", exportRuntimeDocsImpl())
         .put("speech", SpeechReader.settings(this))
         .put("grading", GradingService.settings(this, includeKey = false))
         .put("bankAutomation", bankAuto)

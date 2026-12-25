@@ -122,4 +122,18 @@ class DiagTest {
             )
         )
     }
+
+    @Test
+    fun usageTelemetryCountsEnforcesAllowlistAndStaysEphemeral() {
+        val parsed = UsageTelemetrySummary.parseCounts(
+            """{"remote_unlock":3,"bank_market_fetch":999999,"secret_key":42,"child_name":"小明","bank_import":-5}"""
+        )
+        assertEquals(3, parsed.optInt("remote_unlock"))
+        assertEquals(100_000, parsed.optInt("bank_market_fetch"))
+        assertFalse(parsed.has("secret_key"))
+        assertFalse(parsed.has("child_name"))
+        assertFalse(parsed.has("bank_import"))
+        assertEquals(0, UsageTelemetrySummary.parseCounts("not-json").length())
+        assertTrue(LocalStore.isEphemeralKvKey(UsageTelemetrySummary.KV_KEY))
+    }
 }

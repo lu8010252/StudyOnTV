@@ -272,14 +272,21 @@ object FeatureRegression {
             check(extra.getBoolean("extra")) { "下一题应当是加练题: $extra" }
             check(extraId != firstId && statsOf(extraId).get("lastCorrect") == false) { "加练题必须从错题里出，实际 $extra" }
 
-            result = engine.answer(answer(extra, 0)) // 答对加练题，错题库清空
+            result = engine.answer(answer(extra, 0)) // 答对加练题，错题库只剩 firstId
             check(result.getBoolean("correct"))
             check(statsOf(firstId).get("lastCorrect") == false && statsOf(extraId).get("lastCorrect") == true) { "答对一次后要退出错题库" }
-            val back = result.getJSONObject("next")
-            check(back.getJSONObject("question").getString("id") == firstId) { "答错的题要重新排到前面，实际 $back" }
+            // 本轮内优先遍历未出过的题目，遍历完整个范围后再把剩余错题排到最前面
+            var cursor = result.getJSONObject("next")
+            val seenIds = mutableSetOf(firstId, extraId)
+            repeat(2) {
+                val id = cursor.getJSONObject("question").getString("id")
+                check(seenIds.add(id)) { "本轮未遍历完所有题目时不应重复出题: $id" }
+                cursor = engine.answer(answer(cursor, 0)).getJSONObject("next")
+            }
+            check(cursor.getJSONObject("question").getString("id") == firstId) { "开启新一轮循环时未改对的错题要重新排到前面，实际 $cursor" }
 
             // 错题清空后抽题照常进行，不能把一轮卡住
-            result = engine.answer(answer(back, 0))
+            result = engine.answer(answer(cursor, 0))
             check(result.getBoolean("correct"))
             val clean = store.questions(wrongFirst = true)
             check((0 until clean.length()).none { clean.getJSONObject(it).getJSONObject("stats").get("lastCorrect") == false }) { "都已经答对，不该再有错题" }
@@ -315,6 +322,13 @@ object FeatureRegression {
             check(cov.getInt("untouched") == 2) { "没出过的题只该有 2 道: $cov" }
             check(cov.getInt("percent") == 33) { "覆盖率应当是 33%: $cov" }
             check(cov.getJSONArray("items").length() == 2) { "未答对的样本数量不对: $cov" }
+
+            store.upsertQuestion(JSONObject("""{"id":"grade2","q":"二年级","a":["对","错"],"k":0,"level":"二年级","subject":"数学","bank":"范围题库"}"""))
+            store.upsertQuestion(JSONObject("""{"id":"grade3","q":"三年级","a":["对","错"],"k":0,"level":"三年级","subject":"数学","bank":"范围题库"}"""))
+            store.upsertQuestion(JSONObject("""{"id":"otherbank","q":"其他题库","a":["对","错"],"k":0,"level":"二年级","subject":"数学","bank":"其他题库"}"""))
+            val scoped = store.coverage(levels = listOf("二年级"), subjects = listOf("数学"), banks = listOf("范围题库"))
+            check(scoped.getInt("total") == 1 && scoped.getInt("pending") == 1) { "覆盖统计应仅包含选定范围: $scoped" }
+            check(scoped.getJSONArray("items").getJSONObject(0).getString("id") == "grade2") { "未答对列表混入范围外题目: $scoped" }
 
             val round = engine.start()
             check(round.getJSONObject("question").getString("id") != "c0") { "第一题不该出已答对的题: $round" }

@@ -3,6 +3,12 @@
 /app/native/app/build/
 /app/native/legacy/build/
 /app/native/parent/build/
+/app/native/host-api/build/
+/app/native/runtime/build/
+/app/native/runtime-pack/build/
+/app/native/parent-host-api/build/
+/app/native/parent-runtime/build/
+/app/native/parent-runtime-pack/build/
 /app/native/.gradle/
 /app/native/.idea/
 /app/native/local.properties
@@ -52,8 +58,10 @@ StudyOnTV-*.apk
 /.claude/
 /tmp-check/
 
-# 崩溃上报：自建 Cloudflare Worker 只在本机维护，连同端点/令牌和拉下来的报告都不入库
+# 崩溃上报与远程中继：自建服务端、本地密钥与拉取日志均不入库
 /crash-collector/
+/relay/
+/.debug-receiver/
 /.crash-local.json
 /.crash-reports/
 

@@ -9,6 +9,13 @@ val localProps = Properties().also { props ->
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { props.load(it) }
 }
+val runtimeProps = Properties().also { props ->
+    val f = rootProject.file("runtime-version.properties")
+    if (f.exists()) f.inputStream().use { props.load(it) }
+}
+val runtimeVersion = runtimeProps.getProperty("runtimeVersion", "1.0.0").trim()
+val runtimeCode = runtimeProps.getProperty("runtimeCode", "1").trim().toInt()
+val hostApiVersion = runtimeProps.getProperty("hostApi", "1").trim().toInt()
 
 android {
     namespace = "com.studyontv.tv"
@@ -19,8 +26,8 @@ android {
         minSdk = 21          // Android 5.0
         targetSdk = 34
         testInstrumentationRunner = "com.studyontv.tv.RegressionInstrumentation"
-        versionCode = 54
-        versionName = "0.9.7"
+        versionCode = 55
+        versionName = "0.9.8"
         // 带电视桌面的包在 desktop 这个 buildType 里改成 true
         buildConfigField("boolean", "DESKTOP", "false")
         // 仅本地隐私版（EU Local-Only，Issue #175）：通过 -PlocalOnly=true 构建，彻底关闭一切公网连接与上报
@@ -35,6 +42,9 @@ android {
         buildConfigField("String", "CRASH_ENDPOINT", "\"$crashEndpoint\"")
         buildConfigField("String", "CRASH_TOKEN", "\"$crashToken\"")
         buildConfigField("String", "DEBUG_RECEIVER_URL", "\"$debugReceiverUrl\"")
+        buildConfigField("String", "RUNTIME_VERSION", "\"$runtimeVersion\"")
+        buildConfigField("int", "RUNTIME_CODE", "$runtimeCode")
+        buildConfigField("int", "HOST_API_VERSION", "$hostApiVersion")
     }
 
     flavorDimensions += "device"
@@ -119,6 +129,8 @@ android {
 dependencies {
     // 一键授权用：通过本机 ADB（5555）给自己开无障碍/使用情况等权限
     implementation("dev.mobile:dadb:1.2.10")
+    implementation(project(":host-api"))
+    implementation(project(":runtime"))
     // Bugly 崩溃上报（用户同意后才初始化，见 BuglyInit.kt）
     implementation(files("libs/bugly-crashreport.aar"))
     testImplementation("junit:junit:4.13.2")

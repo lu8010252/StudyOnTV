@@ -51,4 +51,17 @@ class ParentActivityTest {
         assertEquals("image/*", WebShell.resolveFileChooserMimeType(arrayOf(".png", ".jpg", "image/webp")))
         assertEquals("audio/*", WebShell.resolveFileChooserMimeType(arrayOf("audio/*")))
     }
+
+    @Test
+    fun `export provider and sanitizer block traversal and apk extensions`() {
+        assertTrue(ApkProvider.isSafeExportFileName("studyontv-logs-20261223.zip"))
+        assertTrue(ApkProvider.isSafeExportFileName("wrong-questions-小红-数学.md"))
+        assertFalse(ApkProvider.isSafeExportFileName("../secret.zip"))
+        assertFalse(ApkProvider.isSafeExportFileName("dir/a.json"))
+        assertFalse(ApkProvider.isSafeExportFileName("update.apk"))
+        assertFalse(ApkProvider.isSafeExportFileName(".dotfile.txt"))
+
+        assertEquals("backup.json", DeviceFileExporter.sanitizeFileName("../../backup.json"))
+        assertEquals("malware.txt", DeviceFileExporter.sanitizeFileName("malware.apk"))
+    }
 }

@@ -78,12 +78,12 @@ export default function RemoteActionDialog({
           <ToolbarGroup className="grid grid-cols-2" aria-label={t('remote.t009')}>
             <Button
               type="button"
-              variant={adjustSign === 1 ? 'secondary' : 'outline'}
+              variant={adjustSign === 1 ? 'selected' : 'outline'}
               onClick={() => onChangeAdjustSign(1)}
             >{t('remote.t010')}</Button>
             <Button
               type="button"
-              variant={adjustSign === -1 ? 'secondary' : 'outline'}
+              variant={adjustSign === -1 ? 'selected' : 'outline'}
               onClick={() => onChangeAdjustSign(-1)}
             >{t('remote.t011')}</Button>
           </ToolbarGroup>
@@ -106,7 +106,7 @@ export default function RemoteActionDialog({
             <Button
               key={String(label)}
               type="button"
-              variant={!custom?.untilShutdown && custom?.minutes === String(minutes) ? 'secondary' : 'outline'}
+              variant={!custom?.untilShutdown && custom?.minutes === String(minutes) ? 'selected' : 'outline'}
               onClick={() =>
                 onChangeCustom(custom ? { ...custom, minutes: String(minutes), untilShutdown: false } : custom)
               }
@@ -118,7 +118,7 @@ export default function RemoteActionDialog({
             <Button
               type="button"
               className="col-span-2"
-              variant={custom.untilShutdown ? 'secondary' : 'outline'}
+              variant={custom.untilShutdown ? 'selected' : 'outline'}
               onClick={() => onChangeCustom(custom ? { ...custom, untilShutdown: true } : custom)}
             >{t('remote.t020')}</Button>
           )}

@@ -3,81 +3,95 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<meta name="theme-color" content="#141414">
+<meta name="theme-color" content="#151C15">
 <title data-i18n="brand.title">题了个题 · 先学再看</title>
 <link rel="stylesheet" href="assets/css/tv.css">
 <link rel="stylesheet" href="assets/css/features.css">
+<link rel="stylesheet" href="assets/css/study-looks.css">
+<link rel="stylesheet" href="assets/css/tv-fit.css">
+<script src="assets/js/study-colors.js"></script>
 </head>
 <body>
-<div class="bg"><div class="glow glow-a"></div><div class="glow glow-b"></div><div class="grain"></div></div>
+<div class="bg"></div>
 <header class="topbar">
-  <div class="brand"><span class="brand-text" data-i18n="brand.name">题了个题</span></div>
-  <div class="topright"><button class="btn btn-ghost focusable top-nav-btn" id="topNavBtn" style="display:none"></button><span class="pill" id="topPill" style="display:none"></span><span class="clock" id="clock"></span><span class="ver" id="ver"></span></div>
+  <div class="topleft"><div class="brand" data-i18n="brand.name">题了个题</div><button class="btn btn-ghost focusable top-nav-btn" id="topNavBtn" style="display:none"></button></div>
+  <div class="topright"><span class="pill" id="topPill" style="display:none"></span><span class="clock" id="clock"></span><span class="counter"><b id="qIndex"></b><i id="qTotal"></i></span><span class="ver" id="ver"></span></div>
 </header>
 <div class="update-tip" id="updateTip"><span class="update-text" id="updateText"></span><button class="update-btn focusable" id="updateGo" data-action="update-go" data-i18n="update.btnUpdate">更新</button><button class="update-close focusable" id="updateClose" data-action="update-close" data-i18n-aria-label="common.close" aria-label="关闭">×</button></div>
 <main id="stage">
   <section class="screen" id="screen-quiz">
     <div class="quiz-wrap">
-      <div class="quiz-head"><div class="crumb"><span class="crumb-main" id="qMode"></span></div><div class="counter"><b id="qIndex">0</b><i id="qTotal"></i></div></div>
-      <h1 class="question" id="qText"><span class="question-body" id="qBody" data-i18n="common.loading">加载中…</span><button class="btn btn-ghost focusable read-aloud-btn" id="readAloudBtn" data-action="read-aloud" style="display:none" data-i18n-aria-label="common.readQuestion" aria-label="朗读题目"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg><span data-i18n="common.readAloud">朗读</span></button></h1>
-      <div id="qMedia" class="question-media"></div>
-      <div class="options" id="qOptions"></div>
-      <div class="pool-status" id="qPool"></div>
-      <div class="feedback" id="qFeedback" role="status" aria-live="polite"><div class="fb-icon" id="fbIcon"></div><div class="fb-body"><div class="fb-title" id="fbTitle"></div><div class="fb-answer" id="fbAnswer"></div><div class="fb-tip" id="fbTip"></div></div><div class="fb-actions"><button class="btn btn-ghost focusable fb-read-btn" id="fbReadAloud" data-action="read-aloud" style="display:none" data-i18n="common.readAloud">朗读</button><button class="btn btn-primary focusable" id="fbNext" data-action="next" data-i18n="common.continue">继续</button></div></div>
-      <div class="quiz-foot"><div class="dots-progress" id="qDots"></div><div class="quiz-foot-right"><div class="hint"><span class="kbd">◀ ▶ ▲ ▼</span><span class="hint-text" data-i18n="hint.select">选择</span><span class="kbd">OK</span><span class="hint-text" data-i18n="hint.confirm">确认</span><span class="kbd" data-i18n="hint.back">返回</span><span class="hint-text" data-i18n="hint.home">回到桌面</span></div></div></div>
+      <div class="quiz-card" id="quizCard">
+        <!-- 闪卡下面露出的后两张，还剩几张就露几张 -->
+        <i class="under under-2"></i><i class="under under-1"></i>
+        <div class="quiz-face">
+          <!-- 题目区：答完后对错和解析就写在题目原来的位置，孩子的视线不用挪 -->
+          <div class="ask" id="qAsk">
+            <div class="ask-main">
+              <div class="question-media" id="qMedia"></div>
+              <div class="ask-text">
+                <div class="quiz-tags" id="qTags"><span class="quiz-tag" id="qMode"></span><span class="quiz-tag" id="qKind"></span></div>
+                <h1 class="question" id="qText"><span class="question-body" id="qBody" data-i18n="common.loading">加载中…</span><button class="btn btn-ghost focusable read-aloud-btn" id="readAloudBtn" data-action="read-aloud" style="display:none" data-i18n-aria-label="common.readQuestion" aria-label="朗读题目"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button></h1>
+                <div class="feedback" id="qFeedback" role="status" aria-live="polite"><div class="fb-title" id="fbTitle"></div><div class="fb-answer" id="fbAnswer"></div><div class="fb-tip" id="fbTip"></div></div>
+              </div>
+            </div>
+            <div class="fb-actions"><button class="btn btn-ghost focusable read-aloud-btn" id="fbReadAloud" data-action="read-aloud" style="display:none" data-i18n-aria-label="common.readAloud" aria-label="朗读"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button><button class="btn btn-primary focusable" id="fbNext" data-action="next" data-i18n="common.continue">继续</button></div>
+          </div>
+          <div class="options" id="qOptions"></div>
+          <div class="pool-status" id="qPool"></div>
+        </div>
+      </div>
+      <div class="card-actions" id="qCardActions"></div>
     </div>
   </section>
   <section class="screen" id="screen-hub">
     <div class="hub-wrap">
-      <div class="hub-top">
-        <div class="hub-stats" id="hubStats">
-          <span class="hub-stat hub-stat-streak" id="hubStreak"></span>
-          <span class="hub-stat" id="hubToday"></span>
-          <span class="hub-stat" id="hubMastered"></span>
-        </div>
-        <div class="hub-children" id="hubChildren"></div>
-      </div>
       <div class="hub-heading">
-        <h1 class="hub-title" id="hubTitle" data-i18n="hub.title">自主学习中心</h1>
-        <p class="hub-subtitle" id="hubSubtitle" style="display:none"></p>
+        <div class="hub-who">
+          <span class="kid-avatar" id="hubAvatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4.5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span>
+          <div><h1 class="hub-title" id="hubTitle" data-i18n="hub.title">自主学习中心</h1><p class="hub-subtitle" id="hubSubtitle" style="display:none"></p></div>
+        </div>
+        <div class="hub-stats"><span class="hub-stat" id="hubStreak"></span><span class="hub-stat" id="hubMastered"></span><span class="hub-stat" id="hubToday"></span></div>
       </div>
+      <!-- 第一块最宽，放最该做的事，由 app-hub.js 排到首位；其余三块等宽 -->
       <div class="hub-grid" id="hubGrid">
-        <button class="hub-card focusable" data-action="start-study" data-focus="due">
-          <div class="hub-card-head"><span class="hub-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></span><span class="hub-card-badge" id="hubDueBadge"></span></div>
-          <div class="hub-card-title" data-i18n="hub.cardDueTitle">今日记忆复习</div>
-        </button>
-        <button class="hub-card focusable" data-action="start-study" data-focus="wrong" data-memorize="1">
-          <div class="hub-card-head"><span class="hub-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="m14.5 7-5 5"/><path d="m9.5 7 5 5"/></svg></span><span class="hub-card-badge hub-badge-warn" id="hubWrongBadge"></span></div>
-          <div class="hub-card-title" data-i18n="hub.cardWrongTitle">错题先背再测</div>
-        </button>
-        <button class="hub-card focusable" data-action="start-study" data-focus="memorize">
-          <div class="hub-card-head"><span class="hub-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="hub-card-badge" id="hubCardBadge" data-i18n="hub.cardFlashBadge">闪卡速记</span></div>
-          <div class="hub-card-title" data-i18n="hub.cardFlashTitle">闪卡背诵模式</div>
-        </button>
-        <button class="hub-card focusable" data-action="start-study" data-focus="quiz">
-          <div class="hub-card-head"><span class="hub-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span class="hub-card-badge" data-i18n="hub.cardQuizBadge">随时挑战</span></div>
-          <div class="hub-card-title" data-i18n="hub.cardQuizTitle">闯关刷题练习</div>
-        </button>
-      </div>
-      <div class="hub-foot">
-        <div class="hub-actions" id="hubActions"></div>
-        <p class="hub-note" id="hubNote"></p>
+        <button class="hub-card focusable" data-action="start-study" data-focus="due"><span class="hub-card-text"><span class="hub-card-title" data-i18n="hub.cardDueTitle">今日记忆复习</span><span class="hub-card-count" id="hubDueBadge"></span></span><span class="hub-card-go" data-i18n="hub.go">开始</span></button>
+        <button class="hub-card focusable" data-action="start-study" data-focus="wrong" data-memorize="1"><span class="hub-card-text"><span class="hub-card-title" data-i18n="hub.cardWrongTitle">错题先背再测</span><span class="hub-card-count" id="hubWrongBadge"></span></span><span class="hub-card-go" data-i18n="hub.go">开始</span></button>
+        <button class="hub-card focusable" data-action="start-study" data-focus="quiz"><span class="hub-card-text"><span class="hub-card-title" data-i18n="hub.cardQuizTitle">闯关刷题练习</span><span class="hub-card-count" id="hubQuizBadge"></span></span><span class="hub-card-go" data-i18n="hub.go">开始</span></button>
+        <button class="hub-card focusable" data-action="start-study" data-focus="memorize"><span class="hub-card-text"><span class="hub-card-title" data-i18n="hub.cardFlashTitle">闪卡背诵模式</span><span class="hub-card-count" id="hubCardBadge"></span></span><span class="hub-card-go" data-i18n="hub.go">开始</span></button>
       </div>
     </div>
   </section>
   <section class="screen" id="screen-lock">
-    <div class="lock-wrap"><div class="lock-badge" id="lockIcon"></div><h1 class="lock-title" id="lockTitle"></h1><p class="lock-desc" id="lockDesc"></p><div class="lock-actions" id="lockActions"></div><p class="lock-note" id="lockNote"></p></div>
+    <div class="lock-wrap"><div class="result-figure" id="resultFigure"></div><h1 class="lock-title" id="lockTitle"></h1><p class="lock-desc" id="lockDesc"></p><div class="lock-actions" id="lockActions"></div><p class="lock-note" id="lockNote"></p></div>
+  </section>
+  <section class="screen" id="screen-dictation">
+    <div class="dict-wrap" id="dictWrap">
+      <div class="dict-blind" id="dictBlind">
+        <div class="dict-icon" id="dictIcon" aria-hidden="true"></div>
+        <div class="dict-badge" id="dictBadge"></div>
+        <h1 class="dict-title" id="dictTitle"></h1>
+        <p class="dict-sub" id="dictSub"></p>
+        <div class="dots-progress dict-dots" id="dictDots"></div>
+        <div class="dict-actions" id="dictBlindActions"></div>
+      </div>
+      <div class="dict-answers-view" id="dictAnswersView" style="display:none">
+        <div class="dict-ans-head">
+          <div class="dict-ans-heading">
+            <h1 class="dict-ans-title" id="dictAnsTitle"></h1>
+            <span class="dict-ans-count" id="dictAnsCount"></span>
+          </div>
+          <button class="btn btn-primary focusable dict-close-btn" id="dictCloseBtn" data-action="dictation-close" data-i18n="dictation.closeAnswers">完成并关闭</button>
+        </div>
+        <ol class="dict-ans-list" id="dictAnsList"></ol>
+      </div>
+    </div>
   </section>
   <section class="screen" id="screen-pair">
     <div class="pair-wrap">
       <div class="pair-copy">
-        <p class="pair-eyebrow" data-i18n="pair.eyebrow">家长管理</p>
         <h1 class="pair-title" data-i18n="pair.title">用手机管理这台设备</h1>
-        <ol class="pair-steps">
-          <li><b>1</b><span data-i18n="pair.step1">手机连接与这台设备相同的 WiFi</span></li>
-          <li><b>2</b><span data-i18n="pair.step2">用相机扫描二维码，或在浏览器打开</span><br><a class="pair-url" id="pairUrl" href="/admin/"></a></li>
-          <li><b>3</b><span data-i18n="pair.step3">输入管理密码，即可设置规则、题库与批改</span></li>
-        </ol>
+        <div class="pair-url-wrap"><a class="pair-url" id="pairUrl" href="/admin/"></a></div>
         <div class="lock-actions"><button class="btn btn-primary focusable" id="pairOpenLocal" data-action="open-local-admin" data-i18n="pair.openLocal">本机打开管理面板</button><button class="btn btn-ghost focusable" id="pairCopyUrl" data-action="copy-pair-url" data-i18n="pair.copyUrl">复制地址</button><button class="btn btn-ghost focusable" data-action="quiz" data-i18n="common.backQuiz">返回答题</button><button class="btn btn-ghost focusable" data-action="permissions" data-i18n="pair.permissions">权限设置</button><button class="btn btn-ghost focusable" data-action="password" data-i18n="pair.password">修改密码</button></div>
       </div>
       <div class="qr-box" id="pairQr"></div>
@@ -87,7 +101,6 @@
 <div class="pin-modal" id="pinModal" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
   <div class="pin-dialog">
     <h2 class="pin-title" id="pinTitle" data-i18n="pin.title">输入切换密码</h2>
-    <p class="pin-sub" id="pinSub" data-i18n="pin.sub">请输入该孩子的切换密码（也可输入家长密码）</p>
     <input class="pin-input" id="pinInput" type="password" inputmode="none" readonly maxlength="20" autocomplete="off" data-i18n-placeholder="pin.placeholder" placeholder="请点击下方数字输入密码">
     <div class="pin-error" id="pinError" role="alert"></div>
     <div class="pin-pad" id="pinPad">
@@ -114,12 +127,15 @@
 <script src="assets/js/qrcode.min.js"></script>
 <script src="assets/js/math.js"></script>
 <script src="assets/js/app-core.js"></script>
+<script src="assets/js/round-progress.js"></script>
+<script src="assets/js/round-result.js"></script>
 <script src="assets/js/app-hub.js"></script>
 <script src="assets/js/app-cards.js"></script>
 <script src="assets/js/app-inline-input.js"></script>
 <script src="assets/js/app-quiz.js"></script>
 <script src="assets/js/app-answer.js"></script>
 <script src="assets/js/app-lock.js"></script>
+<script src="assets/js/app-dictation.js"></script>
 <script src="assets/js/app-nav.js"></script>
 <script src="assets/js/app.js"></script>
 </body>

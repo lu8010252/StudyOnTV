@@ -19,19 +19,30 @@ internal fun startOfDayMillisImpl(nowMs: Long, zone: TimeZone): Long = Calendar.
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
+internal fun eventCorrectDelta(type: String, payload: JSONObject): Int = when (type) {
+    "answer", "flashcard" -> if (payload.optBoolean("correct")) 1 else 0
+    "quiz" -> if (!payload.optBoolean("native")) payload.optInt("correct", 0).coerceAtLeast(0) else 0
+    else -> 0
+}
+
 internal fun LocalStore.logEventImpl(type: String, payload: JSONObject) {
-    // 事件按当前孩子记账：历史、使用时长、完成组数都只统计这个孩子自己的
+    // 事件按当前孩子记账：历史、使用时长、完成组数与当日答对题数都只统计这个孩子自己的
     val child = activeChild()
     val db = writableDatabase
     val isRound = type == "quiz_pass"
-    val ownTransaction = isRound && !db.inTransaction()
+    val correctDelta = eventCorrectDelta(type, payload)
+    val needsUsageUpdate = isRound || correctDelta > 0
+    val ownTransaction = needsUsageUpdate && !db.inTransaction()
     if (ownTransaction) db.beginTransaction()
     try {
-        // 组数随额度结算。时钟有偏差时，事件时间仍用于历史展示。
-        val rounds = if (isRound && rawGet(scoped("usage_day", child)).isNotEmpty()) roundsDoneTodayFor(child) + 1 else null
+        // 组数与答对题数随额度记账日结算。时钟有偏差时，事件时间仍用于历史展示。
+        val hasUsageDay = needsUsageUpdate && rawGet(scoped("usage_day", child)).isNotEmpty()
+        val rounds = if (isRound && hasUsageDay) roundsDoneTodayFor(child) + 1 else null
+        val correct = if (correctDelta > 0 && hasUsageDay) correctDoneTodayFor(child) + correctDelta else null
         db.execSQL("INSERT INTO events(type,payload,ts,child) VALUES(?,?,?,?)",
             arrayOf<Any>(type, payload.toString(), clockReading().millis, child))
         if (rounds != null) rawSet(scoped("usage_day_rounds", child), rounds.toString())
+        if (correct != null) rawSet(scoped("usage_day_correct", child), correct.toString())
         if (ownTransaction) db.setTransactionSuccessful()
     } finally {
         if (ownTransaction) db.endTransaction()
@@ -87,6 +98,26 @@ internal fun LocalStore.roundsInDayImpl(dayStart: Long, child: String): Int = re
     "SELECT COUNT(*) FROM events WHERE type='quiz_pass' AND ts>=? AND ts<? AND child=?",
     arrayOf(dayStart.toString(), nextDayStart(dayStart, child).toString(), child)
 ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+internal fun LocalStore.correctDoneTodayFor(child: String): Int {
+    val usageDay = rawGet(scoped("usage_day", child)).toLongOrNull()
+        ?: return correctInDay(startOfToday(child), child)
+    return rawGet(scoped("usage_day_correct", child)).toIntOrNull() ?: correctInDay(usageDay, child)
+}
+
+internal fun LocalStore.correctInDayImpl(dayStart: Long, child: String): Int {
+    var count = 0
+    readableDatabase.rawQuery(
+        "SELECT type,payload FROM events WHERE type IN ('answer','flashcard','quiz') AND ts>=? AND ts<? AND child=?",
+        arrayOf(dayStart.toString(), nextDayStart(dayStart, child).toString(), child)
+    ).use { c ->
+        while (c.moveToNext()) {
+            val p = try { JSONObject(c.getString(1)) } catch (_: Exception) { JSONObject() }
+            count += eventCorrectDelta(c.getString(0), p)
+        }
+    }
+    return count
+}
 
 internal fun LocalStore.historyDaysImpl(days: Int): JSONArray {
     val out = JSONArray()

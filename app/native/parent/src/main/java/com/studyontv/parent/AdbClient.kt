@@ -9,6 +9,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
@@ -299,6 +300,53 @@ class AdbClient internal constructor(
         private val SYNC_DATA = "DATA".toByteArray(Charsets.US_ASCII)
         private val SYNC_DONE = "DONE".toByteArray(Charsets.US_ASCII)
         private val SYNC_QUIT = "QUIT".toByteArray(Charsets.US_ASCII)
+
+        /**
+         * 探测目标端口是否运行真实无线 ADB 服务（发送标准 CNXN 探针并校验 24 字节 ADB 响应头）。
+         * 仅发 CNXN 不会触发电视端的授权弹窗；可彻底过滤 VPN/Clash TUN 假建连或非 ADB 端口。
+         */
+        fun probeAdbEndpoint(
+            host: String,
+            port: Int = LanNet.DEFAULT_ADB_PORT,
+            connectTimeoutMs: Int = 300,
+            readTimeoutMs: Int = 450
+        ): Boolean = probeAdbSocket(host, port, connectTimeoutMs, readTimeoutMs, allowLoopback = false)
+
+        internal fun probeAdbSocket(
+            host: String,
+            port: Int,
+            connectTimeoutMs: Int = 300,
+            readTimeoutMs: Int = 450,
+            allowLoopback: Boolean = false
+        ): Boolean {
+            val hostOk = LanNet.isPrivateLanIp(host) || (allowLoopback && (host == "127.0.0.1" || host == "localhost"))
+            if (!hostOk || port !in 1024..65535) return false
+            val socket = Socket(Proxy.NO_PROXY)
+            return try {
+                socket.tcpNoDelay = true
+                socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
+                socket.soTimeout = readTimeoutMs
+                writePacket(
+                    socket.getOutputStream(),
+                    Packet(A_CNXN, ADB_VERSION, CLIENT_MAX_PAYLOAD, "host::\u0000".toByteArray(Charsets.UTF_8))
+                )
+                val hdr = readFully(socket.getInputStream(), 24)
+                val bb = ByteBuffer.wrap(hdr).order(ByteOrder.LITTLE_ENDIAN)
+                val command = bb.int
+                bb.int // arg0
+                bb.int // arg1
+                val dataLen = bb.int
+                bb.int // dataCheck
+                val magic = bb.int
+                magic == (command xor -1) &&
+                    (command == A_AUTH || command == A_CNXN) &&
+                    dataLen in 0..MAX_FRAME_PAYLOAD
+            } catch (_: Exception) {
+                false
+            } finally {
+                try { socket.close() } catch (_: Exception) { }
+            }
+        }
 
         /**
          * 连接局域网内的无线 ADB 设备（仅允许 RFC1918 私有局域网 IP）。

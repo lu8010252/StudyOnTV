@@ -1,12 +1,13 @@
 import { t } from '@/i18n';
 import { useState } from 'react';
-import { CheckCircle2, Eye, EyeOff, KeyRound, LoaderCircle, Send, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, LoaderCircle, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Separator } from '@/components/ui/separator';
 import type { SyncMode, SyncScope, SyncTargetResult } from '@/peers';
+import { GroupTitle } from '@/components/ui/list';
 
 const SYNC_SCOPES: { id: SyncScope; label: string }[] = [
   { id: 'config', get label() { return t('devices.t008'); } },
@@ -46,8 +47,8 @@ export default function BatchSyncSection({
 
   return (
     <section className="space-y-2">
-      <p className="px-1 text-xs font-medium text-muted-foreground">{t('devices.t012')}</p>
-      <div className="space-y-4 rounded-2xl bg-card p-4 dark:border dark:border-border">
+      <GroupTitle className="px-1">{t('devices.t012')}</GroupTitle>
+      <div className="space-y-4 rounded-xl bg-muted/40 p-4">
         <div className="space-y-2">
           <div className="text-xs font-medium text-muted-foreground">{t('devices.t013')}</div>
           <div className="grid grid-cols-2 gap-2">
@@ -106,9 +107,6 @@ export default function BatchSyncSection({
         <Field>
           <FieldLabel htmlFor="sync-default-password" className="text-xs font-medium text-muted-foreground">{t('devices.t017')}</FieldLabel>
           <InputGroup className="max-w-md">
-            <InputGroupAddon>
-              <KeyRound className="size-4" />
-            </InputGroupAddon>
             <InputGroupInput
               id="sync-default-password"
               type={showDefaultPassword ? 'text' : 'password'}
@@ -145,7 +143,7 @@ export default function BatchSyncSection({
                 <LoaderCircle className="size-4 animate-spin" />{t('devices.t023')}</>
             ) : (
               <>
-                <Send className="size-4" />{t('devices.t024')}{selectedCount}）
+                {t('devices.t024')}{selectedCount}）
               </>
             )}
           </Button>
@@ -162,7 +160,7 @@ export default function BatchSyncSection({
                 >
                   <div className="flex min-w-0 items-start gap-2">
                     {res.ok ? (
-                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-status-success" />
                     ) : (
                       <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
                     )}
@@ -183,7 +181,7 @@ export default function BatchSyncSection({
                       className="h-7 text-xs"
                       onClick={() => onFillHostPassword(res.host)}
                     >
-                      <KeyRound className="size-3" />{t('devices.t028')}</Button>
+                      {t('devices.t028')}</Button>
                   )}
                 </div>
               ))}

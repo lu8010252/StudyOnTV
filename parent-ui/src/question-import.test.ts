@@ -152,4 +152,19 @@ assert.equal(listenItem.listenRequired,true);
 assert.equal(normalizeBank([{题目:'听音选词',选项:['x','y'],答案:'B',listen:'sheep',listenRate:1.1}]).items[0].listenRate,1.1);
 assert.equal(normalizeBank([{题目:'听音选词',选项:['x','y'],答案:'B',listen:'sheep',listenRate:3}]).items[0].listenRate,undefined);
 
+// 13. 纯听力题缺少题干时自动补默认题干「听录音作答」，与表单和设备端保持一致；空白听力文本仍报缺题干
+const listenOnly=normalizeBank([
+ {listen:'How are you?',options:['Fine, thank you.','It is Monday.'],answer:'A'},
+ {q:'',听力文本:'apple',a:['苹果','香蕉'],k:0},
+ {listen:'   ',options:['x','y'],answer:'A'}
+]);
+assert.equal(listenOnly.items.length,2);
+assert.equal(listenOnly.items[0].q,'听录音作答');
+assert.equal(listenOnly.items[0].listen,'How are you?');
+assert.equal(listenOnly.items[1].q,'听录音作答');
+assert.equal(listenOnly.items[1].listen,'apple');
+assert.equal(listenOnly.issues.length,1);
+assert.equal(listenOnly.issues[0].index,3);
+assert.match(listenOnly.issues[0].reason,/题干/);
+
 console.log('question-import tests passed');

@@ -59,6 +59,14 @@ assert.equal(guardItem?.level,'unknown');
 assert.match(guardItem?.detail||'',/WRITE_SECURE_SETTINGS/);
 const tvNoA11yWss:any={...tvNoA11y,keepalive:{...tvNoA11y.keepalive,writeSecureSettings:true}};
 assert.equal(keepAliveChecks(tvNoA11yWss).find(item=>item.id==='guard')?.level,'ok');
+const tvNoA11yWssDenied:any={...tvNoA11y,keepalive:{...tvNoA11y.keepalive,writeSecureSettings:true,writeSecureSettingsDenied:true}};
+const guardDenied=keepAliveChecks(tvNoA11yWssDenied).find(item=>item.id==='guard');
+assert.equal(guardDenied?.level,'warn');
+assert.match(guardDenied?.detail||'',/固件仍拒绝写入/);
+// #233：MIUI 等手机系统找不到电池优化开关，但服务、无障碍与开机自启均正常时，电池优化降级为待确认而非告警
+const miuiBatteryHidden:any={...healthy,keepalive:{...healthy.keepalive,ignoringBattery:false}};
+assert.equal(keepAliveChecks(miuiBatteryHidden).find(item=>item.id==='battery')?.level,'unknown');
+assert.equal(keepAliveSummary(miuiBatteryHidden).problems,0);
 // 手机/平板版无障碍未开时已有系统设置引导，不展示带电视包名的 ADB 自愈命令
 assert.equal(keepAliveChecks(broken).some(item=>item.id==='guard'),false);
 

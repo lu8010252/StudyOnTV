@@ -48,11 +48,7 @@ class OnboardingActivity : Activity() {
 
         // 左侧：标题、当前状态、操作
         val intro = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        intro.addView(TvUi.text(this, getString(R.string.onboard_eyebrow), if (tv) 15f else 13f, p.text2, true))
-        intro.addView(TvUi.text(this, getString(R.string.onboard_title), if (tv) 34f else 26f, p.text, true).apply { setLineSpacing(0f, 1.15f) },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        intro.addView(TvUi.text(this, getString(R.string.onboard_subtitle), if (tv) 16f else 14f, p.text2).apply { setLineSpacing(0f, 1.3f) },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        intro.addView(TvUi.text(this, getString(R.string.onboard_title), if (tv) 34f else 26f, p.text, true).apply { setLineSpacing(0f, 1.15f) })
         val status = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -65,7 +61,7 @@ class OnboardingActivity : Activity() {
         modeDescription = TvUi.text(this, "", if (tv) 13f else 12f, p.text2)
         statusCopy.addView(modeTitle); statusCopy.addView(modeDescription, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         status.addView(statusCopy, LinearLayout.LayoutParams(0, -2, 1f))
-        intro.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        intro.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val manage = TvUi.button(this, getString(R.string.onboard_btn_finish_parent), true) { complete(true) }.apply { minHeight = dp(52); minimumHeight = dp(52) }
         val learn = TvUi.button(this, getString(R.string.onboard_btn_start_study)) { complete(false) }.apply { minHeight = dp(52); minimumHeight = dp(52) }
@@ -113,12 +109,11 @@ class OnboardingActivity : Activity() {
         // 这一行不显示「已开启 / 未开启」，只是把完整系统设置直接调起来。
         val systemSettings = TvUi.row(this, android.R.drawable.ic_menu_preferences, getString(R.string.onboard_open_sys_settings_title), getString(R.string.onboard_open_sys_settings_desc), ::openSystemSettings)
         list.addView(systemSettings.view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (tv) 8 else 10) })
-        list.addView(TvUi.text(this, getString(if (tv) R.string.onboard_battery_hint_tv else R.string.onboard_battery_hint_mobile), if (tv) 13f else 12f, p.text3),
+        // 有品牌路径直接展示对应路径，否则回退通用自启动提示，避免底部双段重复
+        val autostartHint = KeepAlive.brandTip(tv)
+            ?: getString(if (tv) R.string.onboard_battery_hint_tv else R.string.onboard_battery_hint_mobile)
+        list.addView(TvUi.text(this, autostartHint, if (tv) 12f else 11.5f, p.text3),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); leftMargin = dp(4) })
-        // 针对常见品牌给出更具体的自启动引导；文案与家长面板共用
-        val brandTip = KeepAlive.brandTip(tv)
-        if (brandTip != null) list.addView(TvUi.text(this, brandTip, if (tv) 12f else 11f, p.text3),
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); leftMargin = dp(4) })
 
         // 电视和横屏平板（宽度 ≥ 840dp）用左右两栏，手机用单列
         val wide = tv || resources.configuration.screenWidthDp >= 840

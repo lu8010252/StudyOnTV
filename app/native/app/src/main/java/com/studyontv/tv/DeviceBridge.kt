@@ -11,7 +11,7 @@ import android.webkit.JavascriptInterface
 import org.json.JSONObject
 import java.util.Locale
 
-open class DeviceBridge(protected val activity: Activity, private val connectionAllowed: Boolean = false, private val web: android.webkit.WebView? = null) {
+class DeviceBridge(private val activity: Activity, private val connectionAllowed: Boolean = false, private val web: android.webkit.WebView? = null) {
     @JavascriptInterface
     fun answerInput(voice: Boolean) {
         activity.runOnUiThread { web?.let { InputSupport.open(activity, it, voice) } }
@@ -150,6 +150,23 @@ open class DeviceBridge(protected val activity: Activity, private val connection
     }
 
     @JavascriptInterface
+    fun goHome() {
+        activity.runOnUiThread {
+            GateService.hideGates()
+            try {
+                val home = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(home)
+            } catch (e: Exception) {
+                Diag.warn("UI", "goHome failed ${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}")
+            }
+            if (activity is GateActivity) activity.finish()
+        }
+    }
+
+    @JavascriptInterface
     fun exitToLauncher() {
         val status = DeviceRuntime.learning.status()
         if (!status.optBoolean("canExit")) return
@@ -204,7 +221,8 @@ open class DeviceBridge(protected val activity: Activity, private val connection
         val info = Updater.newerThanCurrent(activity, Updater.cachedInfo(activity)) ?: return ""
         val autoDownload = Updater.resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(activity), LocalOnlyGuard.enabled)
         val ready = Updater.isApkReady(activity, info)
-        if (!Updater.shouldPromptOnDevice(autoDownload, ready, info.force)) return ""
+        val devicePrompt = Prefs.deviceUpdatePrompt(activity) && activity !is GateActivity
+        if (!Updater.shouldPromptOnDevice(autoDownload, ready, info.force, devicePrompt)) return ""
         return Updater.toJson(info)
             .put("current", Updater.currentVersion(activity))
             .put("apkReady", ready)
@@ -271,6 +289,18 @@ open class DeviceBridge(protected val activity: Activity, private val connection
     @JavascriptInterface
     fun stopInlineVoice() { InlineVoiceInput.cancel() }
 
+    /** 通用热更 JS 桥接转发口：网页端新增与热更内核的原生联动无需改主包。 */
+    @JavascriptInterface
+    fun runtimeCall(action: String, payloadJson: String): String =
+        RuntimeManager.withFallback { it.handleBridge(action, payloadJson) }.orEmpty()
+
+    /** 本机家长管理页的文件导出与系统分享入口，严格限定仅在家长已验证页面开放。 */
+    @JavascriptInterface
+    fun exportCall(action: String, payloadJson: String): String {
+        if (!connectionAllowed) return """{"ok":false,"handled":false,"error":"forbidden"}"""
+        return DeviceFileExporter.handleAction(activity, action, payloadJson)
+    }
+
     companion object {
         /** 锁定页家长验证后临时解锁的分钟数 */
         const val QUIZ_UNLOCK_MINUTES = 30
@@ -280,12 +310,27 @@ open class DeviceBridge(protected val activity: Activity, private val connection
          * 家长找不到「应用管理 → 权限」这类入口，应用里需要一个能把完整设置调起来的按钮。
          * 逐级回退：系统设置 → 本应用详情页；都打不开时返回 false，由调用方提示。
          */
-        fun openSystemSettings(context: Context): Boolean {
+        fun openSystemSettings(context: Context, target: String = ""): Boolean {
             try { GateService.openingSystemPage(parentAuthorized = true) } catch (_: Exception) { }
-            val options = listOf(
-                Intent(android.provider.Settings.ACTION_SETTINGS),
-                Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
-            )
+            val pkgUri = android.net.Uri.parse("package:${context.packageName}")
+            val options = if (target == "battery") {
+                buildList {
+                    // #233：MIUI 等系统在电池优化列表中隐藏第三方应用，优先直接弹出白名单授权窗或打开本应用详情页（内含「省电策略」）
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && !KeepAlive.ignoringBattery(context)) {
+                        add(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri))
+                    }
+                    add(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                        add(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }
+                    add(Intent(android.provider.Settings.ACTION_SETTINGS))
+                }
+            } else {
+                listOf(
+                    Intent(android.provider.Settings.ACTION_SETTINGS),
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+                )
+            }
             for (intent in options) try {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 Diag.info("UI", "opened system settings ${intent.action}")

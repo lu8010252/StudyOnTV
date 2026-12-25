@@ -1,26 +1,7 @@
 import { t } from '@/i18n';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  FastForward,
-  Home,
-  LayoutGrid,
-  LoaderCircle,
-  Menu,
-  Moon,
-  Play,
-  Power,
-  RefreshCw,
-  Rewind,
-  Send,
-  Settings,
-  Trash2,
-  Tv,
-  Volume1,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { LoaderCircle, Power, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/api';
 import { useViewPref } from '@/lib/view-prefs';
@@ -136,7 +117,7 @@ export default function TvRemoteSheet({
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-secondary/80 px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
                 <span
                   className={`size-1.5 rounded-full ${
-                    connected ? 'bg-emerald-500' : st?.state === 'waiting_approval' ? 'bg-amber-500' : 'bg-muted-foreground/50'
+                    connected ? 'bg-status-success' : st?.state === 'waiting_approval' ? 'bg-status-warning' : 'bg-muted-foreground/50'
                   }`}
                 />
                 <span>{stateLabel}</span>
@@ -168,7 +149,7 @@ export default function TvRemoteSheet({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`rounded-lg py-1.5 transition-colors ${
+                className={`tap-target rounded-lg py-1.5 transition-colors ${
                   tab === id ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -180,8 +161,8 @@ export default function TvRemoteSheet({
 
         <div className="min-h-0 overflow-y-auto px-4 py-4">
           {!connected && !statusQuery.isLoading && (
-            <div className="mb-4 space-y-2 rounded-xl bg-amber-500/10 p-3 text-xs">
-              <p className="font-medium text-amber-700 dark:text-amber-400">
+            <div className="mb-4 space-y-2 rounded-xl bg-status-warning/10 p-3 text-xs">
+              <p className="font-medium text-status-warning">
                 {st?.message || t('remote.t094')}
               </p>
               <div className="flex items-center gap-2">
@@ -204,40 +185,44 @@ export default function TvRemoteSheet({
                     void reconnect(p >= 1024 && p <= 65535 ? p : 5555);
                   }}
                 >
-                  {connecting ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}{t('remote.t097')}</Button>
+                  {connecting ? <LoaderCircle className="size-3.5 animate-spin" /> : null}{t('remote.t097')}</Button>
               </div>
             </div>
           )}
 
           {tab === 'pad' && (
             <div className="space-y-4 touch-manipulation">
+              {/* 音量键走系统音频接口，不依赖 ADB；其余按键未连接时不可用，直接不展示 */}
+              {connected && <>
               <TvRemoteDpad disabled={!connected} onKey={code => void sendKey(code)} />
 
               <div className="grid grid-cols-3 gap-2">
                 <Button type="button" variant="secondary" className="h-10 touch-manipulation select-none gap-1.5 rounded-xl" disabled={!connected} onClick={() => void sendKey(4)}>
-                  <ArrowLeft className="size-4" />{t('remote.t098')}</Button>
+                  {t('remote.t098')}</Button>
                 <Button type="button" variant="secondary" className="h-10 touch-manipulation select-none gap-1.5 rounded-xl" disabled={!connected} onClick={() => void sendKey(3)}>
-                  <Home className="size-4" />{t('remote.t099')}</Button>
+                  {t('remote.t099')}</Button>
                 <Button type="button" variant="secondary" className="h-10 touch-manipulation select-none gap-1.5 rounded-xl" disabled={!connected} onClick={() => void sendKey(82)}>
-                  <Menu className="size-4" />{t('remote.t100')}</Button>
+                  {t('remote.t100')}</Button>
               </div>
+              </>}
 
               <div className="grid grid-cols-3 gap-2">
                 <Button type="button" variant="outline" className="h-10 touch-manipulation select-none gap-1 rounded-xl" onClick={() => void sendKey(25)}>
-                  <Volume1 className="size-4" />{t('remote.t101')}</Button>
+                  {t('remote.t101')}</Button>
                 <Button type="button" variant="outline" className="h-10 touch-manipulation select-none gap-1 rounded-xl" onClick={() => void sendKey(164)}>
-                  <VolumeX className="size-4" />{t('remote.t102')}</Button>
+                  {t('remote.t102')}</Button>
                 <Button type="button" variant="outline" className="h-10 touch-manipulation select-none gap-1 rounded-xl" onClick={() => void sendKey(24)}>
-                  <Volume2 className="size-4" />{t('remote.t103')}</Button>
+                  {t('remote.t103')}</Button>
               </div>
 
+              {connected && <>
               <div className="grid grid-cols-3 gap-2">
                 <Button type="button" variant="ghost" className="h-9 touch-manipulation select-none gap-1 rounded-xl bg-secondary/50 text-xs" disabled={!connected} onClick={() => void sendKey(89)}>
-                  <Rewind className="size-3.5" />{t('remote.t104')}</Button>
+                  {t('remote.t104')}</Button>
                 <Button type="button" variant="ghost" className="h-9 touch-manipulation select-none gap-1 rounded-xl bg-secondary/50 text-xs" disabled={!connected} onClick={() => void sendKey(85)}>
-                  <Play className="size-3.5" />{t('remote.t105')}</Button>
+                  {t('remote.t105')}</Button>
                 <Button type="button" variant="ghost" className="h-9 touch-manipulation select-none gap-1 rounded-xl bg-secondary/50 text-xs" disabled={!connected} onClick={() => void sendKey(90)}>
-                  <FastForward className="size-3.5" />{t('remote.t106')}</Button>
+                  {t('remote.t106')}</Button>
               </div>
 
               <div className="space-y-2 rounded-xl border border-border/70 bg-secondary/35 p-3">
@@ -277,17 +262,18 @@ export default function TvRemoteSheet({
                     <Trash2 className="size-3.5" />
                   </Button>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  <Button type="button" size="sm" variant="ghost" className="h-8 gap-1 px-1.5 text-[11px]" disabled={!connected} onClick={() => void sendKey(187)}>
-                    <LayoutGrid className="size-3.5" />{t('remote.t111')}</Button>
-                  <Button type="button" size="sm" variant="ghost" className="h-8 gap-1 px-1.5 text-[11px]" disabled={!connected} onClick={() => void runAction('open-settings')}>
-                    <Settings className="size-3.5" />{t('common.t007')}</Button>
-                  <Button type="button" size="sm" variant="ghost" className="h-8 gap-1 px-1.5 text-[11px]" disabled={!connected} onClick={() => void runAction('open-self')}>
-                    <Tv className="size-3.5" />{t('brand.name')}</Button>
-                  <Button type="button" size="sm" variant="ghost" className="h-8 gap-1 px-1.5 text-[11px]" disabled={!connected} onClick={() => void runAction('sleep', '', t('remote.t112'))}>
-                    <Moon className="size-3.5" />{t('remote.t113')}</Button>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  <Button type="button" size="sm" variant="ghost" className="h-9 min-w-0 gap-1.5 px-2 text-xs sm:h-8 sm:gap-1 sm:px-1.5 sm:text-[11px]" disabled={!connected} onClick={() => void sendKey(187)}>
+                    <span className="truncate">{t('remote.t111')}</span></Button>
+                  <Button type="button" size="sm" variant="ghost" className="h-9 min-w-0 gap-1.5 px-2 text-xs sm:h-8 sm:gap-1 sm:px-1.5 sm:text-[11px]" disabled={!connected} onClick={() => void runAction('open-settings')}>
+                    <span className="truncate">{t('common.t007')}</span></Button>
+                  <Button type="button" size="sm" variant="ghost" className="h-9 min-w-0 gap-1.5 px-2 text-xs sm:h-8 sm:gap-1 sm:px-1.5 sm:text-[11px]" disabled={!connected} onClick={() => void runAction('open-self')}>
+                    <span className="truncate">{t('brand.name')}</span></Button>
+                  <Button type="button" size="sm" variant="ghost" className="h-9 min-w-0 gap-1.5 px-2 text-xs sm:h-8 sm:gap-1 sm:px-1.5 sm:text-[11px]" disabled={!connected} onClick={() => void runAction('sleep', '', t('remote.t112'))}>
+                    <span className="truncate">{t('remote.t113')}</span></Button>
                 </div>
               </div>
+              </>}
             </div>
           )}
 
