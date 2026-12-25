@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { CheckCircle2, ChevronDown, Flame, PlusCircle, Sparkles } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { MathText, labels } from '@/components/bank/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,8 @@ export interface WrongQuestionItem {
   correct: number;
   wrongCount: number;
   lastAt?: number;
-  lastCorrect?: number;
+  lastCorrect?: boolean | number;
+  lastWrongAnswer?: string;
 }
 
 function formatLastAt(ts?: number): string {
@@ -56,6 +57,15 @@ export default function WrongQuestionCard({
   onAddExtra,
   onMarkMastered,
 }: Props) {
+  const metaText = [
+    labels[item.type] || item.type || t('bank.t311'),
+    item.subject,
+    item.level,
+    item.bank && item.bank !== '默认题库' ? item.bank : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <Card
       className={`gap-0 py-0 shadow-xs transition-colors ${
@@ -71,34 +81,15 @@ export default function WrongQuestionCard({
             aria-label={t('wrong.t001', { p1: item.id })}
           />
           <div className="min-w-0 flex-1 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="outline" className="text-[11px]">
-                {labels[item.type] || item.type || t('bank.t311')}
-              </Badge>
-              {item.subject && (
-                <Badge variant="secondary" className="text-[11px]">
-                  {item.subject}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">{metaText}</span>
+              {(item.lastCorrect === true || item.lastCorrect === 1) && (
+                <Badge variant="secondary" className="bg-status-success/10 text-status-success text-[11px] font-normal">
+                  {t('wrong.t037')}
                 </Badge>
               )}
-              {item.level && (
-                <Badge variant="secondary" className="text-[11px]">
-                  {item.level}
-                </Badge>
-              )}
-              {item.bank && item.bank !== '默认题库' && (
-                <Badge variant="outline" className="text-[11px] text-muted-foreground">
-                  {item.bank}
-                </Badge>
-              )}
-              {inQueue && (
-                <Badge className="bg-primary/15 text-primary hover:bg-primary/20 text-[11px]">
-                  <Sparkles className="me-1 size-3" />{t('wrong.t002')}</Badge>
-              )}
-              <span className="ms-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
-                  <Flame className="size-3.5" />{t('records.t031')} {item.wrongCount} {t('common.t010')}</span>
-                <span>{t('wrong.t003')} {item.answered} {t('common.t010')}</span>
-                <span className="hidden sm:inline">{t('wrong.t004')}{formatLastAt(item.lastAt)}</span>
+              <span className="ms-auto shrink-0 text-xs font-medium text-destructive">
+                {t('records.t031')} {item.wrongCount} {t('common.t010')}
               </span>
             </div>
 
@@ -107,14 +98,11 @@ export default function WrongQuestionCard({
               className="text-sm font-medium leading-relaxed text-foreground break-words"
             />
 
-            <div className="text-[11px] text-muted-foreground sm:hidden">{t('wrong.t005')}{formatLastAt(item.lastAt)}
-            </div>
-
             <Collapsible>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <CollapsibleTrigger
                   type="button"
-                  className="group inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  className="tap-target group inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />{t('wrong.t006')}</CollapsibleTrigger>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -122,26 +110,26 @@ export default function WrongQuestionCard({
                     type="button"
                     size="sm"
                     variant={inQueue ? 'secondary' : 'outline'}
-                    className="h-7 px-2 text-xs"
                     disabled={busy || inQueue}
                     onClick={() => onAddExtra(item.id)}
                   >
-                    <PlusCircle className="size-3.5" />
                     {inQueue ? t('wrong.t002') : t('wrong.t007')}
                   </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-7 px-2 text-xs"
                     disabled={busy}
                     onClick={() => onMarkMastered(item.id)}
                   >
-                    <CheckCircle2 className="size-3.5" />{t('wrong.t008')}</Button>
+                    {t('wrong.t008')}</Button>
                 </div>
               </div>
 
               <CollapsibleContent className="mt-3 space-y-2 rounded-lg border border-border/60 bg-muted/35 p-3 text-xs">
+                <p className="tabular-nums text-muted-foreground">
+                  {t('wrong.t003')} {item.answered} {t('common.t010')} · {t('wrong.t005')}{formatLastAt(item.lastAt)}
+                </p>
                 {Array.isArray(item.options) && item.options.length > 0 && (
                   <div className="space-y-1">
                     <div className="font-medium text-muted-foreground">{t('bank.t320')}</div>
@@ -157,8 +145,17 @@ export default function WrongQuestionCard({
                     </div>
                   </div>
                 )}
+                {item.lastWrongAnswer && (
+                  <div className="space-y-1">
+                    <div className="font-medium text-destructive">{t('wrong.t047')}</div>
+                    <MathText
+                      text={item.lastWrongAnswer}
+                      className="leading-relaxed text-foreground break-words"
+                    />
+                  </div>
+                )}
                 <div className="space-y-1">
-                  <div className="font-medium text-emerald-700 dark:text-emerald-400">{t('common.t015')}</div>
+                  <div className="font-medium text-status-success">{t('common.t015')}</div>
                   <MathText
                     text={item.answer || t('wrong.t009')}
                     className="leading-relaxed text-foreground break-words"

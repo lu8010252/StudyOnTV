@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, Check, LoaderCircle } from 'lucide-react'
+import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'pending'
@@ -30,18 +31,18 @@ export function SaveStatus({
 
   if (state === 'saving') {
     Icon = LoaderCircle
-    label = '正在保存…'
+    label = t('common.t002')
     spin = true
   } else if (state === 'saved') {
     Icon = Check
-    label = '已保存'
-    color = 'text-emerald-600 dark:text-emerald-400'
+    label = t('common.t011')
+    color = 'text-status-success'
   } else if (state === 'error') {
     Icon = AlertCircle
-    label = '保存失败'
+    label = t('device.t034')
     color = 'text-destructive'
   } else {
-    label = '等待保存'
+    label = t('common.savePending')
   }
 
   return (

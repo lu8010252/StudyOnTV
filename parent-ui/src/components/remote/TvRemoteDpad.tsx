@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { useRef } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hand } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
+import { Segmented } from '@/components/ui/segmented';
 import { useViewPref } from '@/lib/view-prefs';
 
 type Props = {
@@ -39,22 +40,12 @@ export default function TvRemoteDpad({ disabled, onKey }: Props) {
 
   return (
     <div className="flex flex-col items-center gap-2.5">
-      <div className="inline-flex rounded-full bg-secondary p-0.5 text-xs">
-        <button
-          type="button"
-          onClick={() => setTouchMode(false)}
-          className={`rounded-full px-3 py-1 font-medium transition-colors ${
-            !touchMode ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'
-          }`}
-        >{t('remote.t059')}</button>
-        <button
-          type="button"
-          onClick={() => setTouchMode(true)}
-          className={`rounded-full px-3 py-1 font-medium transition-colors ${
-            touchMode ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'
-          }`}
-        >{t('remote.t060')}</button>
-      </div>
+      <Segmented
+        label={t('app.t139')}
+        value={touchMode ? 'touch' : 'keys'}
+        onChange={next => setTouchMode(next === 'touch')}
+        options={[['keys', t('remote.t059')], ['touch', t('remote.t060')]]}
+      />
 
       {touchMode ? (
         <div
@@ -73,7 +64,6 @@ export default function TvRemoteDpad({ disabled, onKey }: Props) {
           }}
           className="flex h-48 w-full max-w-[260px] touch-none select-none flex-col items-center justify-center gap-2 rounded-3xl border border-border bg-secondary/70 text-muted-foreground active:bg-secondary"
         >
-          <Hand className="size-6 opacity-60" />
           <span className="text-xs">{t('remote.t062')}</span>
         </div>
       ) : (

@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AppWindow, LoaderCircle, Search, Settings, Square, Sun, Tv, Wifi } from 'lucide-react';
+import { LoaderCircle, Search } from 'lucide-react';
 import { api } from '@/api';
 import { useViewPref } from '@/lib/view-prefs';
 import { Button } from '@/components/ui/button';
@@ -61,19 +61,19 @@ export default function TvRemoteAppsTab({ connected, active, foregroundApp, onAc
             disabled={!connected}
             onClick={() => onAction('force-stop', foregroundApp, t('remote.t046', { p1: fgName }))}
           >
-            <Square className="size-3" />{t('remote.t047')}</Button>
+            {t('remote.t047')}</Button>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-2">
         <Button type="button" size="sm" variant="outline" className="h-9 justify-start gap-2 text-xs" disabled={!connected} onClick={() => onAction('open-self')}>
-          <Tv className="size-3.5 text-primary" />{t('remote.t048')}</Button>
+          {t('remote.t048')}</Button>
         <Button type="button" size="sm" variant="outline" className="h-9 justify-start gap-2 text-xs" disabled={!connected} onClick={() => onAction('open-settings')}>
-          <Settings className="size-3.5" />{t('remote.t049')}</Button>
+          {t('remote.t049')}</Button>
         <Button type="button" size="sm" variant="outline" className="h-9 justify-start gap-2 text-xs" disabled={!connected} onClick={() => onAction('open-wifi')}>
-          <Wifi className="size-3.5" />{t('remote.t050')}</Button>
+          {t('remote.t050')}</Button>
         <Button type="button" size="sm" variant="outline" className="h-9 justify-start gap-2 text-xs" disabled={!connected} onClick={() => onAction('wakeup', '', t('remote.t051'))}>
-          <Sun className="size-3.5" />{t('remote.t052')}</Button>
+          {t('remote.t052')}</Button>
       </div>
 
       <div className="space-y-2">
@@ -97,7 +97,6 @@ export default function TvRemoteAppsTab({ connected, active, foregroundApp, onAc
             apps.map(item => (
               <div key={item.package} className="flex items-center justify-between gap-2 px-3 py-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <AppWindow className="size-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0">
                     <div className="truncate text-xs font-medium">{item.name}</div>
                     <div className="truncate text-[10px] text-muted-foreground">{item.package}</div>

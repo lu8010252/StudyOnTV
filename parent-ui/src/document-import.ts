@@ -77,5 +77,9 @@ export async function extractDocument(file:File):Promise<string>{
    return pages.join('\n');
   }finally{await document.destroy();}
  }
- return (await readFileText(file)).replace(/^\uFEFF/,'');
+ const text=(await readFileText(file)).replace(/^\uFEFF/,'');
+ if(/\u0000/.test(text.slice(0,8192))){
+  throw new Error('暂不支持该文件格式，请选择 .docx、PDF、JSON 或纯文本文件。');
+ }
+ return text;
 }

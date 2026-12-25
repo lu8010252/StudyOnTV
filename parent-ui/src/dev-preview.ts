@@ -1,25 +1,30 @@
 import {defaults} from './schema';
 import {builtinProviders} from './ai-providers';
+import {handlePreviewDictation} from './lib/dictation';
 import math from '../../data/banks/math-100.json';
 
-let config={...defaults,version:1};
+let configsByChild:Record<string,any>={'':{...defaults,autoRead:true,readScope:'questionOptions',quizBanks:['二年级数学','语文古诗'],version:1},c2:{...defaults,autoRead:false,readScope:'question',quizBanks:['英语词汇'],version:1}};
+const activeConfig=(childId:string)=>{if(!configsByChild[childId])configsByChild[childId]={...defaults,version:1};return configsByChild[childId];};
 let learning:any={usedMinutes:18,remainingSeconds:720,roundsDoneToday:1,extraPool:2,reason:'',free:false,override:null};
-let questions:any[]=math.items.slice(0,12).map((q,i)=>({...q,id:'preview-'+i,type:'single',subject:i%3===0?'语文':i%3===1?'英语':'数学',level:'二年级',difficulty:1+(i%3),enabled:true,a:q.a.map(String),
+let extraQueueIds:string[]=['preview-0'];
+const previewBanks=['语文古诗','英语词汇','二年级数学'],previewSubjects=['语文','英语','数学'];
+let questions:any[]=math.items.slice(0,12).map((q,i)=>({...q,id:'preview-'+i,type:'single',bank:previewBanks[i%3],subject:previewSubjects[i%3],level:i%3===1?'三年级':'二年级',difficulty:1+(i%3),enabled:true,a:q.a.map(String),
  // #136 错题库：每 4 题里有 1 道是答错的，另有一道答对、一道没作答过，方便预览筛选
  stats:{presented:i%3+1,answered:i%3+1,correct:i%4===0?0:i%3+1,lastCorrect:i%4===0?false:i%4===1?true:null}}));
-let device:any={name:'客厅电视 · 开发预览',flavor:'tv',version:'0.3.10',ip:'127.0.0.1',port:5173,
+let device:any={name:'客厅电视 · 开发预览',flavor:'tv',version:'0.6.10',runtimeVersion:'1.0.0',runtimeCode:1,runtimeSource:'builtin',ip:'127.0.0.1',port:5173,
  crashUpload:{consent:false,endpoint:'',builtInEndpoint:'',hasToken:false,builtInToken:false,pending:false},
  desktop:{supported:true,enabled:false,isDefault:false,homePackage:'com.android.tv.settings',homeLabel:'系统桌面'},
- monitor:{service:true,overlay:true,usage:true,accessibility:true,accessibilityEnabled:true,notificationListener:true,notificationListenerConnected:true,gate:false,lastTickSeconds:1,lastError:''},
+ monitor:{service:true,overlay:true,usage:true,accessibility:true,accessibilityEnabled:true,notificationListener:true,notificationListenerConnected:true,gate:false,screenOn:true,foregroundPackage:'com.example.video',lastTickSeconds:1,lastError:''},
  autostart:{known:true,ok:true,pending:false,via:'boot',startedAfterSeconds:12,bootBroadcast:true,uptimeMinutes:320,accessibility:true},
  keepalive:{ignoringBattery:true,notifications:true,usbDebugging:false,developerOptions:false,sdk:34,manufacturer:'Xiaomi',brand:'Xiaomi',model:'Mi TV 6',android:'12',
   brandTip:'小米电视：设置 → 应用 → 应用管理 → 题了个题 → 自启动，开启；省电策略设为「无限制」'}};
 let grading:any={mode:'manual',passScore:60,provider:'deepseek',endpoint:'https://api.deepseek.com/v1',model:'deepseek-flash',vision:false,temperature:0,hasKey:false,providers:builtinProviders};
 let integration:any={enabled:false,read:true,control:false,hasToken:false};
+let remoteRelay:any={localOnly:false,enabled:false,relayUrl:'wss://relay.example.com/ws',defaultRelayUrl:'wss://relay.example.com/ws',pairCode:'',status:'disabled',connectedAt:0,lastError:'',onlineParents:0};
 let dailyReport:any={enabled:false,channel:'auto',detectedChannel:'',hasUrl:false,urlHint:'',hasSecret:false,hour:21,minute:0,skipIfIdle:false,status:{}};
 let speech:any={mode:'system',autoRead:false,readLanguage:'',readScope:'question',azureKeySet:false,aliyunSecretSet:false};
 let children:any[]=[{id:'',name:'孩子1',createdAt:Date.now()-86400000,active:true},{id:'c2',name:'小红',createdAt:Date.now(),active:false}];
-let automation:any={sources:[],autoAi:false,minimum:30,batch:10,masteryAttempts:5,masteryAccuracy:90,topic:'',types:['single','text'],running:false,status:{}};
+let automation:any={sources:[],autoAi:false,dailyRefill:false,minimum:30,batch:10,masteryAttempts:5,masteryAccuracy:90,topic:'',types:['single','text'],running:false,status:{}};
 let bankSources:any[]=[{name:'官方题库',url:'https://cdn.jsdelivr.net/gh/chadyi/StudyOnTV-banks@main/index.json',official:true}];
 const marketBanks=[
  {name:'趣味常识 24 题',subject:'综合',level:'小学',count:24,author:'StudyOnTV',license:'CC BY 4.0',description:'语文、数学、科学混编的趣味小知识，适合饭后随口一问。',url:'https://cdn.jsdelivr.net/gh/chadyi/StudyOnTV-banks@main/banks/open-play.json',source:'官方题库'},
@@ -42,7 +47,7 @@ let previewReviews:any[]=[
   question:{q:'解方程 $x^2-5x+6=0$，写出过程。',modelAnswer:'$(x-2)(x-3)=0$，所以 $x=2$ 或 $x=3$。',rubric:'列式 50 分，结论 50 分。'},
   input:{text:'x²-5x+6=0，(x-2)(x-3)=0，x=2 或 3'}}
 ];
-const update={current:'0.3.10',version:'0.3.10',checking:false,hasUpdate:false,mirrors:[],log:[],api:''};
+const update={current:'0.6.10',version:'0.6.10',checking:false,hasUpdate:false,autoDownload:true,deviceUpdatePrompt:true,runtime:{version:'1.0.0',code:1,source:'builtin',builtinVersion:'1.0.0',hasUpdate:false,canRollback:false},mirrors:[],log:[],api:''};
 
 function computePreviewStudy(){
  const wrongCount=questions.filter(q=>q.enabled!==false&&q.stats?.lastCorrect===false).length;
@@ -55,7 +60,8 @@ export async function previewApi(path:string,method:string,body:any){
  const route=path.split('?')[0];
  const study=computePreviewStudy();
  const activeChild=children.find(c=>c.active)?.id||'';
- if(route==='/api/state')return structuredClone({config,learning,study,today:{answered:study.todayAnswered},questions:questions.length,repetition:{studied:8,due:study.dueCount},children,activeChild});
+ const config=activeConfig(activeChild);
+ if(route==='/api/state')return structuredClone({config,learning,study,today:{answered:study.todayAnswered},questions:questions.length,repetition:{studied:8,due:study.dueCount},children,activeChild,speech:{autoRead:!!config.autoRead,readScope:config.readScope||'question'},appUsageToday:Object.fromEntries(Object.keys(config.appDailyLimits||{}).map((k,i)=>[k,(i+1)*360]))});
  if(route==='/api/apps')return{items:[
   {package:'com.android.systemui.screensaver',name:'系统屏保'},
   {package:'com.example.onlineclass',name:'网课 · 数学同步'},
@@ -70,18 +76,55 @@ export async function previewApi(path:string,method:string,body:any){
  if(route==='/api/children/switch'){children=children.map(c=>({...c,active:c.id===body.id}));return structuredClone({ok:true,items:children,active:body.id});}
  if(route==='/api/children/delete'){children=children.filter(c=>c.id!==body.id);return structuredClone({ok:true,items:children,active:children.find(c=>c.active)?.id||''});}
  if(route==='/api/system-settings')return{ok:true};
+ if(route==='/api/reminder'&&method==='POST'){
+  const message=String(body?.message||'').trim().slice(0,80);
+  if(!message)throw new Error('请输入提醒内容');
+  return{ok:true,shownVia:'overlay',message,durationSeconds:Math.min(120,Math.max(5,Number(body?.durationSeconds)||15)),speak:!!body?.speak};
+ }
+ const dictRes=handlePreviewDictation(route,method,body);if(dictRes)return dictRes;
  if(route==='/api/remote'){
   if(body.action==='credit'){learning.remainingSeconds=Math.max(0,learning.remainingSeconds+body.minutes*60);learning.todayLimitMinutes=(learning.todayLimitMinutes??config.dailyMinutes)+body.minutes;return structuredClone({learning});}
   learning.override=body.action==='cancel'?null:{mode:body.action,untilShutdown:body.untilShutdown===true,remainingSeconds:body.untilShutdown?-1:(body.minutes||30)*60,at:Date.now()};
   return structuredClone({learning});
  }
- if(route==='/api/config'){if(method==='PUT')config={...config,...body,version:config.version+1};return structuredClone({config});}
+ if(route==='/api/config'){if(method==='PUT')configsByChild[activeChild]={...config,...body,version:config.version+1};return structuredClone({config:configsByChild[activeChild]});}
  if(route==='/api/questions/generate'){
   const subj=body?.subject||'数学';
   return {items:[
    {type:'single',q:`【变式练习】${body?.topic||subj}：计算 $15 \\times 4 - 12 = ?$`,a:['46','48','52','60'],k:1,difficulty:2,subject:subj,level:body?.level||'三年级',bank:body?.bank||'默认题库',tip:'先算乘法 $15 \\times 4 = 60$，再算减法 $60 - 12 = 48$。'},
    {type:'boolean',q:`【巩固判断】在混合运算中，没有括号时应先算乘除后算加减。`,a:['正确','错误'],k:0,difficulty:1,subject:subj,level:body?.level||'三年级',bank:body?.bank||'默认题库',tip:'四则运算基本顺序：先乘除、后加减。'}
   ],duplicates:0};
+ }
+ if(route==='/api/wrong-questions'){
+  const query=new URLSearchParams(path.split('?')[1]||'');
+  const scope=query.get('scope')==='ever'?'ever':'current';
+  const reqSubject=query.get('subject')||'';
+  const kw=(query.get('q')||'').trim().toLowerCase();
+  const items=questions.filter(q=>q.enabled!==false
+   &&(scope==='ever'?(q.stats?.lastCorrect===false||Number(q.stats?.answered||0)>Number(q.stats?.correct||0)):q.stats?.lastCorrect===false)
+   &&(!reqSubject||(reqSubject==='__uncategorized__'?(!q.subject||q.subject==='未分类'):(q.subject||'')===reqSubject))
+   &&(!query.get('level')||(q.level||'')===query.get('level'))
+   &&(!kw||(q.q+' '+(q.tip||'')+' '+(q.a||[]).join(' ')).toLowerCase().includes(kw)))
+   .map((q,idx)=>({id:q.id,q:q.q,type:q.type||'single',subject:q.subject,level:q.level,bank:q.bank||'默认题库',options:q.a,answer:Array.isArray(q.a)?String(q.a[q.k||0]??''):'',explain:q.tip||'',answered:Number(q.stats?.answered||1),correct:Number(q.stats?.correct||0),wrongCount:Math.max(1,Number(q.stats?.answered||1)-Number(q.stats?.correct||0)),lastAt:Date.now()-(idx+1)*3600000,lastCorrect:q.stats?.lastCorrect===true,lastWrongAnswer:Array.isArray(q.a)&&q.a.length>1?`${String.fromCharCode(65+((Number(q.k||0)+1)%q.a.length))}. ${String(q.a[(Number(q.k||0)+1)%q.a.length]??'')}`:''}));
+  return structuredClone({items,total:items.length,extraPool:learning.extraPool,extraQueueIds,scope});
+ }
+ if(route==='/api/wrong-questions/extra-pool'&&method==='POST'){
+  const ids:string[]=Array.isArray(body?.ids)?body.ids:[];
+  const fresh=ids.filter(id=>!extraQueueIds.includes(id));
+  extraQueueIds=[...extraQueueIds,...fresh];
+  learning.extraPool+=fresh.length;
+  return structuredClone({ok:true,added:fresh.length,extraPool:learning.extraPool,extraQueueIds,learning});
+ }
+ if(route==='/api/wrong-questions/master'&&method==='POST'){
+  const ids=new Set<string>(Array.isArray(body?.ids)?body.ids:[]);
+  let updated=0;
+  questions=questions.map(q=>{if(!ids.has(q.id))return q;updated++;return {...q,stats:{...q.stats,answered:Number(q.stats?.answered||0)+1,correct:Number(q.stats?.correct||0)+1,lastCorrect:true}};});
+  extraQueueIds=extraQueueIds.filter(id=>!ids.has(id));
+  return structuredClone({ok:true,updated,study:computePreviewStudy()});
+ }
+ if(route==='/api/extra-pool/clear'&&method==='POST'){
+  const cleared=learning.extraPool;learning.extraPool=0;extraQueueIds=[];
+  return structuredClone({ok:true,cleared,learning});
  }
  if(route==='/api/questions'){
   if(method==='POST'){const items=body.items||[body];let added=0;for(const item of items){const index=questions.findIndex(q=>q.id===item.id);if(index>=0){questions[index]={...item};added++;continue;}if(body.skipDuplicates&&questions.some(q=>stemKey(q.q)===stemKey(item.q)))continue;questions.push({...item,id:'preview-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)});added++;}return{ok:true,added,skipped:items.length-added};}
@@ -108,13 +151,26 @@ export async function previewApi(path:string,method:string,body:any){
   return structuredClone({items:list.slice(offset,offset+limit),total:list.length,offset,limit,activeChild});
  }
  if(route==='/api/questions/meta'){
-  const banks=[...new Set(questions.map((q:any)=>q.bank||'默认题库'))].sort();
-  const subjects=[...new Set(questions.map((q:any)=>q.subject).filter(Boolean))].sort();
-  const levels=[...new Set(questions.map((q:any)=>q.level).filter(Boolean))].sort();
-  return {banks,subjects,levels,total:questions.length,
-   enabled:questions.filter((q:any)=>q.enabled!==false).length,
-   paused:questions.filter((q:any)=>q.enabled===false).length,
-   wrong:questions.filter((q:any)=>q.stats?.lastCorrect===false).length};
+  const childQuestions=activeChild===''?questions:questions.map(q=>({...q,stats:undefined}));
+  const banks=[...new Set(childQuestions.map((q:any)=>q.bank||'默认题库'))].sort();
+  const subjects=[...new Set(childQuestions.map((q:any)=>q.subject).filter(Boolean))].sort();
+  const levels=[...new Set(childQuestions.map((q:any)=>q.level).filter(Boolean))].sort();
+  const bankStats:Record<string,{total:number;enabled:number;wrong:number}>={};
+  for(const q of childQuestions){
+   const b=q.bank||'默认题库',s=bankStats[b]||(bankStats[b]={total:0,enabled:0,wrong:0});
+   s.total++;if(q.enabled!==false)s.enabled++;if(q.stats?.lastCorrect===false)s.wrong++;
+  }
+  const rawBanks:string[]=Array.isArray(config.quizBanks)?config.quizBanks:[];
+  const effBanks=rawBanks.some(b=>banks.includes(b))?rawBanks:[];
+  const gs=config.gradeSubjects&&typeof config.gradeSubjects==='object'?config.gradeSubjects:{};
+  const gsKeys=Object.keys(gs),cfgSub:string[]=Array.isArray(config.quizSubjects)?config.quizSubjects:[],cfgLvl:string[]=Array.isArray(config.quizLevels)?config.quizLevels:[];
+  const activeScopeCount=childQuestions.filter((q:any)=>{
+   if(q.enabled===false)return false;
+   if(effBanks.length&&!effBanks.includes(q.bank||'默认题库'))return false;
+   if(gsKeys.length){const a=gs[q.level||''];return Array.isArray(a)&&(a.length===0||a.includes(q.subject||''));}
+   return (!cfgSub.length||cfgSub.includes(q.subject||''))&&(!cfgLvl.length||cfgLvl.includes(q.level||''));
+  }).length;
+  return {banks,subjects,levels,total:childQuestions.length,enabled:childQuestions.filter((q:any)=>q.enabled!==false).length,paused:childQuestions.filter((q:any)=>q.enabled===false).length,wrong:childQuestions.filter((q:any)=>q.stats?.lastCorrect===false).length,bankStats,activeScopeCount};
  }
  if(route==='/api/analytics'){
   const daily=Array.from({length:14},(_,i)=>{
@@ -166,7 +222,7 @@ export async function previewApi(path:string,method:string,body:any){
  if(route==='/api/speech/engines')return{defaultEngine:'com.google.android.tts',engines:[{name:'com.google.android.tts',label:'Google 文字转语音',default:true},{name:'com.example.voice',label:'讯飞语音',default:false}]};
  if(route==='/api/speech/install-voice')return{ok:true};
  if(route==='/api/speech/test')return{ok:true,mode:'system',reason:'ok',language:'zh-CN'};
- if(route==='/api/speech'){if(method==='PUT'){speech={...speech,...body,azureKeySet:body.clearKeys?false:!!body.azureKey||speech.azureKeySet,aliyunSecretSet:body.clearKeys?false:!!body.aliyunSecret||speech.aliyunSecretSet};delete speech.azureKey;delete speech.aliyunSecret;}return structuredClone(speech);}
+ if(route==='/api/speech'){if(method==='PUT'){const {autoRead,readScope,...shared}=body||{};if('autoRead' in (body||{}))configsByChild[activeChild].autoRead=!!autoRead;if(readScope)configsByChild[activeChild].readScope=readScope;speech={...speech,...shared,azureKeySet:body.clearKeys?false:!!body.azureKey||speech.azureKeySet,aliyunSecretSet:body.clearKeys?false:!!body.aliyunSecret||speech.aliyunSecretSet};delete speech.azureKey;delete speech.aliyunSecret;}return structuredClone({...speech,autoRead:!!configsByChild[activeChild].autoRead,readScope:configsByChild[activeChild].readScope||'question'});}
  if(route==='/api/bank-automation'){if(method==='PUT')automation={...automation,...body};return structuredClone(automation);}
  if(route==='/api/bank-automation/sync'){automation.status={at:Date.now(),ok:true,sources:[]};return structuredClone(automation);}
  if(route==='/api/questions/clear'){const deleted=questions.length;questions=[];return{deleted};}
@@ -207,7 +263,9 @@ export async function previewApi(path:string,method:string,body:any){
  if(route==='/api/history')return{items:Array.from({length:7},(_,i)=>{const day=new Date();day.setDate(day.getDate()-i);return{label:day.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}),watch:[18,32,25,40,16,35,28][i],answered:15+i*2,accuracy:80+i,rounds:2};})};
  if(route==='/api/events')return{items:[{type:'quiz_pass',ts:Date.now()-600000,payload:{minutes:10}},{type:'answer',ts:Date.now()-700000,payload:{correct:true}}]};
  if(route==='/api/update'||route==='/api/update/check')return structuredClone(update);
+ if(route==='/api/runtime'||route==='/api/runtime/check'||route==='/api/runtime/update'||route==='/api/runtime/rollback')return structuredClone(update.runtime);
  if(route==='/api/integration'){if(method==='PUT')integration={...integration,...body};return structuredClone(integration);}
+ if(route==='/api/remote-relay'){if(method==='PUT'){const en='enabled' in body?!!body.enabled:remoteRelay.enabled;const url=body?.relayUrl?String(body.relayUrl).trim():remoteRelay.relayUrl;const code=en?(body?.resetKey||!remoteRelay.pairCode?'sotv1:PREVIEW_REMOTE_KEY_'+Date.now().toString(36):remoteRelay.pairCode):'';remoteRelay={...remoteRelay,enabled:en,relayUrl:url,pairCode:code,status:en?'connected':'disabled',connectedAt:en?Date.now():0};}return structuredClone(remoteRelay);}
  if(route==='/api/daily-report'){
   if(method==='PUT'){
    const nextUrl=(body?.url||'').trim();
