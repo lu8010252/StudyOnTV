@@ -1,23 +1,25 @@
 import { t } from '@/i18n';
-import {useState} from 'react';
-import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
-import {Globe,RefreshCw,X} from 'lucide-react';
-import {toast} from 'sonner';
-import {Alert,AlertDescription} from '@/components/ui/alert';
-import {Badge} from '@/components/ui/badge';
-import {Button} from '@/components/ui/button';
-import {Dialog,DialogClose,DialogContent,DialogHeader,DialogTitle} from '@/components/ui/dialog';
-import {FieldGroup} from '@/components/ui/field';
-import {Input} from '@/components/ui/input';
-import {api} from '@/api';
-import {normalizeBank} from '@/question-import';
-import {Count} from './shared';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FieldGroup } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { api } from '@/api';
+import { normalizeBank } from '@/question-import';
+import { handleBanksAddedWithToast } from '@/components/study/bank-scope';
+import { Count } from './shared';
 
 /** 在线题库市场：读共享题库索引，点一下就下载并导入本机题库 */
-export default function BankMarketDialog({open,onOpenChange,sessionId}:{
+export default function BankMarketDialog({open,onOpenChange,sessionId,onBankAdded}:{
  open:boolean;
  onOpenChange:(open:boolean)=>void;
  sessionId:number;
+ onBankAdded?:(message:string,addedBanks:string[])=>void;
 }){
  const client=useQueryClient();
  const [sourceUrl,setSourceUrl]=useState('');
@@ -38,17 +40,21 @@ export default function BankMarketDialog({open,onOpenChange,sessionId}:{
     throw new Error(first?t('bank.t110', { p1: first.index, p2: first.reason }):t('bank.t111'));
    }
    const name=String(bank.name||'').trim()||'默认题库';
-   const saved=await api('/api/questions','POST',{items:result.items.map((q:any)=>({...q,bank:q.bank||name})),skipDuplicates:true},60000);
+   const itemsToSave=result.items.map((q:any)=>({...q,bank:q.bank||name}));
+   const importedBanks=Array.from(new Set(itemsToSave.map((q:any)=>String(q?.bank||'').trim()||'默认题库')));
+   const saved=await api('/api/questions','POST',{items:itemsToSave,skipDuplicates:true},60000);
    setAddedBanks(list=>[...list,bank.url]);
    client.invalidateQueries({queryKey:['bank']});client.invalidateQueries({queryKey:['bank-meta']});
-   toast.success(saved.skipped?t('bank.t112', { p1: saved.added, p2: saved.skipped }):t('bank.t113', { p1: saved.added }));
+   const message=saved.skipped?t('bank.t112', { p1: saved.added, p2: saved.skipped }):t('bank.t113', { p1: saved.added });
+   if(onBankAdded)onBankAdded(message,importedBanks);
+   else void handleBanksAddedWithToast(client,sessionId,message,importedBanks);
   }catch(error:any){toast.error(error.message||t('bank.t114'));}
   finally{setAddingBank('');}
  }
  return <Dialog open={open} onOpenChange={onOpenChange}>
   <DialogContent showCloseButton={false} className="grid max-h-[90dvh] w-[calc(100%-1.5rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-2xl">
    <DialogHeader className="relative border-b px-5 py-4 pe-24">
-    <DialogTitle className="flex items-center gap-2"><Globe className="size-4 text-primary"/>{t('bank.t115')}</DialogTitle>
+    <DialogTitle className="flex items-center gap-2">{t('bank.t115')}</DialogTitle>
     <div className="absolute end-2 top-2 flex items-center gap-1">
      <Button type="button" variant="ghost" size="icon" aria-label={t('bank.t116')} disabled={market.isFetching} onClick={()=>market.refetch()}><RefreshCw className={market.isFetching?'animate-spin':''}/></Button>
      <DialogClose asChild><Button type="button" variant="ghost" size="icon" aria-label={t('bank.t094')}><X/></Button></DialogClose>

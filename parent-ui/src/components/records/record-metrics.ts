@@ -67,25 +67,25 @@ export function accuracyTone(value: number, hasAnswers: boolean) {
   }
   if (value >= 85) {
     return {
-      text: 'text-emerald-600 dark:text-emerald-400',
-      dot: 'bg-emerald-500',
+      text: 'text-status-success',
+      dot: 'bg-chart-2',
     };
   }
   if (value >= 60) {
     return {
-      text: 'text-amber-600 dark:text-amber-400',
-      dot: 'bg-amber-500',
+      text: 'text-status-warning',
+      dot: 'bg-chart-3',
     };
   }
   return {
-    text: 'text-rose-600 dark:text-rose-400',
-    dot: 'bg-rose-500',
+    text: 'text-destructive',
+    dot: 'bg-chart-5',
   };
 }
 
 export function eventTone(type: string | undefined, payload: Record<string, any> | undefined) {
-  if (type === 'answer') return payload?.correct ? 'bg-emerald-500' : 'bg-rose-500';
-  if (type === 'quiz_pass') return 'bg-amber-500';
-  if (type === 'quiz') return 'bg-sky-500';
+  if (type === 'answer') return payload?.correct ? 'bg-chart-2' : 'bg-chart-5';
+  if (type === 'quiz_pass') return 'bg-chart-3';
+  if (type === 'quiz') return 'bg-chart-4';
   return 'bg-slate-400';
 }

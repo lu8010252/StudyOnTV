@@ -1,0 +1,16 @@
+{
+  "runtimeVersion": "1.0.9",
+  "runtimeCode": 10,
+  "minHostApi": 1,
+  "maxHostApi": 1,
+  "notes": "- 修复独立家长端 App 远程控制模式下点击题库导入、备份恢复与题目配图选择文件无反应的问题，兼容现有家长端底座无需重装 APK",
+  "publishedAt": "2026-12-25T13:07:09.005Z",
+  "apk": {
+    "name": "StudyOnTV-ParentRuntime-v1.0.9.apk",
+    "url": "https://raw.githubusercontent.com/chadyi/StudyOnTV/3d23284e5ef470c3f304ddd3ab0caee28ab895a5/StudyOnTV-ParentRuntime-v1.0.9.apk",
+    "sha256": "7ce12692d1679f73916caeb3c820de0e042444daae6951372ad69cb192a7393c",
+    "size": 140037,
+    "pgyerUrl": "https://www.pgyer.com/SPR-android-t",
+    "pgyerAppKey": "288a0914f4bd39f2c094f1084c58c89e"
+  }
+}

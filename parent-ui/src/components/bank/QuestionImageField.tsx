@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import { useState, type RefObject } from 'react';
-import { ImagePlus, Link2, Upload, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { toast } from 'sonner';
 import { resolveMediaUrl } from '@/api';
 import { Button } from '@/components/ui/button';
@@ -54,7 +54,7 @@ export default function QuestionImageField({
     e.preventDefault();
     if (uploading) return;
     const list = Array.from(e.dataTransfer.files || []).filter(
-      f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name || ''),
+      f => f.type.startsWith('image/') || /\.(heic|heif|svg)$/i.test(f.name || ''),
     );
     if (list.length) onAddFiles(list);
   }
@@ -67,7 +67,7 @@ export default function QuestionImageField({
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept="image/*,.svg,image/svg+xml"
             multiple
             tabIndex={-1}
             className="sr-only"
@@ -83,7 +83,6 @@ export default function QuestionImageField({
             disabled={uploading || images.length >= maxImages}
             onClick={() => fileRef.current?.click()}
           >
-            <Upload className="size-3.5" />
             {uploading ? t('bank.t246') : t('bank.t247')}
           </Button>
           <Button
@@ -93,7 +92,7 @@ export default function QuestionImageField({
             disabled={images.length >= maxImages}
             onClick={() => setShowUrlInput(v => !v)}
           >
-            <Link2 className="size-3.5" />{t('bank.t248')}</Button>
+            {t('bank.t248')}</Button>
         </div>
       </div>
       {showUrlInput && (
@@ -101,7 +100,7 @@ export default function QuestionImageField({
           <Input
             value={urlInput}
             onChange={e => setUrlInput(e.target.value)}
-            placeholder="https://example.com/diagram.png"
+            placeholder="https://example.com/diagram.svg"
             onKeyDown={e => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -115,8 +114,10 @@ export default function QuestionImageField({
       {images.length > 0 ? (
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {images.map((src, i) => (
-            <div key={i} className="group relative overflow-hidden rounded-md border bg-muted/30">
-              <img src={resolveMediaUrl(src)} alt={t('bank.t249', { p1: i + 1 })} className="h-24 w-full object-contain p-1" />
+            <div key={i} className="group relative overflow-hidden rounded-lg border bg-card">
+              <div className="bg-white p-1.5 dark:bg-zinc-100">
+                <img src={resolveMediaUrl(src)} alt={t('bank.t249', { p1: i + 1 })} className="h-24 w-full object-contain" />
+              </div>
               <div className="flex items-center justify-between border-t bg-background/90 px-2 py-0.5 text-[11px] text-muted-foreground">
                 <span>{formatImageHint(src)}</span>
                 <button
@@ -137,7 +138,7 @@ export default function QuestionImageField({
           onClick={() => fileRef.current?.click()}
           className="mt-1 flex w-full items-center justify-center gap-2 rounded-md border border-dashed py-3 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
         >
-          <ImagePlus className="size-4" />{t('bank.t251')}</button>
+          {t('bank.t251')}</button>
       )}
     </UiField>
   );

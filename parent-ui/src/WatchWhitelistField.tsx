@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AppWindow, Plus, Search, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,6 +12,7 @@ import {
 import { FieldTitle } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { api } from './api';
+import { fuzzyTextMatch } from './panel-search-match';
 
 type AppItem = { package: string; name: string };
 
@@ -70,26 +71,34 @@ export default function WatchWhitelistField({
     !value.includes(trimmedSearch) &&
     !apps.some(app => app.package === trimmedSearch);
 
-  const choices = useMemo(
-    () =>
-      apps
-        .filter(app => !value.includes(app.package))
-        .filter(
-          app =>
-            !trimmedSearch ||
-            app.name.toLowerCase().includes(trimmedSearch.toLowerCase()) ||
-            app.package.toLowerCase().includes(trimmedSearch.toLowerCase()),
-        )
-        .slice(0, 300),
-    [apps, value, trimmedSearch],
-  );
+  const choices = useMemo(() => {
+    const list = apps.filter(app => !value.includes(app.package));
+    if (!trimmedSearch) return list.slice(0, 300);
+    return list
+      .map(app => ({
+        app,
+        score: Math.max(fuzzyTextMatch(trimmedSearch, app.name), fuzzyTextMatch(trimmedSearch, app.package)),
+      }))
+      .filter(item => item.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 300)
+      .map(item => item.app);
+  }, [apps, value, trimmedSearch]);
 
   return (
     <div className="w-full space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <FieldTitle>{title}</FieldTitle>
-        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
-          <Plus />{t('common.t012')}</Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setOpen(true);
+            void appsQuery.refetch();
+          }}
+        >
+          {t('common.t012')}</Button>
       </div>
       {warning}
       {value.length > 0 && (
@@ -99,7 +108,6 @@ export default function WatchWhitelistField({
               key={pkg}
               className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1.5 text-xs"
             >
-              <AppWindow className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="max-w-56 truncate" title={pkg}>
                 {nameOf(pkg)}
               </span>
@@ -143,7 +151,6 @@ export default function WatchWhitelistField({
                   }
                 }}
               >
-                <Plus className="size-4 shrink-0 text-primary" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{t('whitelist.t007')}{trimmedSearch}」</span>
                 </span>
@@ -167,10 +174,11 @@ export default function WatchWhitelistField({
                   if (add(app.package)) setOpen(false);
                 }}
               >
-                <AppWindow className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{app.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{app.package}</span>
+                  {app.name !== app.package && (
+                    <span className="block truncate text-xs text-muted-foreground">{app.package}</span>
+                  )}
                 </span>
                 <Plus className="size-4 shrink-0 text-muted-foreground" />
               </button>

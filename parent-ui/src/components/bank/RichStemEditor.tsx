@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import { useRef, useState } from 'react';
-import { Bold, Code, Eye, Highlighter, ImagePlus, Italic, List, Pencil, Sigma, Underline } from 'lucide-react';
+import { Bold, Code, Highlighter, Italic, List, Underline } from 'lucide-react';
 import { toast } from 'sonner';
 import { resolveMediaUrl } from '@/api';
 import { Button } from '@/components/ui/button';
@@ -169,7 +169,6 @@ export default function RichStemEditor({
               aria-label={t('bank.t363')}
               onClick={() => setShowLatexBar(v => !v)}
             >
-              <Sigma className="size-3.5" />
               LaTeX
             </Button>
             {onPickImages && (
@@ -182,7 +181,7 @@ export default function RichStemEditor({
                 title={t('bank.t364')}
                 onClick={onPickImages}
               >
-                <ImagePlus className="size-3.5" />{t('bank.t365')}</Button>
+                {t('bank.t365')}</Button>
             )}
           </>
         )}
@@ -193,7 +192,7 @@ export default function RichStemEditor({
           className="ms-auto h-7 gap-1 px-2 text-xs"
           onClick={() => setPreview(v => !v)}
         >
-          {preview ? <><Pencil className="size-3.5" />{t('bank.t178')}</> : <><Eye className="size-3.5" />{t('bank.t366')}</>}
+          {preview ? <>{t('bank.t178')}</> : <>{t('bank.t366')}</>}
         </Button>
       </div>
       {!preview && showLatexBar && (

@@ -2524,6 +2524,16 @@ components:
           type: string
           enum: [dark, light, system]
           description: 电视端默认 dark，移动端默认 system
+        learningColor:
+          type: string
+          enum: [green, teal, blue, violet, clay, honey, mono]
+          default: green
+          description: 学习页主色；mono 为黑白，浅色模式白底、深色模式黑底
+        learningStyle:
+          type: string
+          enum: [lines, split, cards, book]
+          default: lines
+          description: 学习页样式；lines 细线留白，split 左题右答，cards 彩底白卡，book 课本
         holidayMode:
           type: string
           enum: [sunday, normal]

@@ -1,10 +1,10 @@
 import { t } from '@/i18n';
-import {Button} from '@/components/ui/button';
-import {Input} from '@/components/ui/input';
-import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
-import {FieldDescription} from '@/components/ui/field';
-import {Plus,Trash2} from 'lucide-react';
-import {useEffect,useState,type ReactNode} from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FieldDescription } from '@/components/ui/field';
+import { Trash2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type {ExemptWindow,TimePoint} from './schema';
 
 const getDays=()=>[t('timepoints.t001'),t('timepoints.t002'),t('timepoints.t003'),t('timepoints.t004'),t('timepoints.t005'),t('timepoints.t006'),t('timepoints.t007')];
@@ -36,7 +36,7 @@ function DayPicker({value,onChange,label}:{value:number[];onChange:(value:number
  return <div className="flex flex-wrap gap-1" role="group" aria-label={label+t('timepoints.t010')}>
   {getDays().map((name,index)=>{
    const on=days.includes(index);
-   return <Button key={name} type="button" size="sm" variant={on?'default':'outline'} aria-pressed={on}
+   return <Button key={name} type="button" size="sm" variant={on?'selected':'outline'} aria-pressed={on}
     aria-label={label+t('timepoints.t011')+name} title={t('timepoints.t012')+name} className="size-8 px-0"
     onClick={()=>onChange(on?days.filter(v=>v!==index):[...days,index].sort((a,b)=>a-b))}>{name}</Button>;
   })}
@@ -70,7 +70,7 @@ function DailyMinutesInput({value,onChange,label}:{value:number|undefined;onChan
   setText(String(next));
   if(next!==value)onChange(next);
  };
- return <Input className="h-8 w-24 text-center" type="number" inputMode="numeric" min={1} max={480} aria-label={label} value={text}
+ return <Input className="w-24 text-center" type="number" inputMode="numeric" min={1} max={480} aria-label={label} value={text}
   onFocus={()=>setFocused(true)}
   onChange={e=>{
    const raw=e.target.value;
@@ -92,17 +92,17 @@ export default function TimePoints({points,exempt,onPoints,onExempt}:{
  const add=()=>onPoints([...list,{id:newId('tp_'),name:t('timepoints.t017'),days:[0,2,4],start:'19:00',end:'20:00',mode:'free' as const}]);
  const addExempt=()=>onExempt([...windows,{id:newId('ex_'),name:t('timepoints.t018'),days:[5,6],start:'21:30',end:'23:00'}]);
 
- return <div className="space-y-4 py-3">
+ return <div className="space-y-2.5 py-2.5">
   <div className="flex flex-wrap items-center justify-between gap-2">
-   <span className="text-sm font-medium">{t('rules.t055')}</span>
-   <Button type="button" size="sm" variant="outline" onClick={add} disabled={list.length>=50}><Plus/>{t('timepoints.t019')}</Button>
+   <span className="text-[15px] font-medium">{t('rules.t055')}</span>
+   <Button type="button" size="sm" variant="outline" onClick={add} disabled={list.length>=50}>{t('timepoints.t019')}</Button>
   </div>
 
   {list.length>0&&list.map((item,index)=><Row key={item.id||index} label={item.name||t('timepoints.t017')} onRemove={()=>onPoints(list.filter((_,i)=>i!==index))}>
     <div className="w-full space-y-3">
      <div className="flex flex-wrap items-end gap-3">
       <div className="min-w-36 flex-1 space-y-1"><span className="text-xs text-muted-foreground">{t('automation.t012')}</span>
-       <Input className="h-8" maxLength={20} placeholder={t('timepoints.t021')} aria-label={t('timepoints.t022')+(index+1)+t('timepoints.t023')} value={item.name} onChange={e=>update(index,{name:e.target.value})}/>
+       <Input maxLength={20} placeholder={t('timepoints.t021')} aria-label={t('timepoints.t022')+(index+1)+t('timepoints.t023')} value={item.name} onChange={e=>update(index,{name:e.target.value})}/>
       </div>
       <div className="space-y-1"><span className="text-xs text-muted-foreground">{t('timepoints.t024')}</span>
        <DayPicker value={item.days} onChange={days=>update(index,{days})} label={t('timepoints.t022')+(index+1)}/>
@@ -128,16 +128,16 @@ export default function TimePoints({points,exempt,onPoints,onExempt}:{
    </Row>)}
   {(list.length>0||windows.length>0)&&<FieldDescription className="text-xs">{t('timepoints.t033')}</FieldDescription>}
 
-  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4">
-   <span className="text-sm font-medium">{t('timepoints.t034')}</span>
-   <Button type="button" size="sm" variant="outline" onClick={addExempt} disabled={windows.length>=50}><Plus/>{t('timepoints.t035')}</Button>
+  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+   <span className="text-[15px] font-medium">{t('timepoints.t034')}</span>
+   <Button type="button" size="sm" variant="outline" onClick={addExempt} disabled={windows.length>=50}>{t('timepoints.t035')}</Button>
   </div>
 
   {windows.length>0&&windows.map((item,index)=><Row key={item.id||index} label={item.name||t('rules.t056')} onRemove={()=>onExempt(windows.filter((_,i)=>i!==index))}>
     <div className="w-full space-y-3">
      <div className="flex flex-wrap items-end gap-3">
       <div className="min-w-36 flex-1 space-y-1"><span className="text-xs text-muted-foreground">{t('automation.t012')}</span>
-       <Input className="h-8" maxLength={20} placeholder={t('timepoints.t037')} aria-label={t('timepoints.t038')+(index+1)+t('timepoints.t023')} value={item.name} onChange={e=>updateExempt(index,{name:e.target.value})}/>
+       <Input maxLength={20} placeholder={t('timepoints.t037')} aria-label={t('timepoints.t038')+(index+1)+t('timepoints.t023')} value={item.name} onChange={e=>updateExempt(index,{name:e.target.value})}/>
       </div>
       <div className="space-y-1"><span className="text-xs text-muted-foreground">{t('timepoints.t024')}</span>
        <DayPicker value={item.days} onChange={days=>updateExempt(index,{days})} label={t('timepoints.t038')+(index+1)}/>

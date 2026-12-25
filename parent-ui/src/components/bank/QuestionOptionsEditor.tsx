@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import { useRef } from 'react';
-import { Check, ImagePlus, Plus, X } from 'lucide-react';
+import { Check, ImagePlus, X } from 'lucide-react';
 import { resolveMediaUrl } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Field as UiField, FieldDescription, FieldGroup } from '@/components/ui/field';
@@ -44,7 +44,7 @@ export default function QuestionOptionsEditor({
       <input
         ref={optFileRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.svg,image/svg+xml"
         tabIndex={-1}
         className="sr-only"
         onChange={e => {
@@ -151,7 +151,7 @@ export default function QuestionOptionsEditor({
                   <img
                     src={resolveMediaUrl(optImg)}
                     alt={t('bank.t158', { p1: String.fromCharCode(65 + i) })}
-                    className="h-16 rounded border bg-muted/20 object-contain p-0.5"
+                    className="h-16 rounded-md border bg-white object-contain p-1 dark:bg-zinc-100"
                   />
                   <Button
                     type="button"
@@ -160,7 +160,7 @@ export default function QuestionOptionsEditor({
                     className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
                     onClick={() => onClearOptionImage(i)}
                   >
-                    <X className="size-3.5" />{t('bank.t329')}</Button>
+                    {t('bank.t329')}</Button>
                 </div>
               )}
             </div>
@@ -177,7 +177,7 @@ export default function QuestionOptionsEditor({
             onChangeField('optionImages', [...optionImages, '']);
           }}
         >
-          <Plus />{t('bank.t330')}</Button>
+          {t('bank.t330')}</Button>
       )}
     </Field>
   );

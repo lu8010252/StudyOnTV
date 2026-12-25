@@ -40,7 +40,8 @@ export function LanguageSelect({
         aria-label={t('settings.language.label')}
         className={compact ? 'h-8 w-auto gap-1.5 rounded-full px-2.5 text-xs' : 'w-44'}
       >
-        <Globe className="size-3.5 shrink-0 text-muted-foreground" />
+        {/* 登录页没有文字说明，看不懂当前语言的人靠地球图标找到它；设置里已有标题，不再重复 */}
+        {compact && <Globe className="size-3.5 shrink-0 text-muted-foreground" />}
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">

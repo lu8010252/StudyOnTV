@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Columns3, Paintbrush, RefreshCw, Rows3 } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -176,19 +176,19 @@ export default function WeekSchedule({
           <Button
             type="button"
             size="sm"
-            variant={isVertical ? 'secondary' : 'outline'}
+            variant={isVertical ? 'selected' : 'outline'}
             aria-pressed={isVertical}
             onClick={() => setLayoutOverride('vertical')}
           >
-            <Columns3 className="size-3.5" />{t('schedule.t017')}</Button>
+            {t('schedule.t017')}</Button>
           <Button
             type="button"
             size="sm"
-            variant={!isVertical ? 'secondary' : 'outline'}
+            variant={!isVertical ? 'selected' : 'outline'}
             aria-pressed={!isVertical}
             onClick={() => setLayoutOverride('horizontal')}
           >
-            <Rows3 className="size-3.5" />{t('schedule.t018')}</Button>
+            {t('schedule.t018')}</Button>
         </ToolbarGroup>
       </Toolbar>
 
@@ -205,11 +205,10 @@ export default function WeekSchedule({
         </div>
         {isVertical && (
           <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
-            <Paintbrush className="size-3.5 text-muted-foreground" />
             <span>{t('schedule.t023')}</span>
             <Switch
               aria-label={t('schedule.t024')}
-              className="w-8! shrink-0"
+              className="shrink-0"
               checked={dragPaint}
               onCheckedChange={checked => {
                 paint.current = null;
@@ -338,7 +337,7 @@ export default function WeekSchedule({
       <Field orientation="responsive" className="border-t border-border/60 pt-4">
         <FieldContent>
           <FieldTitle className="items-center">
-            <CalendarDays className="size-4 text-muted-foreground" />{t('schedule.t030')}</FieldTitle>
+            {t('schedule.t030')}</FieldTitle>
           <FieldDescription className="text-xs">
             {info?.count
               ? t('schedule.t031', { p1: info.year, p2: info.count, p3: info.source ? ' · ' + info.source : '' })
@@ -362,7 +361,7 @@ export default function WeekSchedule({
             disabled={busy}
             title={t('schedule.t034')}
           >
-            <RefreshCw className={busy ? 'animate-spin' : ''} />
+            {busy && <LoaderCircle className="animate-spin" />}
             {busy ? t('automation.t036') : t('schedule.t035')}
           </Button>
         </div>

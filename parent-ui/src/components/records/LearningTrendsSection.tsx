@@ -1,7 +1,8 @@
 import { t } from '@/i18n';
-import { CalendarClock, ChartColumn } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useState } from 'react';
+import { DayBars } from '@/components/ui/day-bars';
 import { FieldDescription } from '@/components/ui/field';
+import { GroupTitle } from '@/components/ui/list';
 import { toNumber } from './record-metrics';
 
 export type DailyPracticePoint = {
@@ -16,101 +17,59 @@ type Props = {
   forecast: any[];
 };
 
+const accuracyBar = (accuracy: number) =>
+  accuracy >= 85 ? 'bg-chart-2' : accuracy >= 60 ? 'bg-chart-3' : 'bg-chart-5';
+
 export default function LearningTrendsSection({ daily14, forecast }: Props) {
-  const dailyMaxAnswered = Math.max(10, ...daily14.map(d => d.answered));
-  const forecastMax = Math.max(5, ...forecast.map(f => toNumber(f?.dueCount ?? f?.due ?? f?.count)));
+  const days = daily14.slice(-14);
+  const [selected, setSelected] = useState<number | null>(null);
+  // 默认读最近一天，图上方始终有一句话说明，不必先点柱子才看得懂
+  const activeIndex = selected !== null && selected < days.length ? selected : days.length - 1;
+  const active = days[activeIndex];
+  const describe = (day: DailyPracticePoint) =>
+    t('records.t052', { p1: day.label, p2: day.answered, p3: day.accuracy });
+  const upcoming = forecast.slice(0, 7).map((item: any, index: number) => {
+    const value = Math.max(0, toNumber(item?.dueCount ?? item?.due ?? item?.count));
+    const label = String(item?.label || item?.date || t('records.t056', { p1: index })).replace(/^\d{4}-/, '');
+    return {
+      label: index === 0 ? t('records.t058') : label,
+      value,
+      title: t('records.t057', { p1: label, p2: value }),
+    };
+  });
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card className="gap-0 overflow-hidden rounded-2xl border-0 py-0 shadow-none dark:border lg:col-span-2">
-        <CardHeader className="border-b border-border/70 px-4 py-3 sm:px-5">
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <ChartColumn className="size-4 text-muted-foreground" />{t('records.t050')}</CardTitle>
-        </CardHeader>
-        <CardContent className="px-4 pb-5 pt-5 sm:px-5">
-          {daily14.length === 0 ? (
-            <FieldDescription className="py-14 text-center">{t('records.t051')}</FieldDescription>
-          ) : (
-            <div className="flex h-52 items-end justify-between gap-1.5 pb-6 pt-4">
-              {daily14.slice(-14).map((d, i) => {
-                const barColor =
-                  d.answered === 0
-                    ? 'bg-muted-foreground/25'
-                    : d.accuracy >= 85
-                      ? 'bg-emerald-500'
-                      : d.accuracy >= 60
-                        ? 'bg-amber-500'
-                        : 'bg-rose-500';
-                return (
-                  <div
-                    key={`${d.label}-${i}`}
-                    className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end"
-                    title={t('records.t052', { p1: d.label, p2: d.answered, p3: d.accuracy })}
-                  >
-                    <div className="pointer-events-none absolute -top-6 z-20 hidden whitespace-nowrap rounded border bg-popover px-1.5 py-0.5 text-[10px] text-popover-foreground shadow-sm group-hover:block">
-                      {d.answered}{t('records.t053')} {d.accuracy}%
-                    </div>
-                    <div className="flex w-full max-w-6 flex-1 items-end overflow-hidden rounded-t bg-muted/50">
-                      <span
-                        className={`block w-full rounded-t transition-[height] duration-300 ${barColor}`}
-                        style={{
-                          height: `${(d.answered / dailyMaxAnswered) * 100}%`,
-                          minHeight: d.answered > 0 ? 5 : 2,
-                        }}
-                      />
-                    </div>
-                    <span className="absolute -bottom-6 truncate text-[10px] tabular-nums text-muted-foreground">
-                      {d.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+    <div className="grid gap-5 lg:grid-cols-2">
+      <section className="surface min-w-0 p-5 sm:p-6">
+        <GroupTitle>{t('records.t050')}</GroupTitle>
+        {active ? (
+          <>
+            <p className="mt-1 text-[13px] tabular-nums text-muted-foreground" aria-live="polite">{describe(active)}</p>
+            <DayBars
+              className="mt-4"
+              highlight={activeIndex}
+              onSelect={setSelected}
+              bars={days.map(day => ({
+                label: day.label,
+                value: day.answered,
+                title: describe(day),
+                tone: accuracyBar(day.accuracy),
+              }))}
+            />
+          </>
+        ) : (
+          <FieldDescription className="py-14 text-center">{t('records.t051')}</FieldDescription>
+        )}
+      </section>
 
-      <Card className="gap-0 overflow-hidden rounded-2xl border-0 py-0 shadow-none dark:border">
-        <CardHeader className="border-b border-border/70 px-4 py-3 sm:px-5">
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <CalendarClock className="size-4 text-muted-foreground" />{t('records.t054')}</CardTitle>
-        </CardHeader>
-        <CardContent className="px-4 pb-5 pt-5 sm:px-5">
-          {forecast.length === 0 ? (
-            <FieldDescription className="py-14 text-center">{t('records.t055')}</FieldDescription>
-          ) : (
-            <div className="flex h-52 items-end justify-around gap-2 pb-6 pt-4">
-              {forecast.slice(0, 7).map((f: any, i: number) => {
-                const count = Math.max(0, toNumber(f?.dueCount ?? f?.due ?? f?.count));
-                const label = String(f?.label || f?.date || t('records.t056', { p1: i })).replace(/^\d{4}-/, '');
-                return (
-                  <div
-                    key={`${label}-${i}`}
-                    className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end"
-                    title={t('records.t057', { p1: label, p2: count })}
-                  >
-                    <span className="mb-1 text-[10px] tabular-nums text-muted-foreground">
-                      {count > 0 ? count : ''}
-                    </span>
-                    <div className="flex w-full max-w-6 flex-1 items-end overflow-hidden rounded-t bg-muted/50">
-                      <span
-                        className="block w-full rounded-t bg-sky-500 transition-[height] duration-300"
-                        style={{
-                          height: `${(count / forecastMax) * 100}%`,
-                          minHeight: count > 0 ? 5 : 2,
-                        }}
-                      />
-                    </div>
-                    <span className="absolute -bottom-6 whitespace-nowrap text-[10px] text-muted-foreground">
-                      {i === 0 ? t('records.t058') : label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <section className="surface min-w-0 p-5 sm:p-6">
+        <GroupTitle>{t('records.t054')}</GroupTitle>
+        {upcoming.length ? (
+          <DayBars className="mt-4 lg:mt-10" highlight={0} bars={upcoming} />
+        ) : (
+          <FieldDescription className="py-14 text-center">{t('records.t055')}</FieldDescription>
+        )}
+      </section>
     </div>
   );
 }

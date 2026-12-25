@@ -1,9 +1,10 @@
 import { t } from '@/i18n';
-import {cloneElement,isValidElement,useEffect,useId,useRef} from 'react';
-import {Input} from '@/components/ui/input';
-import {Textarea} from '@/components/ui/textarea';
-import {Field as UiField,FieldLabel} from '@/components/ui/field';
-import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
+import { exportFile, type ExportFileResult } from '@/lib/file-export';
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef } from 'react';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Field as UiField, FieldLabel } from '@/components/ui/field';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const VALID_MEDIA_RE=/^(\/api\/media\/|https?:\/\/|data:image\/)/;
 
@@ -53,10 +54,9 @@ export function answerOf(q:any){
  return typeof q.k==='number'&&q.k>=0&&q.k<a.length?fmtOpt(q.k):(a[q.k]||'');
 }
 
-export function download(data:any,name:string){
- const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
- const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(url),3000);
+export async function download(data:any,name:string):Promise<ExportFileResult>{
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ return exportFile({filename:name,mimeType:'application/json',blob});
 }
 
 export const labels:{[key:string]:string}={get single() { return t('automation.t001'); },get multiple() { return t('automation.t002'); },get boolean() { return t('automation.t003'); },get text() { return t('automation.t004'); },get subjective() { return t('automation.t005'); }};
@@ -75,7 +75,7 @@ export function Count({value,suffix,className=''}:{value:number|string,suffix:st
 }
 
 export function FilterSelect({label,value,onChange,options}:{label:string,value:string,onChange:(value:string)=>void,options:[string,string][]}){
- return <Select value={value} onValueChange={onChange}><SelectTrigger size="sm" aria-label={label} className="w-full min-w-0 px-1.5"><SelectValue>{options.find(([optionValue])=>optionValue===value)?.[1]||t('common.t018')}</SelectValue></SelectTrigger><SelectContent>{options.map(([optionValue,optionLabel])=><SelectItem key={optionValue} value={optionValue}>{optionLabel}</SelectItem>)}</SelectContent></Select>;
+ return <Select value={value} onValueChange={onChange}><SelectTrigger size="sm" aria-label={label} className="w-full min-w-0"><SelectValue>{options.find(([optionValue])=>optionValue===value)?.[1]||t('common.t018')}</SelectValue></SelectTrigger><SelectContent>{options.map(([optionValue,optionLabel])=><SelectItem key={optionValue} value={optionValue}>{optionLabel}</SelectItem>)}</SelectContent></Select>;
 }
 
 export function ChoiceSelect({value,onChange,options,label,id}:{value:string,onChange:(value:string)=>void,options:[string,string][],label:string,id?:string}){
@@ -95,6 +95,6 @@ export function Field({label,children}:{label:string,children:any}){
   }
   return child;
  };
- const content=Array.isArray(children)?children.map(link):link(children);
+ const content=Children.map(children,link);
  return <UiField><FieldLabel htmlFor={target}>{label}</FieldLabel>{content}</UiField>;
 }

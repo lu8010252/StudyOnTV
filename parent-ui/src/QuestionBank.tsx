@@ -1,25 +1,19 @@
 import { t } from '@/i18n';
-import { lazy, Suspense, useEffect, useReducer, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { InlineConfirmBar } from '@/components/ui/inline-confirm';
 import { api } from './api';
+import { consumeOpenBankMarket } from './components/remote/TodayTodoList';
 import { loadViewPref, saveViewPref, useViewPref } from './lib/view-prefs';
-import BankAutomationPanel from './BankAutomationPanel';
 import {
   activeFilterCount,
   buildQuery,
   defaultFilter,
   filterReducer,
   hasFilters,
+  normalizeFilter,
   PAGE_SIZE,
   type Filter,
 } from './components/bank/filters';
@@ -27,11 +21,9 @@ import BankActionsBar from './components/bank/BankActionsBar';
 import QuestionFilters from './components/bank/QuestionFilters';
 import QuestionList from './components/bank/QuestionList';
 import QuestionDetailSheet from './components/bank/QuestionDetailSheet';
-import QuestionFormDialog from './components/bank/QuestionFormDialog';
-import QuestionImportDialog from './components/bank/QuestionImportDialog';
-const BankMarketDialog = lazy(() => import('./components/bank/BankMarketDialog'));
-const AiGenerateDialog = lazy(() => import('./components/bank/AiGenerateDialog'));
-import { answerOf, blank, download, MathText, questionImages } from './components/bank/shared';
+import { useBankMutations } from './components/bank/useBankMutations';
+import BankEntryDialogs from './components/study/BankEntryDialogs';
+import { answerOf, blank, MathText, questionImages } from './components/bank/shared';
 
 // GradingPage 等页面仍在从这里取这两个工具
 export { answerOf, MathText };
@@ -40,16 +32,28 @@ export { answerOf, MathText };
  * 题库管理页。题目多的时候（几千到几万道）不再一次性拉全量：
  * 搜索、筛选、排序、分页都交给设备端 SQL，一次只取一页，浏览器里不再对全库做 filter。
  */
-export default function QuestionBank({ sessionId, activeChild, answerRevision }: {
+export default function QuestionBank({
+  sessionId,
+  activeChild,
+  answerRevision,
+  lockedBank,
+  onBackToBanks,
+  multiChild,
+}: {
   sessionId: number;
   activeChild?: string;
   answerRevision?: string;
+  lockedBank?: string | null;
+  onBackToBanks?: () => void;
+  multiChild?: boolean;
 }) {
-  const client = useQueryClient();
   const [filter, dispatch] = useReducer(
     filterReducer,
     defaultFilter,
-    () => loadViewPref('bank.filter', defaultFilter),
+    () => {
+      const saved = normalizeFilter(loadViewPref('bank.filter', defaultFilter));
+      return lockedBank === undefined ? saved : { ...saved, bank: lockedBank || 'all' };
+    },
   );
   const [page, setPage] = useViewPref<number>(
     'bank.page',
@@ -63,14 +67,20 @@ export default function QuestionBank({ sessionId, activeChild, answerRevision }:
   const [drawer, setDrawer] = useState<string | null>(null);
   const [form, setForm] = useState<any>(null);
   const [importing, setImporting] = useState(false);
-  const [marketOpen, setMarketOpen] = useState(false);
+  const [marketOpen, setMarketOpen] = useState(() => consumeOpenBankMarket());
   const [aiOpen, setAiOpen] = useState(false);
-  const [remove, setRemove] = useState<any>(null);
-  const [exporting, setExporting] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'clear' | 'bulkDelete' | null>(null);
 
   useEffect(() => {
     saveViewPref('bank.filter', filter);
   }, [filter]);
+
+  useEffect(() => {
+    if (lockedBank === undefined) return;
+    dispatch({ type: 'set', key: 'bank', value: lockedBank || 'all' });
+    setPage(0);
+    setSelected([]);
+  }, [lockedBank]);
 
   // 输入框即时响应，请求防抖 300ms：仅在搜索词真正改动时重置页码，刷新恢复时不归零
   useEffect(() => {
@@ -115,17 +125,17 @@ export default function QuestionBank({ sessionId, activeChild, answerRevision }:
       setPage(0);
       setSelected([]);
       setDrawer(null);
-      setRemove(null);
+      setConfirmAction(null);
     }
   }, [responseChild, childChanged]);
 
   useEffect(() => {
     setSelected([]);
-    setRemove(null);
+    setConfirmAction(null);
   }, [activeChild, statusRevision]);
 
   const metaQuery = useQuery({
-    queryKey: ['bank-meta', sessionId],
+    queryKey: ['bank-meta', sessionId, activeChild],
     queryFn: () => api('/api/questions/meta'),
     staleTime: 30000,
   });
@@ -137,26 +147,28 @@ export default function QuestionBank({ sessionId, activeChild, answerRevision }:
 
   // 删到最后一页空了（或者筛选后页数变少）要退回上一页，别停在空白页
   useEffect(() => {
-    if (pageData && !query.isPlaceholderData && !childChanged && page >= pages) setPage(pages - 1);
+    if (pageData && !query.isPlaceholderData && !childChanged && page >= pages) goPage(pages - 1);
   }, [page, pages, pageData, query.isPlaceholderData, childChanged]);
   // 题目被删掉 / 当前页刷新后不在列表里，详情抽屉要自己关掉
   useEffect(() => {
     if (pageData && drawer && !items.some((q: any) => q.id === drawer)) setDrawer(null);
   }, [pageData, items, drawer]);
 
-  function invalidate() {
-    client.invalidateQueries({ queryKey: ['bank'] });
-    client.invalidateQueries({ queryKey: ['bank-meta'] });
-  }
-  function change(key: keyof Filter, value: string | boolean) {
-    dispatch({ type: 'set', key, value });
-    setPage(0);
-    if (key === 'answerStatus') setSelected([]);
+  function goPage(next: number) { setPage(next); setSelected([]); setConfirmAction(null); }
+  function change(key: keyof Filter, value: string) { dispatch({ type: 'set', key, value }); goPage(0); }
+  function flushSearch(raw: string) {
+    lastSearchInput.current = raw;
+    setSearch(raw.trim());
+    goPage(0);
   }
   function reset() {
     dispatch({ type: 'reset' });
-    setPage(0);
-    setSelected([]);
+    lastSearchInput.current = '';
+    setSearch('');
+    if (typeof lockedBank === 'string' && lockedBank) {
+      dispatch({ type: 'set', key: 'bank', value: lockedBank });
+    }
+    goPage(0);
   }
   function startEdit(q?: any, copy = false) {
     setDrawer(null);
@@ -194,105 +206,90 @@ export default function QuestionBank({ sessionId, activeChild, answerRevision }:
   const toggle = (id: string) =>
     setSelected(list => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]));
 
-  const bulkDelete = useMutation({
-    mutationFn: (ids: string[]) => api('/api/questions/delete' + mutationScope, 'POST', { ids }),
-    onSuccess: (r: any) => {
-      setSelected([]);
-      invalidate();
-      toast.success(t('bank.t372', { p1: r.deleted }));
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
-  const bulkPause = useMutation({
-    mutationFn: ({ ids, enabled }: { ids: string[]; enabled: boolean }) =>
-      api('/api/questions/pause' + mutationScope, 'POST', { ids, enabled }),
-    onSuccess: (r: any, { enabled }) => {
-      setSelected([]);
-      invalidate();
-      toast.success(enabled ? t('bank.t373', { p1: r.updated }) : t('bank.t374', { p1: r.updated }));
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
-  const deleting = useMutation({
-    mutationFn: (id: string) => api('/api/questions/' + encodeURIComponent(id) + mutationScope, 'DELETE'),
-    onSuccess: () => {
-      setRemove(null);
-      setDrawer(null);
-      invalidate();
-      toast.success(t('children.t015'));
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
-  const deleteBank = useMutation({
-    mutationFn: (bank: string) => api('/api/questions/bank', 'DELETE', { bank, confirm: true }),
-    onSuccess: (r: any) => {
-      setSelected([]);
-      setDrawer(null);
-      dispatch({ type: 'set', key: 'bank', value: 'all' });
-      setPage(0);
-      invalidate();
-      toast.success(t('bank.t375', { p1: r.deleted }));
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
-  const clearBank = useMutation({
-    mutationFn: () => api('/api/questions/clear', 'POST', { confirm: true }),
-    onSuccess: (r: any) => {
-      setSelected([]);
-      setDrawer(null);
-      invalidate();
-      toast.success(t('bank.t376', { p1: r.deleted }));
-    },
-    onError: (e: any) => toast.error(e.message),
+  const {
+    exporting,
+    exportBank,
+    bulkDelete,
+    bulkPause,
+    restoreAllPaused,
+    deleting,
+    deleteBank,
+    clearBank,
+  } = useBankMutations({
+    filter,
+    search,
+    mutationScope,
+    lockedBank,
+    dispatch,
+    goPage,
+    reset,
+    onBackToBanks,
+    setSelected,
+    setDrawer,
+    setConfirmAction,
   });
 
-  // 导出要的就是整份题库（含暂停题与内联本地配图）：单独请求全量，日常翻页仍然只取一页
-  async function exportBank() {
-    if (exporting) return;
-    setExporting(true);
-    try {
-      const result = await api(
-        '/api/questions?all=1&limit=50000&inlineMedia=1',
-        'GET',
-        undefined,
-        60000,
-      );
-      const exported = (result.items || []).map((q: any) => {
-        const item: any = { ...q };
-        const imgs = questionImages(q);
-        if (imgs.length) {
-          item.images = imgs;
-          item.image = imgs[0];
-        }
-        if (Array.isArray(q.optionImages) && q.optionImages.some(Boolean)) {
-          item.optionImages = q.optionImages;
-        }
-        item.enabled = q.enabled !== false;
-        return item;
-      });
-      download({ version: 2, items: exported }, 'studyontv-bank.json');
-    } catch (e: any) {
-      toast.error(e.message || t('bank.t377'));
-    } finally {
-      setExporting(false);
+  const filterForBadge = lockedBank ? { ...filter, bank: 'all' } : filter;
+  const activeBankTitle = lockedBank || (filter.bank !== 'all' ? filter.bank : t('v4.studyAllBanks'));
+  const scopedPausedCount = (() => {
+    if (filter.bank !== 'all' && meta.bankStats?.[filter.bank]) {
+      const s = meta.bankStats[filter.bank];
+      return Math.max(0, Number(s.total || 0) - Number(s.enabled || 0));
     }
+    return Number(meta.paused || 0);
+  })();
+
+  function togglePausedOnly() {
+    if (filter.status === 'paused') {
+      change('status', 'enabled');
+      return;
+    }
+    if (scopedPausedCount === 0 && Number(meta.paused || 0) > 0 && filter.bank !== 'all') {
+      dispatch({ type: 'patch', patch: { bank: 'all', status: 'paused' } });
+      goPage(0);
+      return;
+    }
+    change('status', 'paused');
   }
 
   return (
     <>
+      {onBackToBanks && (
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ms-2 h-8 gap-1 px-2 text-sm text-muted-foreground hover:text-foreground"
+            onClick={onBackToBanks}
+          >
+            <span>{t('v4.studyBackToBanks')}</span>
+          </Button>
+          <span className="truncate text-sm font-medium text-foreground">{activeBankTitle}</span>
+        </div>
+      )}
+
+      {multiChild && (
+        <p className="mb-3 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+          <Info className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('v4.studySharedBankHint')}</span>
+        </p>
+      )}
+
       <QuestionFilters
         filter={filter}
         onChange={change}
+        onSearchNow={flushSearch}
         onReset={reset}
         meta={meta}
-        activeCount={activeFilterCount(filter)}
+        activeCount={activeFilterCount(filterForBadge)}
         actions={
           <BankActionsBar
             selectedCount={selected.length}
             totalCount={meta.total}
             loading={loading}
             exporting={exporting}
-            bulkPausePending={bulkPause.isPending}
+            bulkPausePending={bulkPause.isPending || restoreAllPaused.isPending}
             bulkDeletePending={bulkDelete.isPending}
             clearBankPending={clearBank.isPending}
             onCreate={() => startEdit()}
@@ -301,13 +298,22 @@ export default function QuestionBank({ sessionId, activeChild, answerRevision }:
             onOpenAi={() => setAiOpen(true)}
             onExport={exportBank}
             onPauseSelected={() => bulkPause.mutate({ ids: selected, enabled: false })}
-            onDeleteSelected={() => bulkDelete.mutate(selected)}
-            onClearBank={() => clearBank.mutate()}
+            onDeleteSelected={() => setConfirmAction('bulkDelete')}
+            onClearBank={() => setConfirmAction('clear')}
           />
         }
       />
 
-      <BankAutomationPanel sessionId={sessionId} />
+      {(confirmAction === 'clear' || (confirmAction === 'bulkDelete' && selected.length > 0)) && (
+        <InlineConfirmBar
+          className="mt-3"
+          message={confirmAction === 'clear' ? t('bank.t106') : t('bank.t287', { p1: selected.length })}
+          confirmLabel={confirmAction === 'clear' ? t('extra.t009') : t('bank.t179')}
+          pending={confirmAction === 'clear' ? clearBank.isPending : bulkDelete.isPending}
+          onConfirm={() => (confirmAction === 'clear' ? clearBank.mutate() : bulkDelete.mutate(selected))}
+          onCancel={() => setConfirmAction(null)}
+        />
+      )}
 
       <QuestionList
         items={items}
@@ -315,31 +321,27 @@ export default function QuestionBank({ sessionId, activeChild, answerRevision }:
         page={page}
         pages={pages}
         loading={loading}
-        hasFilters={hasFilters(filter)}
+        hasFilters={hasFilters(filterForBadge)}
         selected={selected}
-        pausedCount={meta.paused}
-        showAll={filter.showAll}
+        pausedCount={scopedPausedCount}
+        totalPausedCount={Number(meta.paused || 0)}
+        status={filter.status}
         bankFilter={filter.bank}
+        bankLocked={typeof lockedBank === 'string' && !!lockedBank}
         banks={meta.banks}
-        bulkPending={bulkDelete.isPending || bulkPause.isPending}
+        bulkPending={bulkDelete.isPending || bulkPause.isPending || restoreAllPaused.isPending}
         deleteBankPending={deleteBank.isPending}
-        onPage={setPage}
+        onPage={goPage}
         onToggle={toggle}
-        onToggleShowAll={() => change('showAll', !filter.showAll)}
+        onTogglePausedOnly={togglePausedOnly}
+        onRestoreAllPaused={() => restoreAllPaused.mutate()}
         onBank={bank => change('bank', bank)}
         onToggleEnabled={(id, enabled) => bulkPause.mutate({ ids: [id], enabled })}
-        onSelectPage={() => setSelected(list => [...new Set([...list, ...items.map((q: any) => q.id)])])}
-        onSelectAll={checked =>
-          setSelected(list =>
-            checked
-              ? [...new Set([...list, ...items.map((q: any) => q.id)])]
-              : list.filter(id => !items.some((q: any) => q.id === id)),
-          )
-        }
+        onSelectPage={() => setSelected(items.map((q: any) => q.id))}
+        onSelectAll={checked => setSelected(checked ? items.map((q: any) => q.id) : [])}
         onClearSelection={() => setSelected([])}
         onOpen={setDrawer}
         onEdit={startEdit}
-        onRemove={setRemove}
         onDeleteBank={bank => deleteBank.mutate(bank)}
         onBulkPause={enabled => bulkPause.mutate({ ids: selected, enabled })}
         onBulkDelete={() => bulkDelete.mutate(selected)}
@@ -354,69 +356,29 @@ export default function QuestionBank({ sessionId, activeChild, answerRevision }:
         current={current}
         items={items}
         togglePending={bulkPause.isPending}
+        deletePending={deleting.isPending}
         onNavigate={setDrawer}
         onClose={() => setDrawer(null)}
         onEdit={startEdit}
         onCopy={q => startEdit(q, true)}
         onToggleEnabled={q => bulkPause.mutate({ ids: [q.id], enabled: q.enabled === false })}
-        onRemove={setRemove}
+        onRemove={q => deleting.mutate(q.id)}
       />
 
-      {form && (
-        <QuestionFormDialog
-          initial={form}
-          meta={meta}
-          onClose={() => setForm(null)}
-          onSaved={message => {
-            setForm(null);
-            toast.success(message);
-          }}
-        />
-      )}
-
-      {importing && (
-        <QuestionImportDialog
-          open={importing}
-          onOpenChange={setImporting}
-          meta={meta}
-          onImported={message => toast.success(message)}
-        />
-      )}
-
-      {marketOpen && (
-        <Suspense fallback={null}>
-          <BankMarketDialog open={marketOpen} onOpenChange={setMarketOpen} sessionId={sessionId} />
-        </Suspense>
-      )}
-
-      {aiOpen && (
-        <Suspense fallback={null}>
-          <AiGenerateDialog
-            open={aiOpen}
-            onOpenChange={setAiOpen}
-            sessionId={sessionId}
-            onOpenImport={() => setImporting(true)}
-          />
-        </Suspense>
-      )}
-
-      <Dialog
-        open={!!remove && !!pageData && !childChanged}
-        onOpenChange={v => {
-          if (!v) setRemove(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('bank.t378')}</DialogTitle>
-            <DialogDescription>{remove?.q}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRemove(null)}>{t('common.t001')}</Button>
-            <Button variant="destructive" disabled={deleting.isPending} onClick={() => deleting.mutate(remove.id)}>{t('bank.t179')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <BankEntryDialogs
+        sessionId={sessionId}
+        meta={meta}
+        defaultBank={filter.bank === 'all' ? '默认题库' : filter.bank}
+        form={form}
+        importing={importing}
+        marketOpen={marketOpen}
+        aiOpen={aiOpen}
+        aiPreset={filter.bank === 'all' ? undefined : { bank: filter.bank }}
+        onCloseForm={() => setForm(null)}
+        onImportingChange={setImporting}
+        onMarketOpenChange={setMarketOpen}
+        onAiOpenChange={setAiOpen}
+      />
     </>
   );
 }

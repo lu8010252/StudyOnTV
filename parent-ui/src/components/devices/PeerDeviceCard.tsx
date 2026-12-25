@@ -1,20 +1,5 @@
 import { t } from '@/i18n';
-import {
-  ArrowLeftRight,
-  Bookmark,
-  BookmarkCheck,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  KeyRound,
-  LoaderCircle,
-  Radar,
-  Smartphone,
-  Trash2,
-  Tv,
-  Wifi,
-  WifiOff,
-} from 'lucide-react';
+import { Bookmark, BookmarkCheck, ExternalLink, Eye, EyeOff, LoaderCircle, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -75,28 +60,28 @@ export default function PeerDeviceCard({
                 {peer.name}
               </label>
               {typeof peer.isTv === 'boolean' && (
-                <Badge variant="outline" className="text-[11px]">
+                <Badge variant="outline" className="text-2xs">
                   {peer.isTv ? (
                     <>
-                      <Tv className="mr-1 size-3" />{t('devices.t033')}</>
+                      {t('devices.t033')}</>
                   ) : (
                     <>
-                      <Smartphone className="mr-1 size-3" />{t('devices.t034')}</>
+                      {t('devices.t034')}</>
                   )}
                 </Badge>
               )}
               {peer.online ? (
                 <Badge
                   variant="secondary"
-                  className="bg-emerald-50 text-[11px] text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
+                  className="bg-status-success/10 text-2xs text-status-success"
                 >
-                  <Wifi className="mr-1 size-3" />{t('devices.t035')}</Badge>
+                  {t('devices.t035')}</Badge>
               ) : (
-                <Badge variant="secondary" className="text-[11px] text-muted-foreground">
-                  <WifiOff className="mr-1 size-3" />{t('devices.t036')}</Badge>
+                <Badge variant="secondary" className="text-2xs text-muted-foreground">
+                  {t('devices.t036')}</Badge>
               )}
               {peer.saved && (
-                <Badge variant="outline" className="text-[11px] text-muted-foreground">{t('devices.t037')}</Badge>
+                <Badge variant="outline" className="text-2xs text-muted-foreground">{t('devices.t037')}</Badge>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -111,10 +96,7 @@ export default function PeerDeviceCard({
           <div className="rounded-md border bg-muted/30 p-2.5">
             <Field>
               <FieldLabel htmlFor={`pwd-${peer.host}`} className="text-xs">{t('devices.t039')}</FieldLabel>
-              <InputGroup className="h-8 bg-background">
-                <InputGroupAddon>
-                  <KeyRound className="size-3.5" />
-                </InputGroupAddon>
+              <InputGroup>
                 <InputGroupInput
                   id={`pwd-${peer.host}`}
                   type={pwdVisible ? 'text' : 'password'}
@@ -139,7 +121,7 @@ export default function PeerDeviceCard({
 
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           <Button size="sm" variant="default" className="h-8" onClick={() => onSwitchHost(peer.host, peer.name)}>
-            <ArrowLeftRight className="size-3.5" />{t('devices.t041')}</Button>
+            {t('devices.t041')}</Button>
           <Button
             size="sm"
             variant="outline"
@@ -155,7 +137,7 @@ export default function PeerDeviceCard({
               className="h-8 text-xs text-muted-foreground"
               onClick={() => onExpandCustomPwd(peer.host)}
             >
-              <KeyRound className="size-3.5" />{t('devices.t028')}</Button>
+              {t('devices.t028')}</Button>
           )}
           {!peer.online && (
             <Button
@@ -165,7 +147,7 @@ export default function PeerDeviceCard({
               disabled={probing}
               onClick={() => onReprobe(peer)}
             >
-              {probing ? <LoaderCircle className="size-3.5 animate-spin" /> : <Radar className="size-3.5" />}{t('devices.t044')}</Button>
+              {probing ? <LoaderCircle className="size-3.5 animate-spin" /> : null}{t('devices.t044')}</Button>
           )}
           <div className="ms-auto flex items-center gap-1">
             {peer.discovered ? (
