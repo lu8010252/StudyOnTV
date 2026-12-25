@@ -106,35 +106,117 @@ class UpdaterTest {
     }
 
     @Test
-    fun restoredInstallingSnapshotBecomesVisibleErrorOnlyWhenTargetIsStillNewer() {
+    fun restoredInstallingSnapshotRespectsHandoffGraceAndWaitingUserConfirmWindow() {
         val t0 = 5_000_000L
         val installing = Updater.InstallSnapshot(
             state = "installing",
             progress = 100,
             message = "请在设备屏幕上确认安装",
-            version = "0.5.19",
+            version = "0.6.2",
             updatedAtMs = t0
         )
 
-        // Process restarted while still on the old version: surface it as a retryable error instead of idle
-        val restored = InstallStateStore.reconcile(installing, "0.5.16", t0 + 10_000L)
-        assertEquals("error", restored?.state)
-        assertEquals("0.5.19", restored?.version)
-        assertTrue(restored!!.message.contains("上次安装未完成"))
-        assertTrue(restored.message.contains("0.5.19"))
+        // #225：刚 commit 就被小米/澎湃 ROM 强停重启（3 分钟交接宽限内）不能误报「上次安装未完成」
+        val withinGrace = InstallStateStore.reconcile(installing, "0.5.20", t0 + 10_000L)
+        assertEquals("installing", withinGrace?.state)
+        assertEquals("0.6.2", withinGrace?.version)
+        assertEquals(t0, withinGrace?.updatedAtMs)
+
+        // 等待用户确认中（waitingUser=true）使用 15 分钟窗口，进程重启后仍保持 installing
+        val waiting = installing.copy(waitingUser = true)
+        val restoredWaiting = InstallStateStore.reconcile(waiting, "0.5.20", t0 + Updater.CONFIRM_TTL_MS - 1_000L)
+        assertEquals("installing", restoredWaiting?.state)
+        assertTrue(restoredWaiting?.waitingUser == true)
+        assertTrue(restoredWaiting!!.message.contains("继续更新"))
+
+        // 即使 waitingUser 未落盘，但系统 PackageInstaller 仍有本应用活跃会话，也保持等待确认
+        val restoredBySession = InstallStateStore.reconcile(
+            installing,
+            "0.5.20",
+            t0 + Updater.HANDOFF_RESTORE_GRACE_MS + 60_000L,
+            hasActiveSession = true
+        )
+        assertEquals("installing", restoredBySession?.state)
+        assertTrue(restoredBySession?.waitingUser == true)
+
+        // 超过 3 分钟宽限且无活跃会话、无 waitingUser：转成可重试 error
+        val expiredGrace = InstallStateStore.reconcile(installing, "0.5.20", t0 + Updater.HANDOFF_RESTORE_GRACE_MS + 1_000L)
+        assertEquals("error", expiredGrace?.state)
+        assertEquals("0.6.2", expiredGrace?.version)
+        assertTrue(expiredGrace!!.message.contains("上次安装未完成"))
+        assertTrue(expiredGrace.message.contains("0.6.2"))
+
+        // 超过 15 分钟确认超时：即使 waitingUser=true 也转为可重试 error
+        val expiredConfirm = InstallStateStore.reconcile(waiting, "0.5.20", t0 + Updater.CONFIRM_TTL_MS + 1_000L)
+        assertEquals("error", expiredConfirm?.state)
+        assertFalse(expiredConfirm?.waitingUser == true)
 
         // Install actually succeeded: current version already caught up, so the stale snapshot must be dropped
-        assertNull(InstallStateStore.reconcile(installing, "0.5.19", t0 + 10_000L))
-        assertNull(InstallStateStore.reconcile(installing, "0.5.20", t0 + 10_000L))
+        assertNull(InstallStateStore.reconcile(installing, "0.6.2", t0 + 10_000L))
+        assertNull(InstallStateStore.reconcile(waiting, "0.6.3", t0 + 10_000L))
 
         // A real failure message should survive a restart unchanged
         val failed = installing.copy(state = "error", message = "安装已取消")
-        assertEquals(failed, InstallStateStore.reconcile(failed, "0.5.16", t0 + 10_000L))
-        assertNull(InstallStateStore.reconcile(failed, "0.5.19", t0 + 10_000L))
+        assertEquals(failed, InstallStateStore.reconcile(failed, "0.5.20", t0 + 10_000L))
+        assertNull(InstallStateStore.reconcile(failed, "0.6.2", t0 + 10_000L))
 
         // Non-install states are ignored
-        assertNull(InstallStateStore.reconcile(Updater.InstallSnapshot(), "0.5.16", t0))
-        assertNull(InstallStateStore.reconcile(installing.copy(state = "downloading"), "0.5.16", t0))
+        assertNull(InstallStateStore.reconcile(Updater.InstallSnapshot(), "0.5.20", t0))
+        assertNull(InstallStateStore.reconcile(installing.copy(state = "downloading"), "0.5.20", t0))
+    }
+
+    @Test
+    fun restoredHandoffKeepsConfirmationWindowAndBlocksDuplicateSessions() {
+        val t0 = 5_500_000L
+        val saved = Updater.InstallSnapshot(
+            state = "installing",
+            progress = 100,
+            version = "0.6.2",
+            updatedAtMs = t0
+        )
+        // 确认回调尚未落盘、系统会话查询不可用时，重启恢复不能重新启用 60 秒失败和 15 秒重试。
+        val restored = InstallStateStore.reconcile(saved, "0.5.20", t0 + 10_000L)!!
+        Updater.updateInstallState(
+            restored.state, restored.progress, restored.message, restored.version,
+            nowMs = restored.updatedAtMs, waitingUser = restored.waitingUser
+        )
+        assertFalse(Updater.tryBeginInstall("0.6.2", nowMs = t0 + 16_000L))
+        assertEquals("installing", Updater.currentInstallSnapshot(t0 + 60_000L).state)
+        assertFalse(Updater.tryBeginInstall("0.6.2", nowMs = t0 + 899_999L))
+
+        // 重复重启不会刷新原始时间戳，也不会无限延长确认窗口。
+        val restarted = InstallStateStore.reconcile(restored, "0.5.20", t0 + 600_000L)!!
+        assertEquals(t0, restarted.updatedAtMs)
+        assertEquals("error", Updater.currentInstallSnapshot(t0 + 900_000L).state)
+        assertEquals("error", InstallStateStore.reconcile(restarted, "0.5.20", t0 + 900_000L)?.state)
+        assertTrue(Updater.tryBeginInstall("0.6.2", nowMs = t0 + 900_001L))
+    }
+
+    @Test
+    fun waitingUserBlocksDuplicateInstallSessionsAndWorksFromIdle() {
+        val t0 = 6_000_000L
+        // #227：电视端直接发起安装后收到 STATUS_PENDING_USER_ACTION，即使此前处于 idle 也要切到 waitingUser=true
+        Updater.resetInstallState()
+        Updater.onInstallPendingUserAction(nowMs = t0, version = "0.6.3")
+        val snap = Updater.currentInstallSnapshot(t0 + 1_000L)
+        assertEquals("installing", snap.state)
+        assertTrue(snap.waitingUser)
+        assertEquals("0.6.3", snap.version)
+
+        // #225：等待用户点确认期间（15 分钟内）拒绝重复提交新会话，避免顶掉屏幕上的确认页
+        assertFalse(Updater.tryBeginInstall("0.6.3", nowMs = t0 + Updater.INSTALLING_RETRY_COOLDOWN_MS + 5_000L))
+        assertFalse(Updater.tryBeginInstall("0.6.3", nowMs = t0 + Updater.CONFIRM_TTL_MS - 1L))
+        // 15 分钟超时后自动转为 error，允许重新发起
+        val expired = Updater.currentInstallSnapshot(t0 + Updater.CONFIRM_TTL_MS)
+        assertEquals("error", expired.state)
+        assertTrue(Updater.tryBeginInstall("0.6.3", nowMs = t0 + Updater.CONFIRM_TTL_MS + 1L))
+
+        // #232：等待确认期间用户主动取消（resetInstallState）后，必须立即解锁并允许重新发起安装
+        Updater.onInstallPendingUserAction(nowMs = t0, version = "0.6.6")
+        assertFalse(Updater.tryBeginInstall("0.6.6", nowMs = t0 + 30_000L))
+        Updater.resetInstallState()
+        assertEquals("idle", Updater.currentInstallSnapshot(t0 + 30_001L).state)
+        assertTrue(Updater.tryBeginInstall("0.6.6", nowMs = t0 + 30_001L))
     }
 
     @Test
@@ -274,6 +356,10 @@ class UpdaterTest {
         assertTrue(Updater.shouldPromptOnDevice(autoDownload = true, apkReady = false, force = true))
         // 关闭自动下载时保持立即提示
         assertTrue(Updater.shouldPromptOnDevice(autoDownload = false, apkReady = false, force = false))
+        // 家长关闭「设备端提醒更新」后，非强制更新一律不在电视/孩子端弹窗，强制更新仍保留
+        assertFalse(Updater.shouldPromptOnDevice(autoDownload = false, apkReady = true, force = false, devicePrompt = false))
+        assertFalse(Updater.shouldPromptOnDevice(autoDownload = true, apkReady = true, force = false, devicePrompt = false))
+        assertTrue(Updater.shouldPromptOnDevice(autoDownload = true, apkReady = false, force = true, devicePrompt = false))
     }
 
     @Test
@@ -283,5 +369,129 @@ class UpdaterTest {
         assertFalse(Updater.canRetryPreDownload(t0, "0.5.13", "0.5.13", t0 + UpdateDownload.PRE_DOWNLOAD_RETRY_COOLDOWN_MS - 1L))
         assertTrue(Updater.canRetryPreDownload(t0, "0.5.13", "0.5.13", t0 + UpdateDownload.PRE_DOWNLOAD_RETRY_COOLDOWN_MS))
         assertTrue(Updater.canRetryPreDownload(t0, "0.5.13", "0.5.14", t0 + 1_000L))
+    }
+
+    @Test
+    fun parseReleaseJsonHandlesGitHubReleasesAndCustomManifestWhileSkippingSpecialApks() {
+        val ghJson = """
+            {
+              "tag_name": "v0.6.10",
+              "body": "修复若干问题 [force]\n---\nSHA256SUMS",
+              "assets": [
+                {"name": "StudyOnTV-Android-TV-EU-LocalOnly-v0.6.10.apk", "browser_download_url": "https://github.com/chadyi/StudyOnTV/releases/download/v0.6.10/StudyOnTV-Android-TV-EU-LocalOnly-v0.6.10.apk"},
+                {"name": "StudyOnTV-Parent-v0.6.10.apk", "browser_download_url": "https://github.com/chadyi/StudyOnTV/releases/download/v0.6.10/StudyOnTV-Parent-v0.6.10.apk"},
+                {"name": "StudyOnTV-Android-TV-v0.6.10.apk", "browser_download_url": "https://github.com/chadyi/StudyOnTV/releases/download/v0.6.10/StudyOnTV-Android-TV-v0.6.10.apk"},
+                {"name": "StudyOnTV-Mobile-v0.6.10.apk", "browser_download_url": "https://github.com/chadyi/StudyOnTV/releases/download/v0.6.10/StudyOnTV-Mobile-v0.6.10.apk"}
+              ]
+            }
+        """.trimIndent()
+
+        val tvInfo = Updater.parseReleaseJson(ghJson, current = "0.6.9", flavor = "tv")!!
+        assertEquals("0.6.10", tvInfo.latest)
+        assertTrue(tvInfo.force)
+        assertEquals("修复若干问题 [force]", tvInfo.notes)
+        assertTrue(tvInfo.url.endsWith("/StudyOnTV-Android-TV-v0.6.10.apk"))
+
+        val mobileInfo = Updater.parseReleaseJson(ghJson, current = "0.6.9", flavor = "mobile")!!
+        assertTrue(mobileInfo.url.endsWith("/StudyOnTV-Mobile-v0.6.10.apk"))
+
+        // 同版本或更旧版本返回 null
+        assertNull(Updater.parseReleaseJson(ghJson, current = "0.6.10", flavor = "tv"))
+
+        // 自定义 update.json 清单格式
+        val manifestJson = """
+            {
+              "version": "0.6.11",
+              "notes": "常规更新",
+              "force": false,
+              "assets": {
+                "tv": {"url": "https://mirror.example.com/tv.apk", "sha256": "deadbeef"}
+              }
+            }
+        """.trimIndent()
+        val manifestInfo = Updater.parseReleaseJson(manifestJson, current = "0.6.10", flavor = "tv", source = "自定义源")!!
+        assertEquals("0.6.11", manifestInfo.latest)
+        assertEquals("https://mirror.example.com/tv.apk", manifestInfo.url)
+        assertEquals("deadbeef", manifestInfo.sha256)
+        assertEquals("自定义源", manifestInfo.source)
+    }
+
+    @Test
+    fun buildDownloadCandidatesProvidesPgyerFallbackMirrorAndGitHubUrls() {
+        assertEquals(
+            "https://api.pgyer.com/app/installUpdate/abc",
+            Pgyer.alternateHostUrl("https://www.pgyer.com/app/installUpdate/abc")
+        )
+        assertEquals(
+            "https://www.pgyer.com/app/installUpdate/abc",
+            Pgyer.alternateHostUrl("https://api.pgyer.com/app/installUpdate/abc")
+        )
+        assertNull(Pgyer.alternateHostUrl("https://github.com/chadyi/StudyOnTV/releases/download/v0.6.10/a.apk"))
+
+        val pgyerCandidates = Updater.buildDownloadCandidates(
+            url = "https://www.pgyer.com/app/installUpdate/abc",
+            mirrors = listOf("https://ghproxy.example.com/"),
+            flavor = "tv",
+            version = "0.6.10"
+        )
+        // (二改) 蒲公英直链被剔除，只回退到二改仓库 GitHub Release / 镜像
+        assertEquals(
+            listOf(
+                "https://ghproxy.example.com/https://github.com/lu8010252/StudyOnTV/releases/download/v0.6.10/StudyOnTV-Android-TV-v0.6.10.apk",
+                "https://github.com/lu8010252/StudyOnTV/releases/download/v0.6.10/StudyOnTV-Android-TV-v0.6.10.apk"
+            ),
+            pgyerCandidates.map { it.second }
+        )
+
+        val ghUrl = "https://github.com/chadyi/StudyOnTV/releases/download/v0.6.10/StudyOnTV-Mobile-v0.6.10.apk"
+        val ghCandidates = Updater.buildDownloadCandidates(
+            url = ghUrl,
+            mirrors = listOf(
+                "https://ghproxy.example.com",
+                "https://ghproxy.example.com/",
+                "https://proxy.example.com/fetch?url="
+            ),
+            flavor = "mobile",
+            version = "0.6.10"
+        )
+        assertEquals(
+            listOf(
+                ghUrl,
+                "https://ghproxy.example.com/$ghUrl",
+                "https://proxy.example.com/fetch?url=$ghUrl"
+            ),
+            ghCandidates.map { it.second }
+        )
+    }
+
+    @Test
+    fun planCheckSourcesPrioritizesCustomApiAndFormatsQueryMirrors() {
+        val withCustom = Updater.planCheckSources(
+            customApi = "https://updates.myhome.example/update.json",
+            mirrors = listOf("https://ghproxy.example.com", "https://proxy.example.com/get?url=")
+        )
+        assertEquals(
+            listOf("自定义源", "镜像", "镜像", "GitHub Release"),
+            withCustom.map { it.label }
+        )
+        assertEquals("https://updates.myhome.example/update.json", withCustom[0].target)
+        assertEquals("https://ghproxy.example.com/${Updater.GITHUB_RELEASES_API}", withCustom[1].target)
+        assertEquals("https://proxy.example.com/get?url=${Updater.GITHUB_RELEASES_API}", withCustom[2].target)
+
+        // (二改) 未配置或非 https 自定义源时，只查二改仓库 GitHub Release
+        val defaultOrder = Updater.planCheckSources(customApi = "", mirrors = emptyList())
+        assertEquals(listOf("GitHub Release"), defaultOrder.map { it.label })
+        val httpIgnored = Updater.planCheckSources(customApi = "http://insecure.example/update.json", mirrors = emptyList())
+        assertEquals(listOf("GitHub Release"), httpIgnored.map { it.label })
+    }
+
+    @Test
+    fun shouldKeepReadyApkDropsWithdrawnOrSupersededCachedApk() {
+        assertTrue(UpdateDownload.shouldKeepReadyApk("0.7.2", "0.7.1", null))
+        assertTrue(UpdateDownload.shouldKeepReadyApk("0.7.2", "0.7.1", "0.7.2"))
+        // 线上版本已撤回（无新版本）或已有更新目标版本时，本地预下载包必须作废清理
+        assertFalse(UpdateDownload.shouldKeepReadyApk("0.7.2", "0.7.1", ""))
+        assertFalse(UpdateDownload.shouldKeepReadyApk("0.7.2", "0.7.1", "0.7.3"))
+        assertFalse(UpdateDownload.shouldKeepReadyApk("0.7.1", "0.7.1", null))
     }
 }

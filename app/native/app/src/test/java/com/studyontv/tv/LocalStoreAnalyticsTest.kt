@@ -81,4 +81,34 @@ class LocalStoreAnalyticsTest {
         assertTrue("spaced all mode should not restrict due_at to missed questions: $allSpaced", allSpaced.contains("CASE WHEN progress.due_at<=$nowMs THEN 0"))
         assertFalse(allSpaced.contains("COALESCE(stats.answered,0)>COALESCE(stats.correct,0)"))
     }
+
+    @Test
+    fun analyticsOverviewAccuracyIncludesPausedMasteredQuestions() {
+        // #234: 答对即掌握把题目置为 enabled=0 后，总正确率与学科正确率仍应纳入历史作答，而活跃题池计数仅算启用题
+        val bounds = Array(7) { i -> Triple(i * 86_400_000L, (i + 1) * 86_400_000L, "d$i") }
+        val acc = AnalyticsQuestionAccumulator(nowMs = 1_000L, wrongOnly = false, forecastBounds = bounds)
+
+        // 活跃启用题：62 次作答 0 次答对（全在错题里）
+        acc.add(
+            qid = "active-1", stem = "1+1=?", rawSubject = "数学", level = "一年级", rawBank = "口算",
+            type = "single", tip = "", enabled = true, presented = 62, answered = 62, correct = 0,
+            lastAt = 500L, lastCorrect = 0, hasProgress = true, intervalDays = 1L, dueAt = 500L
+        )
+        // 已掌握并自动停用的题：501 次作答 421 次答对
+        acc.add(
+            qid = "paused-1", stem = "2+2=?", rawSubject = "数学", level = "一年级", rawBank = "口算",
+            type = "single", tip = "", enabled = false, presented = 501, answered = 501, correct = 421,
+            lastAt = 900L, lastCorrect = 1, hasProgress = true, intervalDays = 30L, dueAt = 900L
+        )
+
+        assertEquals(1, acc.totalQuestions)
+        assertEquals(1, acc.wrongCount)
+        assertEquals(1, acc.hardCandidates.size)
+        assertEquals(563, acc.totalAnswered)
+        assertEquals(421, acc.totalCorrect)
+        assertEquals(75, acc.accuracyPercent)
+        assertEquals(75, acc.subjects["数学"]?.accuracy)
+        assertEquals(1, acc.subjects["数学"]?.total)
+        assertEquals(75, acc.banks["口算"]?.accuracy)
+    }
 }

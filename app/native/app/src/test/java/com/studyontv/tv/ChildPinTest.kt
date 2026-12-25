@@ -187,7 +187,7 @@ class ChildPinTest {
         )
         assertTrue(unpinned.allowed)
 
-        // 目标孩子就是当前激活孩子 -> 放行
+        // 目标孩子就是当前激活孩子 -> 默认放行
         val sameChild = LanServer.evaluateChildSwitch(
             targetId = "c2",
             activeId = "c2",
@@ -198,5 +198,78 @@ class ChildPinTest {
             verifyParentPassword = { false }
         )
         assertTrue(sameChild.allowed)
+    }
+
+    @Test
+    fun requirePinForActiveBlocksSameChildWithoutPinAndAllowsValidPinOrParent() {
+        val salt = LocalStore.generatePinSalt()
+        val hash = LocalStore.hashChildPin("2468", salt)
+
+        // 选人页点击当前已激活且设密的孩子（verifyPin=true）必须验密，杜绝密码绕过
+        val missing = LanServer.evaluateChildSwitch(
+            targetId = "c2",
+            activeId = "c2",
+            isParent = false,
+            targetHasPin = true,
+            pin = null,
+            verifyChildPin = { LocalStore.verifyPinHash(it, salt, hash) },
+            verifyParentPassword = { false },
+            requirePinForActive = true
+        )
+        assertFalse(missing.allowed)
+        assertEquals("child_pin_required", missing.errorCode)
+
+        val wrong = LanServer.evaluateChildSwitch(
+            targetId = "c2",
+            activeId = "c2",
+            isParent = false,
+            targetHasPin = true,
+            pin = "0000",
+            verifyChildPin = { LocalStore.verifyPinHash(it, salt, hash) },
+            verifyParentPassword = { it == "parent123" },
+            requirePinForActive = true
+        )
+        assertFalse(wrong.allowed)
+        assertEquals("child_pin_invalid", wrong.errorCode)
+
+        val okChild = LanServer.evaluateChildSwitch(
+            targetId = "c2",
+            activeId = "c2",
+            isParent = false,
+            targetHasPin = true,
+            pin = "2468",
+            verifyChildPin = { LocalStore.verifyPinHash(it, salt, hash) },
+            verifyParentPassword = { false },
+            requirePinForActive = true
+        )
+        assertTrue(okChild.allowed)
+
+        val okParentFallback = LanServer.evaluateChildSwitch(
+            targetId = "c2",
+            activeId = "c2",
+            isParent = false,
+            targetHasPin = true,
+            pin = "parent123",
+            verifyChildPin = { LocalStore.verifyPinHash(it, salt, hash) },
+            verifyParentPassword = { it == "parent123" },
+            requirePinForActive = true
+        )
+        assertTrue(okParentFallback.allowed)
+
+        // 家长会话或无密码孩子仍放行
+        assertTrue(
+            LanServer.evaluateChildSwitch(
+                targetId = "c2", activeId = "c2", isParent = true, targetHasPin = true,
+                pin = null, verifyChildPin = { false }, verifyParentPassword = { false },
+                requirePinForActive = true
+            ).allowed
+        )
+        assertTrue(
+            LanServer.evaluateChildSwitch(
+                targetId = "c3", activeId = "c3", isParent = false, targetHasPin = false,
+                pin = null, verifyChildPin = { false }, verifyParentPassword = { false },
+                requirePinForActive = true
+            ).allowed
+        )
     }
 }

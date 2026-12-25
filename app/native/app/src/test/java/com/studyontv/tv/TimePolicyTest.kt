@@ -147,4 +147,76 @@ class TimePolicyTest {
         assertFalse(isUntilShutdownExpired(mobileRecord, currentBoot = 41, elapsed = 300_000L, currentSleepSeq = 9L, currentDeepSleepMs = 90_000L))
         assertTrue(isUntilShutdownExpired(mobileRecord, currentBoot = 42, elapsed = 10_000L, currentSleepSeq = 9L, currentDeepSleepMs = 0L))
     }
+
+    @Test
+    fun creditAdjustmentLiftsCapAboveUsageClearsRestAndAvoidsNegativeHole() {
+        val min = 60_000L
+        // 1. 已用 60 分钟高于调小后的每日上限 40 分钟时再加 15 分钟，必须同步抬高当日上限使 15 分钟真实可用
+        val overCap = TimePolicy.planCreditAdjustment(
+            minutes = 15,
+            baseDailyMs = 40 * min,
+            usedMs = 60 * min,
+            creditMs = 0L,
+            freeQuotaMs = 0L,
+            bootQuotaMs = 0L,
+            capAdjustMs = 0L,
+            restEnabled = false,
+            restWatchMs = 0L,
+            restWatchedMs = 0L,
+            restActive = false
+        )
+        assertEquals(15 * min, overCap.creditMs)
+        assertEquals(35 * min, overCap.capAdjustMs) // 40 + 35 = 75 -> 75 - 60 = 15 分钟可用
+
+        // 2. 处于强制休息时手动加时 15 分钟，应同步解除当前休息并清零本轮已看时长，否则新加时长立刻被锁死
+        val duringRest = TimePolicy.planCreditAdjustment(
+            minutes = 15,
+            baseDailyMs = 60 * min,
+            usedMs = 40 * min,
+            creditMs = 0L,
+            freeQuotaMs = 0L,
+            bootQuotaMs = 0L,
+            capAdjustMs = 0L,
+            restEnabled = true,
+            restWatchMs = 40 * min,
+            restWatchedMs = 40 * min,
+            restActive = true
+        )
+        assertEquals(15 * min, duringRest.creditMs)
+        assertTrue(duringRest.clearRest)
+        assertEquals(0L, duringRest.restWatchedMs)
+
+        // 3. 余额已为 0 且达到上限时点扣时 30 分钟，不得把 cap_adjust_ms 砸成负坑吃掉下一次加时
+        val subtractAtZero = TimePolicy.planCreditAdjustment(
+            minutes = -30,
+            baseDailyMs = 40 * min,
+            usedMs = 40 * min,
+            creditMs = 0L,
+            freeQuotaMs = 0L,
+            bootQuotaMs = 0L,
+            capAdjustMs = 0L,
+            restEnabled = false,
+            restWatchMs = 0L,
+            restWatchedMs = 0L,
+            restActive = false
+        )
+        assertEquals(0L, subtractAtZero.creditMs)
+        assertEquals(0L, subtractAtZero.capAdjustMs)
+
+        val addBack = TimePolicy.planCreditAdjustment(
+            minutes = 15,
+            baseDailyMs = 40 * min,
+            usedMs = 40 * min,
+            creditMs = subtractAtZero.creditMs,
+            freeQuotaMs = subtractAtZero.freeQuotaMs,
+            bootQuotaMs = subtractAtZero.bootQuotaMs,
+            capAdjustMs = subtractAtZero.capAdjustMs,
+            restEnabled = false,
+            restWatchMs = 0L,
+            restWatchedMs = 0L,
+            restActive = false
+        )
+        assertEquals(15 * min, addBack.creditMs)
+        assertEquals(15 * min, addBack.capAdjustMs)
+    }
 }
