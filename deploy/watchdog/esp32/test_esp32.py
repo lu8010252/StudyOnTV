@@ -403,7 +403,7 @@ class Esp32WatchdogTest(unittest.TestCase):
         down = PolicyClient({command: "" for command in base})
         down.outputs[policy.POWER_COMMAND] = AWAKE
         self.assertEqual(policy.inspect(down)["actions"], ["start_application"])
-        self.assertIn("am start -n com.studyontv.tv/com.studyontv.tv.MainActivity", down.outputs["commands"])
+        self.assertIn("am start -n com.studyontv.tv/com.studyontv.tv.MainActivity --ez watchdog_revive true", down.outputs["commands"])
         self.assertIn(policy.process_fallback_command("com.studyontv.tv"), down.outputs["commands"])
         healthy = PolicyClient({command: "" for command in base})
         healthy.outputs.update({policy.POWER_COMMAND: AWAKE,
@@ -453,7 +453,7 @@ class Esp32WatchdogTest(unittest.TestCase):
     def test_rejected_start_raises(self):
         client = PolicyClient({command: AWAKE if command == policy.POWER_COMMAND else ""
                                for command in policy_commands()})
-        client.outputs["am start -n com.studyontv.tv/com.studyontv.tv.MainActivity"] = "Error: Activity not started"
+        client.outputs["am start -n com.studyontv.tv/com.studyontv.tv.MainActivity --ez watchdog_revive true"] = "Error: Activity not started"
         with self.assertRaises(RuntimeError):
             policy.inspect(client)
 

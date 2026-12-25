@@ -5,6 +5,12 @@
   var state = app.state;
   var T = function (k, p) { return window.SOTV_T ? window.SOTV_T(k, p) : k; };
 
+  // 用 SVG 是因为老电视字体里常缺勾叉这两个字。pen 是课本主题的手写笔迹，由 CSS 选一种显示
+  var MARKS = { right: mark('M7 12.5l3.4 3.4L17 9', 'M3 13.5C5.5 15 7.5 17 8.5 19.5C11.5 13 16 8 21.5 4.5'), wrong: mark('M8 8l8 8M16 8l-8 8', 'M5.5 5C9 9.5 13.5 14.5 18.5 18.5M18 4.5C14 9 9.5 14 5 19') };
+  function mark(print, pen) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path class="print" d="' + print + '"/><path class="pen" d="' + pen + '"/></svg>';
+  }
+
   function buildStartPayload(arg) {
     if (!arg) return {};
     if (typeof arg === 'string') {
@@ -33,13 +39,7 @@
     app.request('/api/quiz/start', payload, function (error, result) {
       state.busy = false;
       if (error) {
-        app.show('quiz');
-        ($('qBody') || $('qText')).textContent = error;
-        if ($('readAloudBtn')) $('readAloudBtn').style.display = 'none';
-        $('qOptions').className = 'options solo';
-        $('qOptions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">' + T('common.retry') + '</button>';
-        if (app.isHubAvailable()) app.setTopNav(T('common.backHub'), 'back-hub');
-        app.focusDefault();
+        showRetry(error);
         return;
       }
       app.clearRound(); // 新的一轮 / 锁屏：上一组题的恢复点作废（下面真的出题时会重新保存）
@@ -64,16 +64,18 @@
       }
       if (result.videoLesson) {
         state.lockReason = state.learning.reason; state.wasFree = !!state.learning.free;
-        app.show('lock'); app.icon($('lockIcon'), 'pencil'); $('lockTitle').textContent = T('quiz.videoTitle');
+        app.show('lock'); $('lockTitle').textContent = T('quiz.videoTitle');
         $('lockDesc').textContent = T('quiz.videoDesc', { minutes: Math.ceil(result.videoLesson.remainingSeconds / 60) });
-        $('lockNote').textContent = T('quiz.videoNote');
+        $('lockNote').textContent = ''; $('lockNote').style.display = 'none';
         $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="watch-lesson">' + T('quiz.videoStart') + '</button>';
         app.focusDefault(); return;
       }
       if (result.chooseLevel) {
         state.lockReason = state.learning.reason; state.wasFree = !!state.learning.free;
-        app.show('lock'); app.icon($('lockIcon'), 'pencil'); $('lockTitle').textContent = T('quiz.chooseLevelTitle');
-        $('lockDesc').textContent = T('quiz.chooseLevelDesc'); $('lockNote').textContent = ''; $('lockActions').innerHTML = '';
+        app.show('lock'); $('lockTitle').textContent = T('quiz.chooseLevelTitle');
+        $('lockDesc').textContent = ''; $('lockDesc').style.display = 'none';
+        $('lockNote').textContent = ''; $('lockNote').style.display = 'none';
+        $('lockActions').innerHTML = '';
         result.chooseLevel.forEach(function (value) {
           var button = document.createElement('button');
           button.className = 'btn btn-primary focusable';
@@ -88,7 +90,7 @@
         // 兜底：解析内容丢失时不要白屏（主屏会重新取题）
         if (!result.question) { window.setTimeout(function () { start(); }, 800); return; }
         state.awaiting = false; state.reviewed = false;
-        state.round = { question: result.question, mode: 'round', answered: 0, target: 1 };
+        state.round = { question: result.question, mode: 'round', answered: 0, target: 1, unknown: true };
         app.show('quiz'); renderQuestion(); state.busy = true; state.feedback = result.result; state.feedback.status = result.status;
         app.showFeedback(state.feedback, result.question, result.question.type === 'text' || result.question.type === 'subjective'); return;
       }
@@ -121,7 +123,7 @@
         app.show('lock'); $('lockTitle').textContent = T('quiz.unlockedTitle');
         var watchSeconds = (state.learning.remainingSeconds || 0) + (state.learning.freeQuotaSeconds || 0);
         $('lockDesc').textContent = T('quiz.unlockedDesc', { minutes: Math.ceil(watchSeconds / 60) });
-        app.icon($('lockIcon'), 'check'); $('lockNote').textContent = '';
+        $('lockNote').textContent = '';
         $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="home">' + T('common.backHome') + '</button>' +
           '<button class="btn btn-ghost focusable" data-action="start-study" data-focus="quiz">' + T('quiz.continuePractice') + '</button>';
         app.focusDefault(); return;
@@ -139,19 +141,23 @@
   // 题库被家长删空 / 答题范围没有题目：给出明确提示并允许重试，绝不能停在旧题上
   function quizEmpty(message) {
     state.round = null; state.busy = false; app.clearRound();
-    app.show('quiz');
-    ($('qBody') || $('qText')).textContent = message || T('quiz.emptyPrompt');
-    if ($('readAloudBtn')) $('readAloudBtn').style.display = 'none';
-    $('qOptions').className = 'options solo';
-    $('qOptions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">' + T('common.retry') + '</button>';
-    if (app.isHubAvailable()) app.setTopNav(T('common.backHub'), 'back-hub');
-    app.focusDefault();
+    showRetry(message || T('quiz.emptyPrompt'));
   }
 
-  function renderStars(difficulty) {
-    var raw = Number(difficulty);
-    var count = isFinite(raw) && raw > 0 ? Math.max(1, Math.min(5, Math.round(raw))) : 2;
-    return new Array(count + 1).join('★');
+  // 取题失败和题库为空共用：清掉上一题的进度、标签和配图，只留原因和重试
+  function showRetry(message) {
+    app.show('quiz');
+    if ($('quizCard')) $('quizCard').className = 'quiz-card';
+    if ($('qAsk')) $('qAsk').className = 'ask';
+    ($('qBody') || $('qText')).textContent = message;
+    $('qText').className = 'question long';
+    if ($('readAloudBtn')) $('readAloudBtn').style.display = 'none';
+    $('qMedia').innerHTML = '';
+    if ($('qCardActions')) $('qCardActions').innerHTML = '';
+    $('qOptions').className = 'options solo';
+    $('qOptions').innerHTML = '<button class="btn btn-primary focusable" data-action="retry">' + T('common.retry') + '</button>';
+    app.clearRoundHeader();
+    app.focusDefault();
   }
 
   function renderQuestion() {
@@ -165,15 +171,11 @@
     var qBody = $('qBody') || $('qText');
     if (window.SOTV_RICH) window.SOTV_RICH(qBody, item.q);
     else qBody.textContent = item.q;
-    $('qIndex').textContent = round.mode === 'count' ? round.correct || 0 : round.mode === 'streak' ? round.streak : round.mode === 'practice' ? round.answered + 1 : Math.min(round.answered + 1, round.target);
-    $('qTotal').textContent = round.mode === 'practice' ? T('quiz.unitQuestion') : '/ ' + round.target;
-    $('qMode').textContent = round.extra ? T('quiz.extraMode') : '';
+    if ($('quizCard')) $('quizCard').className = 'quiz-card';
+    if ($('qCardActions')) $('qCardActions').innerHTML = '';
+    app.showRoundProgress(round);
     $('qPool').textContent = round.extraPool > 0 ? T('quiz.extraPoolLeft', { count: round.extraPool }) : '';
-    $('qDots').textContent = round.mode === 'streak' ? T('quiz.streakCount', { count: round.streak }) : '';
-    if (app.isHubAvailable()) app.setTopNav(T('common.backHub'), 'back-hub');
-    else app.setTopNav('', '');
-    var qLength = app.speakable(item.q).length;
-    $('qText').className = 'question' + (qLength > 120 ? ' longer' : qLength > 56 ? ' long' : '');
+    $('qText').className = app.questionClass(item.q);
     if (item.listen) {
       // 听力题只播听力文本：题干和选项一律不进 TTS，否则选项被念出来等于给答案
       if (state.speech && state.speech.autoRead) app.playListen(item);
@@ -183,11 +185,9 @@
     renderMedia(item);
     var options = $('qOptions'); options.innerHTML = '';
     var longest = 0, optionCount = (item.a || []).length;
-    (item.a || []).forEach(function (value) { longest = Math.max(longest, String(value).length); });
-    // 5 个以上选项用紧凑排版；只有 1 个选项时铺满一行；
-    // 极老 WebView 不支持 CSS Grid，加 no-grid 退回原来的两列 flex
-    options.className = 'options' + (optionCount > 4 ? ' many' : '') + (optionCount === 1 ? ' solo' : '') +
-      (longest > 26 ? ' wordy' : '') + (app.supportsGrid() ? '' : ' no-grid');
+    (item.a || []).forEach(function (value) { longest = Math.max(longest, app.textSize(value)); });
+    // 5 个以上选项用紧凑排版；只有 1 个选项时铺满一行
+    options.className = 'options' + (optionCount > 4 ? ' many' : '') + (optionCount === 1 ? ' solo' : '') + (longest > 22 ? ' wordy' : '');
     if (item.type === 'text' || item.type === 'subjective') {
       if (state.draft && state.draft._qid !== item.id) {
         state.draft._qid = item.id;
@@ -229,13 +229,33 @@
           '<button type="button" class="inline-hw-btn focusable" data-action="hw-clear">' + T('quiz.hwClear') + '</button></div></div>' +
           '<canvas id="inlineHandwriteCanvas" class="inline-hw-canvas"></canvas>';
         options.appendChild(hwBox);
+        var previewWrap = document.createElement('div');
+        previewWrap.id = 'inlineDrawingWrap';
+        previewWrap.className = 'drawing-preview-wrap';
+        var showPreview = !!(state.draft.drawing && !state.draft.handwriteOpen);
+        previewWrap.style.display = showPreview ? '' : 'none';
         var preview = document.createElement('img');
         preview.id = 'inlineDrawingPreview';
         preview.className = 'drawing-preview';
         preview.alt = T('quiz.hwPreviewAlt');
-        if (state.draft.drawing && !state.draft.handwriteOpen) preview.src = state.draft.drawing;
+        if (showPreview) preview.src = state.draft.drawing;
         else preview.style.display = 'none';
-        options.appendChild(preview);
+        previewWrap.appendChild(preview);
+        var clearDrawingBtn = document.createElement('button');
+        clearDrawingBtn.type = 'button';
+        clearDrawingBtn.id = 'clearDrawingBtn';
+        clearDrawingBtn.className = 'inline-hw-btn focusable drawing-clear-btn';
+        clearDrawingBtn.setAttribute('data-action', 'clear-drawing');
+        clearDrawingBtn.textContent = T('quiz.clearDrawing');
+        previewWrap.appendChild(clearDrawingBtn);
+        options.appendChild(previewWrap);
+        var photoInput = document.createElement('input');
+        photoInput.type = 'file';
+        photoInput.id = 'photoAnswerInput';
+        photoInput.accept = 'image/*';
+        photoInput.setAttribute('capture', 'environment');
+        photoInput.style.display = 'none';
+        options.appendChild(photoInput);
         var actions = document.createElement('div'); actions.className = 'answer-actions';
         var inlineVoice = document.createElement('button');
         inlineVoice.id = 'voiceInputBtn';
@@ -249,8 +269,15 @@
         hwToggle.setAttribute('data-action', 'handwrite');
         hwToggle.textContent = state.draft.handwriteOpen ? T('quiz.textInput') : T('quiz.handwriteInput');
         actions.appendChild(hwToggle);
+        var photoBtn = document.createElement('button');
+        photoBtn.id = 'photoInputBtn';
+        photoBtn.className = 'btn btn-ghost focusable';
+        photoBtn.setAttribute('data-action', 'photo');
+        photoBtn.textContent = T('quiz.photoInput');
+        actions.appendChild(photoBtn);
         addSubmit(actions, T('quiz.submitBtn'));
         options.appendChild(actions);
+        if (app.bindPhotoInput) app.bindPhotoInput();
         if (state.draft.handwriteOpen && app.bindHandwriteCanvas) {
           app.bindHandwriteCanvas();
           window.setTimeout(app.redrawInlineHandwrite, 0);
@@ -265,7 +292,7 @@
         button.appendChild(letter); button.appendChild(body); options.appendChild(button);
         var optImg = Array.isArray(item.optionImages) ? item.optionImages[index] : '';
         if (optImg && app.MEDIA_SRC_RE.test(optImg)) {
-          var img = document.createElement('img'); img.className = 'opt-image'; img.src = optImg; img.alt = T('common.optionLabel', { letter: String.fromCharCode(65 + index) });
+          var img = document.createElement('img'); img.className = 'opt-image' + (app.isSvgSrc(optImg) ? ' is-svg' : ''); img.src = optImg; img.alt = T('common.optionLabel', { letter: String.fromCharCode(65 + index) });
           img.onload = function () { window.setTimeout(fitQuiz, 0); };
           body.appendChild(img);
         }
@@ -274,11 +301,14 @@
           body.appendChild(label);
           if (window.SOTV_RICH) window.SOTV_RICH(label, value); else label.textContent = value;
         }
+        // 行尾的勾：多选选上时出现，答完用来标对错
+        var check = document.createElement('span'); check.className = 'opt-check'; check.innerHTML = MARKS.right;
+        button.appendChild(check);
       });
       if (item.type === 'multiple') addSubmit(options, T('quiz.confirmMultiBtn'));
       if (window.SOTV_MATH) window.SOTV_MATH(options);
     }
-    // 「朗读」固定放在页脚，不再混进选项区，避免遥控器在选项之间误选
+    // 「朗读」跟在题干后面，不混进选项区，避免遥控器在选项之间误选
     var readAloudBtn = $('readAloudBtn');
     if (readAloudBtn) {
       readAloudBtn.className = 'btn btn-ghost focusable read-aloud-btn';
@@ -287,42 +317,42 @@
     app.focusDefault();
     // #141：排版要等公式 / 图片渲染完再量；这一步不会改变正常字号下的显示
     window.setTimeout(fitQuiz, 0);
-    app.markQuestionRendered(round.nonce);
+    app.markQuestionRendered(round.nonce || (round.id + ':' + (round.answered || 0) + ':' + (item.id || '')));
   }
 
-  // #141：电视上系统字体被调大、或家长把「学习页字号」调大后，题干会被顶到页头后面、选项超出屏幕。
-  // 先按原样量一次；放不下就换两档更紧凑的排版；还放不下就改成整页可滚动（舞台会跟着滚动）。
+  // #141：电视上系统字体被调大、或家长把「学习页字号」调大后，整页会超出屏幕。
+  // 先按原样量一次；放不下就换两档更紧凑的排版；还放不下就让 #stage 滚动。
+  var FIT_STEPS = ['', ' compact', ' compact compact-2'];
+  var fitStep = 0;
   function fitQuiz() {
     var wrap = document.querySelector('#screen-quiz .quiz-wrap');
     if (!wrap) return;
     if (!app.isTv() || !state.round || state.screen !== 'quiz') { wrap.className = 'quiz-wrap'; return; }
-    var head = wrap.querySelector('.quiz-head'), foot = wrap.querySelector('.quiz-foot');
-    var question = $('qText'), options = $('qOptions');
-    // 前两档要求整屏放下；最后一档允许超出，交给 #stage 滚动
-    var steps = ['', 'compact', 'compact-2'];
-    for (var i = 0; i < steps.length; i++) {
-      wrap.className = 'quiz-wrap' + (steps[i] ? ' ' + steps[i] : '');
-      var headRect = head.getBoundingClientRect(), footRect = foot.getBoundingClientRect();
-      var qRect = question.getBoundingClientRect(), optionsRect = options.getBoundingClientRect();
-      if (qRect.top >= headRect.bottom + 6 && optionsRect.bottom <= footRect.top - 6) return;
+    // 答完只会再收紧，不往回放大，免得孩子刚看完的选项突然变样
+    for (var i = state.feedback ? fitStep : 0; i < FIT_STEPS.length; i++) {
+      fitStep = i;
+      wrap.className = 'quiz-wrap' + FIT_STEPS[i];
+      if ($('stage').scrollHeight <= $('stage').clientHeight + 1) return;
     }
-    wrap.className = 'quiz-wrap compact-2 scroll';
   }
 
   function renderMedia(item) {
-    var box = $('qMedia'); box.innerHTML = '';
+    var box = $('qMedia'), shown = 0; box.innerHTML = '';
     var list = [], seen = {};
     if (Array.isArray(item.images)) item.images.forEach(function (u) { if (u && !seen[u]) { seen[u] = true; list.push(u); } });
     if (item.image && !seen[item.image]) list.unshift(item.image);
     list.forEach(function (src) {
       if (app.MEDIA_SRC_RE.test(src)) {
+        shown++;
         var image = document.createElement('img');
         image.src = src; image.alt = T('common.questionMediaAlt');
-        image.className = 'question-media-image' + (list.length > 1 ? ' is-multi' : '');
+        image.className = 'question-media-image' + (list.length > 1 ? ' is-multi' : '') + (app.isSvgSrc(src) ? ' is-svg' : '');
         image.onload = function () { window.setTimeout(fitQuiz, 0); };
         box.appendChild(image);
       }
     });
+    // 有配图时电视上图在左、题目在右
+    $('qAsk').className = 'ask' + (shown ? ' has-image' : '');
     if (item.audio && /^(\/api\/media\/|https?:\/\/)/.test(item.audio)) {
       if (window.SOTVNative) { var play = document.createElement('button'); play.className = 'btn btn-ghost focusable'; play.setAttribute('data-action', 'play-audio'); play.textContent = '播放题目音频'; box.appendChild(play); }
       else { var audio = document.createElement('audio'); audio.src = item.audio; audio.controls = true; audio.className = 'focusable'; audio.preload = 'none'; box.appendChild(audio); }
@@ -346,10 +376,10 @@
     button.setAttribute('data-action', 'submit'); button.textContent = value; parent.appendChild(button);
   }
 
+  app.MARKS = MARKS;
   app.buildStartPayload = buildStartPayload;
   app.start = start;
   app.quizEmpty = quizEmpty;
-  app.renderStars = renderStars;
   app.renderQuestion = renderQuestion;
   app.fitQuiz = fitQuiz;
   app.renderMedia = renderMedia;

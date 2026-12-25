@@ -1,0 +1,156 @@
+/* =====================================================================
+ * 学习页主题。默认的「细线留白」就是 tv.css 和 features.css 本身，这里只写另外三种和它不一样的地方：
+ *   split 左题右答，cards 彩底白卡，book 课本
+ * 主题名写在 <html data-look>，由 study-colors.js 设置；颜色也在那边，这里只管排法。
+ * ===================================================================== */
+
+/* ---------- 左题右答：题目一栏，答案一栏，行与行只隔一条线 ---------- */
+html[data-look="split"] .screen .btn:not(.anki-rate-btn), html[data-look="split"] .hub-card-go { border-radius: 99rem; }
+html[data-look="split"] .screen .option, html[data-look="split"] .screen .hub-card, html[data-look="split"] .screen .dict-ans-item { border-width: 2px 0 0; border-radius: 0; }
+html[data-look="split"] .option:first-child, html[data-look="split"] .hub-card:first-child,
+html[data-look="split"] .focused + .option, html[data-look="split"] .focused + .hub-card { border-color: transparent; }
+html.tv-device[data-look="split"] .screen .option.focused, html.tv-device[data-look="split"] .screen .hub-card.focused, html.tv-device[data-look="split"] .screen .dict-ans-item.focused { border-color: transparent; border-radius: 2.2rem; }
+html.tv-device[data-look="split"] .option.focused, html.tv-device[data-look="split"] .hub-card.focused { -webkit-transform: scale(1.04); transform: scale(1.04); }
+html[data-look="split"] .hub-wrap .hub-grid { display: block; margin: 0; }
+html[data-look="split"] .hub-wrap .hub-card.is-next, html[data-look="split"] .hub-wrap .hub-card { width: 100%; margin: 0; flex-direction: row; align-items: center; }
+html[data-look="split"] .hub-wrap .hub-card .hub-card-text { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; }
+html[data-look="split"] .hub-wrap .hub-card .hub-card-count { margin: 0 0 0 1em; }
+html[data-look="split"] .hub-wrap .hub-card-go { display: none; }
+
+html.tv-device[data-look="split"] .quiz-card:not(.is-flash) .quiz-face { display: flex; flex-wrap: wrap; align-items: center; padding: 0 7rem; }
+html.tv-device[data-look="split"] .quiz-card:not(.is-flash) .ask { width: 50%; padding: 0 4rem 0 0; flex-direction: column; align-items: flex-start; }
+html.tv-device[data-look="split"] .quiz-card:not(.is-flash) .ask-main { flex: none; width: 100%; flex-direction: column; align-items: flex-start; }
+html.tv-device[data-look="split"] .quiz-card:not(.is-flash) .question-media { max-width: 100%; margin-right: 0; }
+html.tv-device[data-look="split"] .has-image .question-media { margin-bottom: 3rem; }
+html.tv-device[data-look="split"] .fb-actions { margin: 3.6rem 0 0; }
+html.tv-device[data-look="split"] .quiz-card:not(.is-flash) .options { width: 50%; padding: 0 0 0 4rem; }
+html.tv-device[data-look="split"] .options .option { width: 100%; margin: 0; padding: 1rem 3rem; }
+html.tv-device[data-look="split"] .options > .btn { margin: 3rem 0 0 3rem; }
+html.tv-device[data-look="split"] .answer-actions { justify-content: flex-start; }
+html.tv-device[data-look="split"] .answer-actions .btn { margin: 0 1.8rem 1.8rem 0; }
+html.tv-device[data-look="split"] .pool-status { width: 100%; padding: 2rem 0 0; }
+html.tv-device[data-look="split"] .hub-wrap { display: flex; flex-direction: row; align-items: center; }
+html.tv-device[data-look="split"] .hub-wrap .hub-heading { display: block; width: 50%; margin: 0; padding-right: 4rem; }
+html.tv-device[data-look="split"] .hub-wrap .hub-grid { width: 50%; }
+html.tv-device[data-look="split"] .hub-title { font-size: 5rem; }
+html.tv-device[data-look="split"] .hub-stats { display: block; margin-top: 3rem; }
+html.tv-device[data-look="split"] .hub-stat { display: block; margin: 0; font-size: 2.5rem; line-height: 1.8; }
+html.tv-device[data-look="split"] .hub-wrap .hub-card { min-height: 10.8rem; padding: 0 3rem; }
+html.tv-device[data-look="split"] .hub-wrap .hub-card .hub-card-title { font-size: 3.2rem; }
+html.tv-device[data-look="split"] .hub-wrap .hub-card .hub-card-count { font-size: 2.3rem; }
+html.tv-device[data-look="split"] .hub-wrap .hub-card .hub-card-count b { font-size: 1em; }
+html.tv-device[data-look="split"] .on-result .lock-wrap { position: relative; max-width: none; min-height: 34rem; padding-left: 50%; align-items: flex-start; text-align: left; }
+html.tv-device[data-look="split"] .on-result .result-figure { position: absolute; left: 0; top: 50%; width: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); }
+html.tv-device[data-look="split"] .on-result .lock-actions { flex-direction: column; align-items: stretch; }
+html.tv-device[data-look="split"] .on-result .lock-actions .btn { margin: 0 0 1.8rem; }
+html.tv-device[data-look="split"] .sum b { font-size: 17vw; }
+html.tv-device[data-look="split"] .sum.is-wide b { font-size: 12.5vw; }
+
+html:not(.tv-device)[data-look="split"] .options .option { min-height: 68px; margin: 0; padding: 12px 4px; }
+html:not(.tv-device)[data-look="split"] .options > .btn { margin-top: 18px; }
+html:not(.tv-device)[data-look="split"] .hub-wrap .hub-card { min-height: 72px; padding: 0 4px; }
+html:not(.tv-device)[data-look="split"] .hub-wrap .hub-card .hub-card-title { font-size: 19px; }
+html:not(.tv-device)[data-look="split"] .hub-wrap .hub-card .hub-card-count { font-size: 15px; }
+html:not(.tv-device)[data-look="split"] .hub-wrap .hub-card .hub-card-count b { font-size: 1em; }
+html:not(.tv-device)[data-look="split"] .hub-stats { margin: 16px 0 28px; }
+html:not(.tv-device)[data-look="split"] .dict-ans-item { padding: 14px 4px; }
+@media (min-width: 900px) {
+  html:not(.tv-device)[data-look="split"] .quiz-card:not(.is-flash) .quiz-face { flex-direction: row; align-items: center; justify-content: flex-start; padding: 0 40px; }
+  html:not(.tv-device)[data-look="split"] .quiz-card:not(.is-flash) .ask { width: 50%; padding: 0 40px 0 0; flex-direction: column; align-items: flex-start; }
+  html:not(.tv-device)[data-look="split"] .quiz-card:not(.is-flash) .ask-main { flex: none; width: 100%; }
+  html:not(.tv-device)[data-look="split"] .fb-actions { margin: 28px 0 0; }
+  html:not(.tv-device)[data-look="split"] .quiz-card:not(.is-flash) .options { width: 50%; padding: 0 0 0 40px; }
+  html:not(.tv-device)[data-look="split"] .options .option { width: 100%; min-height: 88px; }
+  html:not(.tv-device)[data-look="split"] .hub-wrap { flex-direction: row; align-items: center; min-height: calc(100vh - 160px); }
+  html:not(.tv-device)[data-look="split"] .hub-heading { display: block; width: 50%; margin: 0; padding-right: 40px; }
+  html:not(.tv-device)[data-look="split"] .hub-stats { display: block; margin: 22px 0 0; }
+  html:not(.tv-device)[data-look="split"] .hub-stat { display: block; margin: 0; font-size: 18px; line-height: 1.9; }
+  html:not(.tv-device)[data-look="split"] .hub-wrap .hub-grid { width: 50%; }
+  html:not(.tv-device)[data-look="split"] .hub-wrap .hub-card { min-height: 88px; }
+  html:not(.tv-device)[data-look="split"] .hub-wrap .hub-card .hub-card-title { font-size: 23px; }
+  html:not(.tv-device)[data-look="split"] .hub-wrap .hub-card .hub-card-count { font-size: 17px; }
+}
+@media (min-width: 1180px) {
+  html:not(.tv-device)[data-look="split"] .quiz-card:not(.is-flash) .quiz-face { padding: 0 calc(50vw - 550px); }
+}
+
+/* ---------- 彩底白卡：整页浅彩色，能按的都是白卡片；首页最该做的事占左边一整块 ---------- */
+html.tv-device[data-look="cards"] .quiz-card:not(.is-flash) .quiz-face { display: flex; flex-direction: column; justify-content: space-between; min-height: 49rem; padding-top: 2rem; }
+html.tv-device[data-look="cards"] body.on-quiz #stage { padding-bottom: 3rem; }
+html.tv-device[data-look="cards"] .option { min-height: 11.8rem; border-radius: 2.6rem; }
+html.tv-device[data-look="cards"] .btn, html.tv-device[data-look="cards"] .hub-card-go { border-radius: 2.2rem; }
+html.tv-device[data-look="cards"] .hub-card, html.tv-device[data-look="cards"] .written-answer, html.tv-device[data-look="cards"] .dict-ans-item { border-radius: 2.6rem; }
+html.tv-device[data-look="cards"] .hub-grid { height: 42rem; margin: 0; flex-direction: column; }
+html.tv-device[data-look="cards"] .hub-wrap .hub-card { width: 43%; height: calc(33.33% - 1.5rem); min-height: 0; margin: 0 0 2.2rem; padding: 0 3.4rem; align-items: center; }
+html.tv-device[data-look="cards"] .hub-wrap .hub-card:last-child { margin-bottom: 0; }
+html.tv-device[data-look="cards"] .hub-wrap .hub-card:not(.is-next) .hub-card-text { flex-direction: row; align-items: baseline; }
+html.tv-device[data-look="cards"] .hub-wrap .hub-card:not(.is-next) .hub-card-title { font-size: 3rem; }
+html.tv-device[data-look="cards"] .hub-wrap .hub-card:not(.is-next) .hub-card-count { margin-left: 2rem; font-size: 2.1rem; }
+html.tv-device[data-look="cards"] .hub-wrap .hub-card:not(.is-next) .hub-card-count b { font-size: 1em; }
+html.tv-device[data-look="cards"] .hub-wrap .hub-card.is-next { width: calc(57% - 2.2rem); height: 100%; margin: 0 2.2rem 0 0; padding: 4.2rem; flex-direction: column; align-items: flex-start; }
+html.tv-device[data-look="cards"] .is-next .hub-card-text { justify-content: flex-start; }
+html.tv-device[data-look="cards"] .hub-card-go { margin-left: 0; }
+html[data-look="cards"] .on-result .sum { padding: .7em 1.7em; border-radius: .8em; }
+html.tv-device[data-look="cards"] .sum b { font-size: 12.5vw; }
+html.tv-device[data-look="cards"] .on-result .lock-title { margin-top: 2.6rem; }
+html:not(.tv-device)[data-look="cards"] .on-result .lock-title { margin-top: 26px; }
+
+/* ---------- 课本：宋体大字，圈起来的字母，停留处画一条粗线，答对答错是手写的勾叉 ---------- */
+html[data-look="book"] .question, html[data-look="book"] .option, html[data-look="book"] .hub-title, html[data-look="book"] .hub-card-title, html[data-look="book"] .lock-title, html[data-look="book"] .fb-title,
+html[data-look="book"] .study-back-answer, html[data-look="book"] .study-choice-item, html[data-look="book"] .sum, html[data-look="book"] .kid-name, html[data-look="book"] .dict-title, html[data-look="book"] .dict-ans-title,
+html[data-look="book"] .dict-ans-text, html[data-look="book"] .pair-title, html[data-look="book"] .written-answer { font-family: "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif; }
+html[data-look="book"] .screen .option, html[data-look="book"] .screen .dict-ans-item { border-width: 0 0 2px; border-radius: 0; }
+html[data-look="book"] .option .letter { display: flex; align-items: center; justify-content: center; border: 2px solid; border-radius: 50%; font-weight: 600; }
+html[data-look="book"] .opt-text { display: inline-block; }
+html[data-look="book"] .opt-check { border-radius: 0; }
+html[data-look="book"] .opt-check .print { display: none; }
+html[data-look="book"] .opt-check .pen { display: block; }
+html[data-look="book"] .hub-wrap .hub-grid { display: block; margin: 0; }
+html[data-look="book"] .hub-wrap .hub-card, html[data-look="book"] .hub-wrap .hub-card.is-next { width: 100%; margin: 0; border: 0; border-radius: 0; flex-direction: row; align-items: center; }
+html[data-look="book"] .hub-wrap .hub-card .hub-card-text { flex: 1; flex-direction: row; align-items: baseline; justify-content: flex-start; }
+/* 目录式的点线，把标题和数量连起来 */
+html[data-look="book"] .hub-card-text:after { content: ""; order: 1; flex: 1; min-width: 1em; margin: 0 .6em; border-bottom: 3px dotted; }
+html[data-look="book"] .hub-wrap .hub-card .hub-card-count { order: 2; margin: 0; }
+html[data-look="book"] .hub-wrap .hub-card-go { display: none; }
+html.tv-device[data-look="book"] .focused:not(.btn):after { left: 0; right: 0; bottom: -.4rem; height: .7rem; border-radius: .4rem; }
+html.tv-device[data-look="book"] .option.focused:after, html.tv-device[data-look="book"] .hub-card.focused:after, html.tv-device[data-look="book"] .dict-ans-item.focused:after { content: ""; position: absolute; }
+html[data-look="book"] .on-result .sum { padding: .3em 1.4em .5em; }
+html[data-look="book"] .pen-ring { display: block; position: absolute; left: 0; top: -.1em; width: 100%; height: 100%; overflow: visible; }
+
+html.tv-device[data-look="book"] .btn { border-radius: 1rem; }
+html.tv-device[data-look="book"] .quiz-card:not(.is-flash) .ask:not(.is-answered):not(.has-image) .question:not(.long):not(.longer) { font-size: 5.4rem; }
+html.tv-device[data-look="book"] .option { width: calc(50% - 3.6rem); margin: 0 7.2rem 1.2rem 0; padding: 1rem .6rem; font-size: 3.5rem; }
+html.tv-device[data-look="book"] .option:nth-child(2n), html.tv-device[data-look="book"] .options.solo .option { margin-right: 0; }
+html.tv-device[data-look="book"] .options.solo .option { width: 100%; }
+html.tv-device[data-look="book"] .option .letter { width: 5.2rem; height: 5.2rem; font-size: 2.5rem; }
+html.tv-device[data-look="book"] .option .opt-check { width: 5rem; height: 5rem; }
+html.tv-device[data-look="book"] .options > .btn { margin-top: 3rem; }
+html.tv-device[data-look="book"] .hub-wrap .hub-card { min-height: 9.2rem; padding: 0 .6rem; }
+html.tv-device[data-look="book"] .hub-wrap .hub-card .hub-card-title { font-size: 3.6rem; font-weight: 600; }
+html.tv-device[data-look="book"] .hub-wrap .hub-card.is-next .hub-card-title { font-size: 4.6rem; font-weight: 700; }
+html.tv-device[data-look="book"] .hub-wrap .hub-card .hub-card-count { font-size: 2.4rem; }
+html.tv-device[data-look="book"] .hub-wrap .hub-card .hub-card-count b { font-size: 1em; }
+html.tv-device[data-look="book"] .dict-ans-item { padding: 1.6rem .6rem; }
+html.tv-device[data-look="book"] .sum b { font-size: 11.7vw; }
+html.tv-device[data-look="book"] .on-result .lock-title { margin-top: 2.4rem; }
+
+html:not(.tv-device)[data-look="book"] .btn { border-radius: 10px; }
+html:not(.tv-device)[data-look="book"] .options .option { padding: 10px 2px; margin-bottom: 0; min-height: 72px; font-size: calc(21px * var(--learn-scale, 1)); }
+html:not(.tv-device)[data-look="book"] .option .letter { width: 36px; height: 36px; font-size: 17px; }
+html:not(.tv-device)[data-look="book"] .option .opt-check { width: 36px; height: 36px; }
+html:not(.tv-device)[data-look="book"] .options > .btn { margin-top: 20px; }
+html:not(.tv-device)[data-look="book"] .hub-wrap .hub-card { min-height: 70px; padding: 0 2px; }
+html:not(.tv-device)[data-look="book"] .hub-wrap .hub-card .hub-card-title { font-size: 21px; font-weight: 600; }
+html:not(.tv-device)[data-look="book"] .hub-wrap .hub-card.is-next .hub-card-title { font-size: 26px; font-weight: 700; }
+html:not(.tv-device)[data-look="book"] .hub-wrap .hub-card .hub-card-count { font-size: 15px; }
+html:not(.tv-device)[data-look="book"] .hub-wrap .hub-card .hub-card-count b { font-size: 1em; }
+html:not(.tv-device)[data-look="book"] .dict-ans-item { padding: 14px 2px; }
+html:not(.tv-device)[data-look="book"] .sum b { font-size: 104px; }
+html:not(.tv-device)[data-look="book"] .on-result .lock-title { margin-top: 24px; }
+@media (min-width: 900px) {
+  html:not(.tv-device)[data-look="book"] .options .option { width: calc(50% - 28px); min-height: 92px; margin: 0 56px 12px 0; font-size: calc(26px * var(--learn-scale, 1)); }
+  html:not(.tv-device)[data-look="book"] .options .option:nth-child(2n) { margin-right: 0; }
+  html:not(.tv-device)[data-look="book"] .hub-wrap .hub-card { min-height: 88px; }
+  html:not(.tv-device)[data-look="book"] .hub-wrap .hub-card .hub-card-title { font-size: 26px; }
+  html:not(.tv-device)[data-look="book"] .hub-wrap .hub-card.is-next .hub-card-title { font-size: 34px; }
+}

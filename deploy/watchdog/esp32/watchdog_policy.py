@@ -111,7 +111,9 @@ def inspect(client, package="com.studyontv.tv", repair_accessibility=False, read
                 raise RuntimeError("TV rejected accessibility repair")
             actions.append("restore_accessibility")
     if not process or not service:
-        response = client.shell("am start -n " + package + "/com.studyontv.tv.MainActivity")
+        response = client.shell(
+            "am start -n " + package + "/com.studyontv.tv.MainActivity --ez watchdog_revive true"
+        )
         if "Error:" in response or "Exception" in response or "Permission Denial" in response:
             raise RuntimeError("TV rejected application recovery")
         actions.append("start_application")

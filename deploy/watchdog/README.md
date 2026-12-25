@@ -11,7 +11,7 @@
 ### 能做的
 
 - 只读检查：应用进程是否存在、`GateService` 是否在前台、无障碍服务是否还启用。
-- 发现缺失时（电视处于唤醒状态）执行一次恢复：`am start -n <包名>/com.studyontv.tv.MainActivity`。
+- 发现缺失时（电视处于唤醒状态）执行一次静默恢复：`am start -n <包名>/com.studyontv.tv.MainActivity --ez watchdog_revive true`（只拉活守护服务并退回后台，不打断已解锁的观影）。
 - 可选修复无障碍：只补齐本应用缺少的无障碍组件，保留其他应用已有的条目，删掉无意义的 `null`，并把 `accessibility_enabled` 设为 `1`（默认关闭，需显式开启）。
 - 支持 `status`（只看）、`ensure`（检查一次并最多恢复一次）、`watch`（循环执行）三种模式。
 - 可以跑在 Windows / macOS / Linux 电脑、树莓派、NAS、OpenWrt 路由器、ESP32 上。

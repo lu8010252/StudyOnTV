@@ -7,17 +7,18 @@
 
   function lock(reason) {
     app.nativeCall('stopReading');
-    if (app.isPureStudyMode() && reason !== 'settings') { app.renderHub(); return; }
+    if (app.isPureStudyMode() && reason !== 'settings' && reason !== 'app_restricted') { app.renderHub(); return; }
+    if (app.hideFeedback) app.hideFeedback();
+    state.busy = false;
     state.lockReason = reason;
     app.show('lock'); state.round = null; app.clearRound();
     if (reason === 'feedback') { app.start(); return; }
     if (reason === 'rest') {
-      app.icon($('lockIcon'), 'clock'); $('lockTitle').textContent = T('lock.restTitle');
+      $('lockTitle').textContent = T('lock.restTitle');
       $('lockDesc').textContent = T('lock.restDesc', { minutes: Math.ceil((state.learning.restSeconds || 0) / 60) });
       $('lockNote').textContent = T('lock.restNote'); $('lockActions').innerHTML = ''; app.focusDefault(); return;
     }
     if (reason === 'settings') {
-      app.icon($('lockIcon'), 'hourglass');
       $('lockTitle').textContent = T('lock.settingsTitle');
       $('lockDesc').textContent = T('lock.settingsDesc');
       $('lockNote').textContent = '';
@@ -26,9 +27,26 @@
       appendUnlockButton();
       app.focusDefault(); return;
     }
+    if (reason === 'app_restricted') {
+      var restricted = state.restrictedApp || {};
+      var appName = restricted.name ? restricted.name : '';
+      if (restricted.reason === 'daily_limit') {
+        var limitMin = Number(restricted.limitMinutes) || 0;
+        $('lockTitle').textContent = T('lock.appLimitTitle');
+        $('lockDesc').textContent = appName && limitMin > 0
+          ? T('lock.appLimitDescNamed', { app: appName, minutes: limitMin })
+          : T('lock.appLimitDesc');
+      } else {
+        $('lockTitle').textContent = T('lock.appRestrictedTitle');
+        $('lockDesc').textContent = appName ? T('lock.appRestrictedDescNamed', { app: appName }) : T('lock.appRestrictedDesc');
+      }
+      $('lockNote').textContent = '';
+      $('lockActions').innerHTML = '<button class="btn btn-primary focusable" data-action="go-home">' + T('lock.goHome') + '</button>';
+      appendUnlockButton();
+      app.focusDefault(); return;
+    }
     if (reason === 'locked') {
       var ov = state.learning.override || {};
-      app.icon($('lockIcon'), 'lock');
       $('lockTitle').textContent = T('lock.pausedTitle');
       $('lockDesc').textContent = ov.remainingSeconds > 0 ? T('lock.pausedAutoResume', { left: app.left2(ov.remainingSeconds) }) : T('lock.pausedAskParent');
       $('lockNote').textContent = '';
@@ -36,7 +54,6 @@
       appendUnlockButton();
       app.focusDefault(); return;
     }
-    app.icon($('lockIcon'), reason === 'schedule' ? 'clock' : 'hourglass');
     $('lockTitle').textContent = reason === 'schedule' ? T('lock.scheduleTitle') : reason === 'rounds' ? T('lock.roundsTitle') : reason === 'quota' ? T('lock.quotaTitle') : T('lock.timeupTitle');
     var when = '';
     if (state.learning.nextAvailableAt) {
@@ -55,6 +72,8 @@
     $('lockNote').textContent = state.config.allDay ? '' : (app.scheduleText() ? T('lock.scheduleNote', { schedule: app.scheduleText() }) : '');
     if (reason === 'timeup' && (state.children || []).length > 1) {
       // 多个孩子时用「开始学习 · 名字」代替「开始答题」：谁开始就记在谁头上
+      state.choosingChild = true;
+      state.chosen = false;
       $('lockActions').innerHTML = '';
       app.appendChildChooser(true);
       $('lockNote').textContent = T('lock.chooseChildNote');
@@ -166,6 +185,7 @@
       if (reply && reply.ok) {
         if (reply.status) state.learning = reply.status;
         state.lockReason = '';
+        state.choosingChild = false;
         app.toast(T('lock.unlocked30m'));
         app.nativeCall('resumePrevious');
         app.route();
