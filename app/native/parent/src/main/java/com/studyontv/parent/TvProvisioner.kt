@@ -16,6 +16,7 @@ object TvProvisioner {
     const val PKG_MOBILE = "com.studyontv.mobile"
     const val MAIN_ACTIVITY_CLASS = "com.studyontv.tv.MainActivity"
     const val A11Y_SERVICE_CLASS = "com.studyontv.tv.WatchAccessibilityService"
+    const val REVIVAL_LISTENER_CLASS = "com.studyontv.tv.RevivalListener"
     const val UNINSTALL_GUARD_CLASS = "com.studyontv.tv.UninstallGuard"
     const val REMOTE_TMP_APK = "/data/local/tmp/studyontv-install.apk"
 
@@ -74,7 +75,6 @@ object TvProvisioner {
     interface Listener {
         fun onStep(update: StepUpdate)
         fun onWaitingForTvApproval(ip: String)
-        fun onPushProgress(percent: Int)
     }
 
     private val SAFE_A11Y_REGEX = Regex("^[A-Za-z0-9._/$-]+$")
@@ -136,29 +136,10 @@ object TvProvisioner {
             featLower.contains("android.hardware.type.television")
     }
 
-    internal fun parseInstallOutput(rawOutput: String): InstallParseResult {
-        val trimmed = rawOutput.trim()
-        if (trimmed.lines().any { it.trim().equals("Success", ignoreCase = true) }) {
-            return InstallParseResult(true, "SUCCESS", "安装成功")
+    internal fun parseInstallOutput(rawOutput: String): InstallParseResult =
+        ParentRuntimeManager.withFallback { rt ->
+            rt.parseInstallOutput(rawOutput).let { InstallParseResult(it.success, it.code, it.message) }
         }
-        val code = Regex("Failure\\s*\\[([^\\]]+)\\]").find(trimmed)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-        val msg = when {
-            code.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") || code.contains("INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES") ->
-                "签名不一致：请先卸载设备上的旧版再安装"
-            code.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") ->
-                "存储空间不足，请清理后重试"
-            code.contains("INSTALL_FAILED_VERSION_DOWNGRADE") ->
-                "设备已是更新版本，请选「仅修权限」"
-            code.contains("INSTALL_FAILED_OLDER_SDK") ->
-                "系统版本过低，不支持安装"
-            code.contains("INSTALL_FAILED_USER_RESTRICTED") || trimmed.contains("SecurityException", ignoreCase = true) ->
-                "系统拦截了安装，请在开发者选项允许「ADB 安装」或改用 U 盘安装"
-            code.isNotEmpty() -> "安装失败（$code）"
-            trimmed.isNotEmpty() -> "安装失败：${trimmed.lines().last().take(120)}"
-            else -> "安装无响应，请查看设备屏幕是否弹出确认框"
-        }
-        return InstallParseResult(false, code, msg)
-    }
 
     internal data class PermissionSpec(
         val id: String,
@@ -167,22 +148,18 @@ object TvProvisioner {
         val fallbackCommand: String? = null
     )
 
-    internal fun buildPermissionPlan(pkg: String, sdk: Int, mergedA11y: String): List<PermissionSpec> {
-        val list = ArrayList<PermissionSpec>()
-        list.add(PermissionSpec("perm_overlay", "悬浮窗权限", "appops set $pkg SYSTEM_ALERT_WINDOW allow", if (sdk >= 24) "cmd appops set $pkg SYSTEM_ALERT_WINDOW allow" else null))
-        list.add(PermissionSpec("perm_usage", "使用情况权限", "appops set $pkg GET_USAGE_STATS allow", if (sdk >= 24) "cmd appops set $pkg GET_USAGE_STATS allow" else null))
-        if (sdk >= 26) {
-            list.add(PermissionSpec("perm_install", "在线升级权限", "appops set $pkg REQUEST_INSTALL_PACKAGES allow", "cmd appops set $pkg REQUEST_INSTALL_PACKAGES allow"))
-        }
-        list.add(PermissionSpec("perm_a11y", "无障碍服务", "settings put secure enabled_accessibility_services '$mergedA11y' && settings put secure accessibility_enabled 1"))
-        list.add(PermissionSpec("perm_secure", "无障碍自愈权限", "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS"))
-        if (sdk >= 33) {
-            list.add(PermissionSpec("perm_notify", "通知权限", "pm grant $pkg android.permission.POST_NOTIFICATIONS"))
-        }
-        if (sdk >= 23) {
-            list.add(PermissionSpec("perm_battery", "省电白名单", "dumpsys deviceidle whitelist +$pkg", if (sdk >= 24) "cmd deviceidle whitelist +$pkg" else null))
-        }
-        return list
+    /** 非破坏性合并 `enabled_notification_listeners`（保留既有通知监听，校验组件字符防注入）。 */
+    internal fun mergeNotificationListeners(existingRaw: String?, targetComponent: String): String =
+        mergeAccessibilityServices(existingRaw, targetComponent)
+
+    internal fun buildPermissionPlan(
+        pkg: String,
+        sdk: Int,
+        mergedA11y: String,
+        mergedListeners: String = "$pkg/$REVIVAL_LISTENER_CLASS"
+    ): List<PermissionSpec> = ParentRuntimeManager.withFallback { rt ->
+        rt.buildPermissionPlan(pkg, sdk, mergedA11y, mergedListeners)
+            .map { PermissionSpec(it.id, it.title, it.command, it.fallbackCommand) }
     }
 
     internal fun isCommandOutputError(output: String): Boolean {
@@ -191,6 +168,7 @@ object TvProvisioner {
             lower.contains("securityexception") ||
             lower.contains("error:") ||
             lower.contains("unknown operation") ||
+            lower.contains("unknown command") ||
             lower.contains("not found") ||
             lower.contains("permission denied") ||
             lower.contains("failed")
@@ -206,7 +184,8 @@ object TvProvisioner {
         apkFile: File?,
         preferredFlavor: TargetFlavor?,
         crypto: AdbCrypto,
-        listener: Listener
+        listener: Listener,
+        apkResolver: ((DeviceInfo) -> Pair<File?, TargetFlavor?>)? = null
     ): ProvisionResult {
         var deviceInfo: DeviceInfo? = null
         var okCount = 0
@@ -236,7 +215,14 @@ object TvProvisioner {
             // 1. 探测设备型号、SDK 与已安装形态
             emit(listener, "probe", "识别设备", StepState.RUNNING)
             deviceInfo = probeDeviceInfo(client)
-            val targetPkg = resolveTargetPackage(mode, preferredFlavor, deviceInfo)
+            val resolvedPair = if (mode == Mode.INSTALL_AND_CONFIGURE && apkFile == null && apkResolver != null) {
+                apkResolver(deviceInfo)
+            } else {
+                apkFile to preferredFlavor
+            }
+            val effectiveApk = resolvedPair.first
+            val effectiveFlavor = resolvedPair.second
+            val targetPkg = resolveTargetPackage(mode, effectiveFlavor, deviceInfo)
             if (targetPkg == null) {
                 val msg = "设备未安装「题了个题」，请选「安装并配权限」"
                 emit(listener, "probe", "未找到应用", StepState.FAIL, msg)
@@ -247,11 +233,10 @@ object TvProvisioner {
 
             // 2. 推送并安装 APK（安装/升级模式）
             if (mode == Mode.INSTALL_AND_CONFIGURE) {
-                val localApk = apkFile ?: throw IOException("缺少安装包")
+                val localApk = effectiveApk ?: throw IOException("缺少安装包")
                 val sizeMb = String.format(Locale.US, "%.1f MB", localApk.length() / (1024.0 * 1024.0))
                 emit(listener, "push", "传送安装包（$sizeMb）", StepState.RUNNING, "0%")
                 client.pushFile(localApk, REMOTE_TMP_APK) { pct ->
-                    listener.onPushProgress(pct)
                     emit(listener, "push", "传送安装包（$sizeMb）", StepState.RUNNING, "$pct%")
                 }
                 uploadedTmpApk = true
@@ -267,10 +252,12 @@ object TvProvisioner {
                 okCount++
             }
 
-            // 3. 读取现有无障碍服务并逐项授权
+            // 3. 读取现有无障碍与通知监听列表并逐项授权（非破坏性并集，绝不覆盖已有服务）
             val existingA11y = try { client.shell("settings get secure enabled_accessibility_services", 10_000) } catch (_: Exception) { "" }
             val mergedA11y = mergeAccessibilityServices(existingA11y, "$targetPkg/$A11Y_SERVICE_CLASS")
-            for (spec in buildPermissionPlan(targetPkg, deviceInfo.sdk, mergedA11y)) {
+            val existingListeners = try { client.shell("settings get secure enabled_notification_listeners", 10_000) } catch (_: Exception) { "" }
+            val mergedListeners = mergeNotificationListeners(existingListeners, "$targetPkg/$REVIVAL_LISTENER_CLASS")
+            for (spec in buildPermissionPlan(targetPkg, deviceInfo.sdk, mergedA11y, mergedListeners)) {
                 emit(listener, spec.id, spec.title, StepState.RUNNING)
                 var out = safeShell(client, spec.command)
                 if (isCommandOutputError(out) && spec.fallbackCommand != null) {
@@ -288,6 +275,11 @@ object TvProvisioner {
             // 静默尝试激活系统级防卸载（Device Owner，#97）：无账号设备可直接生效、彻底消除重启抢卸空窗；
             // 若设备已登录账号或固件限制则静默忽略，不向家长展示额外报错或新增步骤。
             safeShell(client, "dpm set-device-owner $targetPkg/$UNINSTALL_GUARD_CLASS", 10_000)
+
+            // 电视端静默停用 ADB 7 天授权超时（改为永久有效），避免小米/红米电视 7 天后自动失效（#228）
+            if (targetPkg == PKG_TV) {
+                safeShell(client, "settings put global adb_allowed_connection_time 0", 8_000)
+            }
 
             // 4. 重启并启动应用（确保部分电视重新读取刚授予的 AppOps），再探测 /api/hello
             emit(listener, "launch", "启动应用", StepState.RUNNING)
@@ -343,6 +335,13 @@ object TvProvisioner {
 
     private fun emit(listener: Listener, id: String, title: String, state: StepState, detail: String = "") {
         listener.onStep(StepUpdate(id, title, state, detail))
+    }
+
+    /** 自动下载形态决策：目标设备若已单装手机/平板版或电视版，优先原地覆盖升级，避免同机装出双图标。 */
+    internal fun resolveAutoFlavor(requested: TargetFlavor, info: DeviceInfo): TargetFlavor = when {
+        info.mobileInstalled && !info.tvInstalled -> TargetFlavor.MOBILE
+        info.tvInstalled && !info.mobileInstalled -> TargetFlavor.TV
+        else -> requested
     }
 
     internal fun resolveTargetPackage(

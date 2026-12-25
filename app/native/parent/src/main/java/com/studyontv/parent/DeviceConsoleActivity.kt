@@ -23,9 +23,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.Toast
-import java.net.HttpURLConnection
-import java.net.Proxy
-import java.net.URL
+import com.studyontv.parent.runtime.ParentFileExporter
 import java.util.concurrent.Executors
 
 /**
@@ -42,7 +40,6 @@ class DeviceConsoleActivity : Activity() {
         const val EXTRA_SCHEME = "scheme"
 
         private const val REQ_FILE_CHOOSER = 4101
-        private const val REQ_SAVE_DOWNLOAD = 4102
 
         /**
          * 解析 WebView 文件选择器的 Intent MIME 类型：
@@ -75,8 +72,6 @@ class DeviceConsoleActivity : Activity() {
     private var deviceId: String = ""
     private var deviceName: String = ""
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingDownloadUrl: String? = null
-    private var pendingDownloadUserAgent: String? = null
 
     private inner class ParentSessionBridge {
         @JavascriptInterface
@@ -84,7 +79,23 @@ class DeviceConsoleActivity : Activity() {
 
         @JavascriptInterface
         fun saveToken(token: String?) {
-            DeviceStore.saveSessionToken(this@DeviceConsoleActivity, deviceId, token.orEmpty())
+            val clean = token.orEmpty()
+            DeviceStore.saveSessionToken(this@DeviceConsoleActivity, deviceId, clean)
+            if (clean.isNotBlank()) {
+                ParentRuntimeManager.maybeTriggerDeviceUpdateCheck(this@DeviceConsoleActivity, io, deviceId, targetHost.baseUrl, clean)
+            }
+        }
+
+        @JavascriptInterface
+        fun runtimeCall(action: String?, payloadJson: String?): String {
+            val act = action.orEmpty()
+            if (ParentFileExporter.isExportAction(act)) {
+                return ParentFileExporter.handleAction(this@DeviceConsoleActivity, act, payloadJson.orEmpty())
+            }
+            val devJson = DeviceStore.load(this@DeviceConsoleActivity).firstOrNull { it.id == deviceId }?.toJson()?.toString() ?: "{}"
+            return ParentRuntimeManager.withFallback {
+                it.handleConsoleBridge(act, payloadJson.orEmpty(), devJson)
+            }.orEmpty()
         }
 
         @JavascriptInterface
@@ -100,26 +111,10 @@ class DeviceConsoleActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun openAdbFix() {
-            runOnUiThread {
-                startActivity(
-                    Intent(this@DeviceConsoleActivity, AdbWizardActivity::class.java)
-                        .putExtra(AdbWizardActivity.EXTRA_PREFILL_IP, targetHost.ip)
-                        .putExtra(AdbWizardActivity.EXTRA_FIX_ONLY, true)
-                )
-            }
-        }
+        fun openAdbFix() = runOnUiThread { launchAdbWizard(fixOnly = true) }
 
         @JavascriptInterface
-        fun openAdbInstall() {
-            runOnUiThread {
-                startActivity(
-                    Intent(this@DeviceConsoleActivity, AdbWizardActivity::class.java)
-                        .putExtra(AdbWizardActivity.EXTRA_PREFILL_IP, targetHost.ip)
-                        .putExtra(AdbWizardActivity.EXTRA_FIX_ONLY, false)
-                )
-            }
-        }
+        fun openAdbInstall() = runOnUiThread { launchAdbWizard(fixOnly = false) }
 
         @JavascriptInterface
         fun isPinned(): Boolean =
@@ -149,6 +144,7 @@ class DeviceConsoleActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ParentDiag.init(this)
+        ParentRuntimeManager.init(this)
         val palette = ParentUi.palette(this)
         ParentUi.applySystemBars(this, palette)
 
@@ -187,19 +183,24 @@ class DeviceConsoleActivity : Activity() {
                     loadAdminHome()
                 }
 
-                override fun onOpenAdbFix() {
-                    startActivity(
-                        Intent(this@DeviceConsoleActivity, AdbWizardActivity::class.java)
-                            .putExtra(AdbWizardActivity.EXTRA_PREFILL_IP, targetHost.ip)
-                            .putExtra(AdbWizardActivity.EXTRA_FIX_ONLY, true)
-                    )
-                }
+                override fun onOpenAdbFix() = launchAdbWizard(fixOnly = true)
             }
         )
         setContentView(views.rootView)
         configureWebView()
         ParentDiag.info("Console", "open host=${targetHost.host} device=$deviceName")
+        ParentRuntimeManager.maybeTriggerDeviceUpdateCheck(this, io, deviceId, targetHost.baseUrl)
         loadAdminHome()
+    }
+
+    private fun launchAdbWizard(fixOnly: Boolean) {
+        val isTv = DeviceStore.load(this).firstOrNull { it.id == deviceId }?.isTv != false
+        startActivity(
+            Intent(this, AdbWizardActivity::class.java)
+                .putExtra(AdbWizardActivity.EXTRA_PREFILL_IP, targetHost.ip)
+                .putExtra(AdbWizardActivity.EXTRA_FIX_ONLY, fixOnly)
+                .putExtra(AdbWizardActivity.EXTRA_TARGET_FLAVOR, if (isTv) "tv" else "mobile")
+        )
     }
 
     override fun onResume() {
@@ -376,22 +377,21 @@ class DeviceConsoleActivity : Activity() {
 
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             if (!url.startsWith("${targetHost.baseUrl}/")) {
-                Toast.makeText(this, "请用浏览器导出", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "请更新后台后重新导出", Toast.LENGTH_SHORT).show()
                 return@DownloadListener
             }
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-            pendingDownloadUrl = url
-            pendingDownloadUserAgent = userAgent
-            val saveIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
-                putExtra(Intent.EXTRA_TITLE, fileName)
-            }
-            try {
-                @Suppress("DEPRECATION")
-                startActivityForResult(saveIntent, REQ_SAVE_DOWNLOAD)
-            } catch (_: Exception) {
-                Toast.makeText(this, "系统不支持保存文件", Toast.LENGTH_SHORT).show()
+            val token = DeviceStore.loadSessionToken(this, deviceId)
+            val isPrivate = LanNet.isPrivateLanIp(targetHost.ip)
+            io.execute {
+                ParentFileExporter.downloadHttpAndShare(
+                    context = this@DeviceConsoleActivity,
+                    downloadUrl = url,
+                    token = token,
+                    fallbackFileName = fileName,
+                    userAgent = userAgent,
+                    isPrivateLan = isPrivate
+                )
             }
         })
     }
@@ -428,47 +428,6 @@ class DeviceConsoleActivity : Activity() {
             }
             ParentDiag.info("FileChooser", "selected count=${uris.size}")
             cb.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
-        } else if (requestCode == REQ_SAVE_DOWNLOAD) {
-            val downloadUrl = pendingDownloadUrl
-            val ua = pendingDownloadUserAgent
-            pendingDownloadUrl = null
-            pendingDownloadUserAgent = null
-            val destUri = if (resultCode == RESULT_OK) data?.data else null
-            if (downloadUrl != null && destUri != null) {
-                saveHttpDownload(downloadUrl, ua, destUri)
-            }
-        }
-    }
-
-    private fun saveHttpDownload(downloadUrl: String, userAgent: String?, destUri: Uri) {
-        Toast.makeText(this, "正在导出…", Toast.LENGTH_SHORT).show()
-        val cookie = CookieManager.getInstance().getCookie(downloadUrl)
-        io.execute {
-            var conn: HttpURLConnection? = null
-            try {
-                val parsedUrl = URL(downloadUrl)
-                val rawConn = if (LanNet.isPrivateLanIp(targetHost.ip)) parsedUrl.openConnection(Proxy.NO_PROXY) else parsedUrl.openConnection()
-                conn = (rawConn as HttpURLConnection).apply {
-                    connectTimeout = 8_000
-                    readTimeout = 20_000
-                    instanceFollowRedirects = false
-                    if (!userAgent.isNullOrBlank()) setRequestProperty("User-Agent", userAgent)
-                    if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
-                }
-                if (conn.responseCode !in 200..299) {
-                    throw Exception("HTTP ${conn.responseCode}")
-                }
-                val outStream = contentResolver.openOutputStream(destUri)
-                    ?: throw Exception("无法写入目标位置")
-                conn.inputStream.use { input ->
-                    outStream.use { output -> input.copyTo(output) }
-                }
-                runOnUiThread { Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show() }
-            } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "导出失败：${e.message}", Toast.LENGTH_LONG).show() }
-            } finally {
-                conn?.disconnect()
-            }
         }
     }
 

@@ -9,10 +9,20 @@ val localProps = Properties().also { props ->
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { props.load(it) }
 }
+val parentRuntimeProps = Properties().also { props ->
+    val f = rootProject.file("parent-runtime-version.properties")
+    if (f.exists()) f.inputStream().use { props.load(it) }
+}
+val parentRuntimeVersion = parentRuntimeProps.getProperty("parentRuntimeVersion", "1.0.0").trim()
+val parentRuntimeCode = parentRuntimeProps.getProperty("parentRuntimeCode", "1").trim().toInt()
+val parentHostApiVersion = parentRuntimeProps.getProperty("parentHostApi", "1").trim().toInt()
 
-val appGradleText = rootProject.file("app/build.gradle.kts").takeIf { it.exists() }?.readText().orEmpty()
-val syncedVersionCode = Regex("""versionCode\s*=\s*(\d+)""").find(appGradleText)?.groupValues?.get(1)?.toIntOrNull() ?: 56
-val syncedVersionName = Regex("""versionName\s*=\s*"([^"]+)"""").find(appGradleText)?.groupValues?.get(1) ?: "0.5.9"
+val parentVersionProps = Properties().also { props ->
+    val f = rootProject.file("parent-version.properties")
+    if (f.exists()) f.inputStream().use { props.load(it) }
+}
+val parentVersionName = parentVersionProps.getProperty("parentVersion", "0.7.2").trim()
+val parentVersionCode = parentVersionProps.getProperty("parentVersionCode", "81").trim().toInt()
 
 android {
     namespace = "com.studyontv.parent"
@@ -22,8 +32,8 @@ android {
         applicationId = "com.studyontv.parent"
         minSdk = 21
         targetSdk = 34
-        versionCode = syncedVersionCode
-        versionName = syncedVersionName
+        versionCode = parentVersionCode
+        versionName = parentVersionName
         val localOnly = (project.findProperty("localOnly")?.toString()?.toBoolean() == true) ||
             (System.getenv("LOCAL_ONLY")?.equals("true", ignoreCase = true) == true)
         buildConfigField("boolean", "LOCAL_ONLY", localOnly.toString())
@@ -33,6 +43,9 @@ android {
         buildConfigField("String", "CRASH_ENDPOINT", "\"$crashEndpoint\"")
         buildConfigField("String", "CRASH_TOKEN", "\"$crashToken\"")
         buildConfigField("String", "DEBUG_RECEIVER_URL", "\"$debugReceiverUrl\"")
+        buildConfigField("String", "PARENT_RUNTIME_VERSION", "\"$parentRuntimeVersion\"")
+        buildConfigField("int", "PARENT_RUNTIME_CODE", "$parentRuntimeCode")
+        buildConfigField("int", "PARENT_HOST_API_VERSION", "$parentHostApiVersion")
     }
 
     signingConfigs {
@@ -82,6 +95,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":parent-host-api"))
+    implementation(project(":parent-runtime"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

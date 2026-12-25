@@ -59,7 +59,8 @@ object LanNet {
         val ip: String,
         val port: Int = DEFAULT_ADB_PORT,
         val studyOnTvName: String = "",
-        val studyOnTvVersion: String = ""
+        val studyOnTvVersion: String = "",
+        val studyOnTvIsTv: Boolean? = null
     ) {
         val host: String get() = "$ip:$port"
     }
@@ -250,23 +251,33 @@ object LanNet {
         }
     }
 
-    /** 列出本机活跃的私有局域网 IPv4 地址（排除回环与断开接口）。 */
+    private val EXCLUDED_IFACE_PREFIXES = listOf("tun", "tap", "wg", "ppp", "rmnet", "ccmni", "pdp", "wwan", "clat", "v4-")
+
+    internal fun isLanInterfaceCandidate(name: String?, isUp: Boolean, isLoopback: Boolean, isPointToPoint: Boolean): Boolean {
+        if (!isUp || isLoopback || isPointToPoint) return false
+        val lower = name.orEmpty().lowercase(Locale.US)
+        return lower.isNotEmpty() && EXCLUDED_IFACE_PREFIXES.none { lower.startsWith(it) }
+    }
+
+    internal fun lanInterfacePriority(name: String?): Int {
+        val lower = name.orEmpty().lowercase(Locale.US)
+        return if (lower.startsWith("wlan") || lower.startsWith("eth")) 0 else 1
+    }
+
+    private fun activeLanInterfaces(): List<NetworkInterface> = try {
+        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { isLanInterfaceCandidate(it.name, it.isUp, it.isLoopback, it.isPointToPoint) }
+            .sortedBy { lanInterfacePriority(it.name) }
+    } catch (_: Exception) { emptyList() }
+
+    /** 列出本机活跃的私有局域网 IPv4 地址（排除回环、VPN/蜂窝与断开接口，Wi-Fi/以太网优先）。 */
     fun localPrivateIpv4Addresses(): List<String> {
         val out = LinkedHashSet<String>()
-        try {
-            val ifaces = NetworkInterface.getNetworkInterfaces()
-            while (ifaces != null && ifaces.hasMoreElements()) {
-                val iface = ifaces.nextElement()
-                if (!iface.isUp || iface.isLoopback) continue
-                for (ia in iface.interfaceAddresses) {
-                    val addr = ia.address
-                    if (addr is Inet4Address) {
-                        val ip = addr.hostAddress.orEmpty()
-                        if (isPrivateLanIp(ip)) out.add(ip)
-                    }
-                }
+        for (iface in activeLanInterfaces()) {
+            for (ia in iface.interfaceAddresses) {
+                val ip = (ia.address as? Inet4Address)?.hostAddress.orEmpty()
+                if (isPrivateLanIp(ip)) out.add(ip)
             }
-        } catch (_: Exception) {
         }
         return out.toList()
     }
@@ -289,7 +300,13 @@ object LanNet {
         return candidates
     }
 
-    /** 主动发送 UDP 18099 广播探测家里已装 StudyOnTV 的电视与平板，支持每收到一台立即流式回调。 */
+    private fun sendBroadcastPulse(sock: DatagramSocket, targets: Set<InetAddress>, payload: ByteArray) {
+        for (target in targets) {
+            try { sock.send(DatagramPacket(payload, payload.size, target, DISCOVERY_PORT)) } catch (_: Exception) { }
+        }
+    }
+
+    /** 主动发送 UDP 18099 广播探测家里已装 StudyOnTV 的电视与平板，400ms 后补发脉冲防 Wi-Fi 丢包。 */
     fun discoverStudyOnTvDevices(
         timeoutMs: Long = 1200L,
         onFound: ((DiscoveredDevice) -> Unit)? = null
@@ -299,38 +316,33 @@ object LanNet {
         val payload = JSONObject().put("magic", MAGIC_DISCOVER).toString().toByteArray(Charsets.UTF_8)
         var sock: DatagramSocket? = null
         try {
-            sock = DatagramSocket().apply {
-                broadcast = true
-                soTimeout = 180
-            }
+            sock = DatagramSocket().apply { broadcast = true; soTimeout = 150 }
             val targets = broadcastTargets()
-            // 发两轮减少 Wi-Fi UDP 丢包
-            for (attempt in 0..1) {
-                for (target in targets) {
-                    try {
-                        sock.send(DatagramPacket(payload, payload.size, target, DISCOVERY_PORT))
-                    } catch (_: Exception) {
-                    }
+            val start = System.currentTimeMillis()
+            val deadline = start + waitMs
+            sendBroadcastPulse(sock, targets, payload)
+            var nextPulseAt = start + 400L
+            var pulsesSent = 1
+            val maxPulses = if (waitMs >= 900L) 3 else 2
+            val buf = ByteArray(MAX_PACKET_BYTES)
+            while (true) {
+                val now = System.currentTimeMillis()
+                if (now >= deadline) break
+                if (pulsesSent < maxPulses && now >= nextPulseAt) {
+                    sendBroadcastPulse(sock, targets, payload)
+                    pulsesSent++
+                    nextPulseAt = now + 400L
                 }
-                val sliceEnd = System.currentTimeMillis() + (waitMs / 2)
-                val buf = ByteArray(MAX_PACKET_BYTES)
-                while (System.currentTimeMillis() < sliceEnd) {
-                    val pkt = DatagramPacket(buf, buf.size)
-                    try {
-                        sock.receive(pkt)
-                        val senderIp = pkt.address?.hostAddress.orEmpty()
-                        val dev = parsePeerPacket(pkt.data, pkt.length, senderIp)
-                        if (dev != null) {
-                            val prev = found.put(dev.id, dev)
-                            if (prev == null || prev.ip != dev.ip || prev.port != dev.port) {
-                                onFound?.invoke(dev)
-                            }
-                        }
-                    } catch (_: SocketTimeoutException) {
-                    } catch (_: Exception) {
-                        break
+                val pkt = DatagramPacket(buf, buf.size)
+                try {
+                    sock.receive(pkt)
+                    val dev = parsePeerPacket(pkt.data, pkt.length, pkt.address?.hostAddress.orEmpty())
+                    if (dev != null) {
+                        val prev = found.put(dev.id, dev)
+                        if (prev == null || prev.ip != dev.ip || prev.port != dev.port) onFound?.invoke(dev)
                     }
-                }
+                } catch (_: SocketTimeoutException) {
+                } catch (_: Exception) { break }
             }
         } catch (_: Exception) {
         } finally {
@@ -385,36 +397,67 @@ object LanNet {
     }
 
     /**
+     * 快速扫描本机所在 `/24` 私有局域网开放 8099 的设备并调 `/api/hello` 识别，
+     * 作为 UDP 广播 / mDNS 被路由器隔离或设备 IP 变动时的兜底发现通道。
+     */
+    fun scanStudyOnTvSubnet(
+        port: Int = DEFAULT_HTTP_PORT,
+        connectTimeoutMs: Int = 220,
+        maxTotalMs: Long = 1800L,
+        skipIps: Set<String> = emptySet(),
+        onFound: ((DiscoveredDevice) -> Unit)? = null
+    ): List<DiscoveredDevice> {
+        val candidates = buildSubnetScanIps(localPrivateIpv4Addresses()).filter { it !in skipIps }
+        if (candidates.isEmpty()) return emptyList()
+        val found = CopyOnWriteArrayList<DiscoveredDevice>()
+        val seenIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+        val budget = maxTotalMs.coerceIn(500L, 4000L)
+        val deadline = System.currentTimeMillis() + budget
+        val pool = Executors.newFixedThreadPool(48)
+        try {
+            for (ip in candidates) pool.execute {
+                if (System.currentTimeMillis() >= deadline) return@execute
+                val open = try { Socket().use { it.connect(InetSocketAddress(ip, port), connectTimeoutMs); true } } catch (_: Exception) { false }
+                if (!open || System.currentTimeMillis() >= deadline + 400L) return@execute
+                val dev = probeHello(ip, port, timeoutMs = 600)
+                if (dev != null && seenIds.add(dev.id)) { found.add(dev); onFound?.invoke(dev) }
+            }
+            pool.shutdown()
+            pool.awaitTermination(budget + 400L, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) { } finally { pool.shutdownNow() }
+        return found.sortedBy { ipSortKey(it.ip) }
+    }
+
+    /**
      * 并发扫描本机所在 `/24` 局域网中开放无线 ADB（默认 TCP 5555）的设备，
-     * 每命中一台立即通过 [onFound] 流式回调上屏，不再让用户干等整段超时。
+     * 通过真实 ADB CNXN 协议头校验过滤 VPN/代理假建连，每命中一台立即流式回调上屏。
      */
     fun scanAdbDevices(
         port: Int = DEFAULT_ADB_PORT,
-        connectTimeoutMs: Int = 260,
+        connectTimeoutMs: Int = 300,
         onFound: ((AdbCandidate) -> Unit)? = null
     ): List<AdbCandidate> {
         val candidates = buildSubnetScanIps(localPrivateIpv4Addresses())
         if (candidates.isEmpty()) return emptyList()
         val found = CopyOnWriteArrayList<AdbCandidate>()
-        val pool = Executors.newFixedThreadPool(32)
+        val pool = Executors.newFixedThreadPool(48)
         try {
             for (ip in candidates) {
                 pool.execute {
-                    val open = try {
-                        Socket().use { s ->
-                            s.connect(InetSocketAddress(ip, port), connectTimeoutMs)
-                            true
-                        }
-                    } catch (_: Exception) {
-                        false
-                    }
-                    if (open) {
+                    val isAdb = AdbClient.probeAdbEndpoint(
+                        host = ip,
+                        port = port,
+                        connectTimeoutMs = connectTimeoutMs,
+                        readTimeoutMs = 450
+                    )
+                    if (isAdb) {
                         val hello = probeHello(ip, DEFAULT_HTTP_PORT, timeoutMs = 600)
                         val item = AdbCandidate(
                             ip = ip,
                             port = port,
                             studyOnTvName = hello?.name.orEmpty(),
-                            studyOnTvVersion = hello?.version.orEmpty()
+                            studyOnTvVersion = hello?.version.orEmpty(),
+                            studyOnTvIsTv = hello?.isTv
                         )
                         found.add(item)
                         onFound?.invoke(item)
@@ -422,7 +465,7 @@ object LanNet {
                 }
             }
             pool.shutdown()
-            pool.awaitTermination(8, TimeUnit.SECONDS)
+            pool.awaitTermination(12, TimeUnit.SECONDS)
         } catch (_: Exception) {
             pool.shutdownNow()
         }
@@ -437,24 +480,13 @@ object LanNet {
 
     private fun broadcastTargets(): Set<InetAddress> {
         val targets = LinkedHashSet<InetAddress>()
-        try {
-            val ifaces = NetworkInterface.getNetworkInterfaces()
-            while (ifaces != null && ifaces.hasMoreElements()) {
-                val iface = ifaces.nextElement()
-                if (!iface.isUp || iface.isLoopback) continue
-                for (ia in iface.interfaceAddresses) {
-                    val addr = ia.address
-                    if (addr is Inet4Address && isPrivateLanIp(addr.hostAddress.orEmpty())) {
-                        ia.broadcast?.let { targets.add(it) }
-                    }
-                }
+        for (iface in activeLanInterfaces()) {
+            for (ia in iface.interfaceAddresses) {
+                val ip = (ia.address as? Inet4Address)?.hostAddress.orEmpty()
+                if (isPrivateLanIp(ip)) ia.broadcast?.let { targets.add(it) }
             }
-        } catch (_: Exception) {
         }
-        try {
-            targets.add(InetAddress.getByName("255.255.255.255"))
-        } catch (_: Exception) {
-        }
+        try { targets.add(InetAddress.getByName("255.255.255.255")) } catch (_: Exception) { }
         return targets
     }
 }

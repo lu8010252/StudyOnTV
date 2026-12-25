@@ -1,7 +1,6 @@
 package com.studyontv.parent
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.os.Build
 import android.util.Base64
@@ -365,51 +364,57 @@ object ParentDiag {
         }.apply { name = "parent-log-upload"; isDaemon = true }.start()
     }
 
-    fun showMenuDialog(activity: Activity) {
-        val enabled = telemetryEnabled(activity)
-        val items = ArrayList<String>()
-        if (!BuildConfig.LOCAL_ONLY) {
-            items.add("检查更新")
-            items.add("上报日志")
-            items.add(if (enabled) "自动上报日志：开" else "自动上报日志：关")
-        } else {
-            items.add("仅本地版（已关闭联网）")
+    fun showMenuDialog(
+        activity: Activity,
+        onChangeLanguage: (() -> Unit)? = null,
+        onUpdateFound: ((ParentUpdater.UpdateInfo) -> Unit)? = null
+    ) {
+        val p = ParentUi.palette(activity)
+        if (BuildConfig.LOCAL_ONLY) {
+            if (onChangeLanguage != null) {
+                onChangeLanguage()
+            } else {
+                Toast.makeText(activity, "v${BuildConfig.VERSION_NAME} · 仅本地版", Toast.LENGTH_SHORT).show()
+            }
+            return
         }
-        AlertDialog.Builder(activity)
-            .setTitle("家长端 v${BuildConfig.VERSION_NAME}")
-            .setItems(items.toTypedArray()) { _, which ->
-                if (BuildConfig.LOCAL_ONLY) return@setItems
-                when (which) {
-                    0 -> {
-                        Toast.makeText(activity, "检查中…", Toast.LENGTH_SHORT).show()
-                        ParentUpdater.check(activity, forceRefresh = true) { info, err ->
-                            activity.runOnUiThread {
-                                if (activity.isFinishing) return@runOnUiThread
-                                when {
-                                    info != null -> ParentUpdater.showUpdateDialog(activity, info)
-                                    !err.isNullOrBlank() -> Toast.makeText(activity, "检查失败：$err", Toast.LENGTH_LONG).show()
-                                    else -> Toast.makeText(activity, "已是最新版", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                    }
-                    1 -> {
-                        Toast.makeText(activity, "正在上报日志…", Toast.LENGTH_SHORT).show()
-                        uploadRuntimeLogsIfDue(activity, force = true) { _, message ->
-                            activity.runOnUiThread { Toast.makeText(activity, message, Toast.LENGTH_SHORT).show() }
-                        }
-                    }
-                    2 -> {
-                        setTelemetryEnabled(activity, !enabled)
-                        Toast.makeText(
-                            activity,
-                            if (!enabled) "已开启自动上报" else "已关闭自动上报",
-                            Toast.LENGTH_SHORT
-                        ).show()
+        val items = ArrayList<Triple<String, String, () -> Unit>>()
+        if (onChangeLanguage != null) {
+            items.add(Triple(activity.getString(R.string.lang_dialog_title), "", onChangeLanguage))
+        }
+        items.add(Triple("检查更新", "") {
+            Toast.makeText(activity, "检查中…", Toast.LENGTH_SHORT).show()
+            ParentRuntimeManager.startCheck(activity, forceRefresh = true) { hotVer ->
+                if (!hotVer.isNullOrBlank()) {
+                    activity.runOnUiThread {
+                        if (!activity.isFinishing) Toast.makeText(activity, "内核已更新至 v$hotVer", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
-            .setNegativeButton("关闭", null)
-            .show()
+            ParentUpdater.check(activity, forceRefresh = true) { info, err ->
+                activity.runOnUiThread {
+                    if (activity.isFinishing) return@runOnUiThread
+                    when {
+                        info != null -> {
+                            if (onUpdateFound != null) {
+                                onUpdateFound(info)
+                                Toast.makeText(activity, activity.getString(R.string.updater_new_version, info.version), Toast.LENGTH_SHORT).show()
+                            } else {
+                                ParentUpdater.openDownloadPage(activity, info)
+                            }
+                        }
+                        !err.isNullOrBlank() -> Toast.makeText(activity, "检查失败：$err", Toast.LENGTH_LONG).show()
+                        else -> Toast.makeText(activity, "已是最新版", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        })
+        ParentUi.showBottomSheet(
+            activity = activity,
+            p = p,
+            title = activity.getString(R.string.app_name),
+            subtitle = "v${BuildConfig.VERSION_NAME} · 内核 v${ParentRuntimeManager.activeVersion()}",
+            items = items
+        )
     }
 }

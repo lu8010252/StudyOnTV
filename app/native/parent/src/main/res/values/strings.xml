@@ -85,4 +85,5 @@
     <string name="updater_badge_available">Update</string>
     <string name="updater_keep_devices">Updating keeps all saved devices</string>
     <string name="updater_no_browser_copied">No browser found; download link copied</string>
+    <string name="home_upgrade_btn">Upgrade</string>
 </resources>

@@ -85,4 +85,5 @@
     <string name="updater_badge_available">Mise à jour</string>
     <string name="updater_keep_devices">La mise à jour conserve tous les appareils enregistrés</string>
     <string name="updater_no_browser_copied">Aucun navigateur trouvé ; lien de téléchargement copié</string>
+    <string name="home_upgrade_btn">Mettre à jour</string>
 </resources>

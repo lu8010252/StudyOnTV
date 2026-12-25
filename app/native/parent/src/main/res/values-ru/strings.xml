@@ -85,4 +85,5 @@
     <string name="updater_badge_available">Обновление</string>
     <string name="updater_keep_devices">При обновлении все сохранённые устройства сохранятся</string>
     <string name="updater_no_browser_copied">Браузер не найден; ссылка для скачивания скопирована</string>
+    <string name="home_upgrade_btn">Обновить</string>
 </resources>

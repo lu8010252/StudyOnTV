@@ -51,21 +51,21 @@ object ParentUi {
         return if (dark) {
             Palette(
                 isDark = true,
-                bg = Color.parseColor("#0F1218"),
-                surface = Color.parseColor("#171B24"),
-                surfaceAlt = Color.parseColor("#222836"),
-                border = Color.argb(24, 255, 255, 255),
-                textPrimary = Color.parseColor("#F3F4F6"),
+                bg = Color.parseColor("#0D1017"),
+                surface = Color.parseColor("#161B26"),
+                surfaceAlt = Color.parseColor("#212838"),
+                border = Color.argb(28, 255, 255, 255),
+                textPrimary = Color.parseColor("#F5F7FA"),
                 textSecondary = Color.parseColor("#CBD5E1"),
-                textMuted = Color.parseColor("#94A3B8"),
-                accent = Color.parseColor("#60A5FA"),
-                primaryFg = Color.parseColor("#0F172A"),
-                accentSoft = Color.parseColor("#172554"),
-                accentText = Color.parseColor("#BFDBFE"),
+                textMuted = Color.parseColor("#8B96A9"),
+                accent = Color.parseColor("#2563EB"),
+                primaryFg = Color.WHITE,
+                accentSoft = Color.parseColor("#1B2D52"),
+                accentText = Color.parseColor("#93C5FD"),
                 green = Color.parseColor("#34D399"),
-                greenSoft = Color.parseColor("#064E3B"),
+                greenSoft = Color.parseColor("#0D3329"),
                 amber = Color.parseColor("#FBBF24"),
-                amberSoft = Color.parseColor("#451A03"),
+                amberSoft = Color.parseColor("#36260A"),
                 red = Color.parseColor("#F87171"),
                 redSoft = Color.parseColor("#450A0A")
             )
@@ -158,16 +158,6 @@ object ParentUi {
             background = roundedBg(context, p.surface, radiusDp = 16, strokeColor = if (p.isDark) p.border else null)
         }
 
-    fun statusDot(context: Context, color: Int, sizeDp: Int = 8): View =
-        View(context).apply {
-            val sz = dp(context, sizeDp)
-            layoutParams = LinearLayout.LayoutParams(sz, sz)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(color)
-            }
-        }
-
     fun hairline(context: Context, p: Palette, insetStartDp: Int = 0): View =
         View(context).apply {
             setBackgroundColor(p.border)
@@ -183,7 +173,7 @@ object ParentUi {
             setTextColor(p.textPrimary)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            val sz = dp(context, 36)
+            val sz = dp(context, 44)
             layoutParams = LinearLayout.LayoutParams(sz, sz)
             background = roundedBg(context, p.surfaceAlt, radiusDp = 99, clickable = true)
             isClickable = true
@@ -198,6 +188,7 @@ object ParentUi {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.primaryFg)
             gravity = Gravity.CENTER
+            minHeight = dp(context, 44)
             val ph = dp(context, 16)
             val pv = dp(context, 10)
             setPadding(ph, pv, ph, pv)
@@ -210,7 +201,7 @@ object ParentUi {
     fun secondaryButton(context: Context, p: Palette, text: String, onClick: () -> Unit): TextView =
         TextView(context).apply {
             this.text = text
-            textSize = 13f
+            textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.textPrimary)
             gravity = Gravity.CENTER
@@ -219,9 +210,9 @@ object ParentUi {
             setPadding(ph, pv, ph, pv)
             background = roundedBg(
                 context,
-                p.surface,
-                radiusDp = 10,
-                strokeColor = if (p.isDark) p.border else null,
+                if (p.isDark) p.surfaceAlt else p.surface,
+                radiusDp = 12,
+                strokeColor = p.border,
                 clickable = true
             )
             isClickable = true
@@ -254,6 +245,7 @@ object ParentUi {
         TextView(context).apply {
             this.text = text
             textSize = 11f
+            maxLines = 1
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(textColor)
             val ph = dp(context, 8)
@@ -280,6 +272,122 @@ object ParentUi {
                 if (heightDp > 0) dp(context, heightDp) else 1
             )
         }
+
+    fun showBottomSheet(
+        activity: Activity,
+        p: Palette,
+        title: String,
+        subtitle: String = "",
+        items: List<Triple<String, String, () -> Unit>>,
+        selectedIndex: Int = -1
+    ) {
+        val sheet = android.app.Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(true)
+            window?.let { w ->
+                w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                w.setGravity(Gravity.BOTTOM)
+                w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                w.setDimAmount(0.55f)
+            }
+        }
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val bg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(if (p.isDark) Color.parseColor("#1A202E") else p.surface)
+                val r = dp(activity, 20).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                if (p.isDark) setStroke(1, p.border)
+            }
+            background = bg
+            setPadding(0, dp(activity, 10), 0, dp(activity, 6))
+            addView(View(activity).apply {
+                background = roundedBg(activity, p.border, radiusDp = 99)
+                layoutParams = LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 4)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(activity, 10)
+                }
+            })
+        }
+        card.addView(TextView(activity).apply {
+            text = title
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+            setPadding(dp(activity, 20), dp(activity, 6), dp(activity, 20), if (subtitle.isBlank()) dp(activity, 12) else dp(activity, 2))
+        })
+        if (subtitle.isNotBlank()) {
+            card.addView(TextView(activity).apply {
+                text = subtitle
+                textSize = 12.5f
+                setTextColor(p.textMuted)
+                setPadding(dp(activity, 20), 0, dp(activity, 20), dp(activity, 14))
+            })
+        }
+        card.addView(hairline(activity, p))
+
+        val listBox = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        for ((idx, item) in items.withIndex()) {
+            if (idx > 0) listBox.addView(hairline(activity, p, insetStartDp = 20))
+            val isSelected = idx == selectedIndex
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(activity, 52)
+                setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 20), dp(activity, 12))
+                background = roundedBg(activity, Color.TRANSPARENT, radiusDp = 0, clickable = true)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    sheet.dismiss()
+                    item.third()
+                }
+            }
+            row.addView(TextView(activity).apply {
+                text = item.first
+                textSize = 15f
+                setTextColor(if (isSelected) p.accentText else p.textPrimary)
+                if (isSelected) setTypeface(typeface, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            val rightLabel = if (isSelected && item.second.isEmpty()) "✓" else item.second
+            if (rightLabel.isNotEmpty()) {
+                row.addView(TextView(activity).apply {
+                    text = rightLabel
+                    textSize = if (isSelected) 16f else 13f
+                    if (isSelected) setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(if (isSelected) p.accentText else p.textMuted)
+                })
+            }
+            listBox.addView(row)
+        }
+        if (items.size > 6) {
+            card.addView(android.widget.ScrollView(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 360))
+                addView(listBox)
+            })
+        } else {
+            card.addView(listBox)
+        }
+        card.addView(hairline(activity, p))
+        card.addView(TextView(activity).apply {
+            text = activity.getString(R.string.common_cancel)
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.textSecondary)
+            gravity = Gravity.CENTER
+            minHeight = dp(activity, 50)
+            setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 20), dp(activity, 16))
+            background = roundedBg(activity, Color.TRANSPARENT, radiusDp = 0, clickable = true)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { sheet.dismiss() }
+        })
+        sheet.setContentView(card)
+        sheet.show()
+    }
 
     fun copyToClipboard(context: Context, label: String, text: String, toastMsg: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

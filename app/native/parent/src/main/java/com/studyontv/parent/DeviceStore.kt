@@ -74,26 +74,26 @@ object DeviceStore {
 
     /**
      * 纯函数合并逻辑：
-     * - 同 `id` 的设备发现新 IP 时自动更新地址，保留用户的 `pinned` 状态；
-     * - 不同 `id` 但占用了同一地址时清理旧条目（例如设备重装）；
-     * - 排序规则：置顶优先 -> 最近活跃优先 -> 名称字母序。
+     * - 同 `id` 的设备发现新 IP 时原地更新地址，保留用户的 `pinned` 状态与原有列表顺序；
+     * - 不同 `id` 但占用了同一地址时原地替换旧条目（例如设备重装）；
+     * - 排序规则：置顶优先，其余严格保持原位，不按 `lastSeenAt` 重排，避免扫描回包先后导致列表跳动。
      */
     internal fun mergeDiscovered(
         existing: List<SavedDevice>,
         discovered: List<LanNet.DiscoveredDevice>
     ): List<SavedDevice> {
-        val byId = LinkedHashMap<String, SavedDevice>()
-        for (item in existing) byId[item.id] = item
+        val list = existing.toMutableList()
         for (d in discovered) {
             val parsed = LanNet.parseManualHost("${d.scheme}://${LanNet.formatHostPort(d.ip, d.port, d.scheme)}", d.port)
                 ?: continue
-            val prevById = byId[d.id]
-            val prevByHost = byId.values.firstOrNull {
+            val idxById = list.indexOfFirst { it.id == d.id }
+            val idxByHost = list.indexOfFirst {
                 it.ip == parsed.ip && it.port == parsed.port && it.scheme == parsed.scheme && it.id != d.id
             }
-            if (prevByHost != null) byId.remove(prevByHost.id)
+            val prevById = if (idxById >= 0) list[idxById] else null
+            val prevByHost = if (idxByHost >= 0) list[idxByHost] else null
             val pinned = prevById?.pinned ?: prevByHost?.pinned ?: false
-            byId[d.id] = SavedDevice(
+            val updated = SavedDevice(
                 id = d.id,
                 name = d.name.ifBlank { prevById?.name ?: parsed.ip },
                 ip = parsed.ip,
@@ -105,16 +105,20 @@ object DeviceStore {
                 lastSeenAt = maxOf(d.lastSeenAt, prevById?.lastSeenAt ?: 0L),
                 scheme = parsed.scheme
             )
+            when {
+                idxById >= 0 -> {
+                    list[idxById] = updated
+                    if (idxByHost >= 0) list.removeAt(idxByHost)
+                }
+                idxByHost >= 0 -> list[idxByHost] = updated
+                else -> list.add(updated)
+            }
         }
-        return sortDevices(byId.values.toList())
+        return sortDevices(list)
     }
 
     internal fun sortDevices(list: List<SavedDevice>): List<SavedDevice> =
-        list.sortedWith(
-            compareByDescending<SavedDevice> { it.pinned }
-                .thenByDescending { it.lastSeenAt }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
-        )
+        list.sortedByDescending { it.pinned }
 
     fun load(context: Context): List<SavedDevice> {
         val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)

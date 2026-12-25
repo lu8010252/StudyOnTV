@@ -27,8 +27,8 @@ object ReleaseApkFetcher {
     private const val MAX_REDIRECTS = 6
 
     private val MANIFEST_URLS = listOf(
-        "https://cdn.jsdelivr.net/gh/chadyi/StudyOnTV@main/update.json",
-        "https://raw.githubusercontent.com/chadyi/StudyOnTV/main/update.json"
+        "https://cdn.jsdelivr.net/gh/lu8010252/StudyOnTV@main/update.json",
+        "https://raw.githubusercontent.com/lu8010252/StudyOnTV/main/update.json"
     )
 
     data class ReleaseMeta(
@@ -40,14 +40,12 @@ object ReleaseApkFetcher {
         val source: String
     )
 
+    private fun manifestUrls(): List<String> = ParentRuntimeManager.withFallback { it.apkManifestUrls() }
+
     fun fetchLatestMeta(flavor: TvProvisioner.TargetFlavor): ReleaseMeta {
         val errors = ArrayList<String>()
-        try {
-            fetchFromPgyer(flavor)?.let { return it }
-        } catch (e: Exception) {
-            errors.add("蒲公英：${e.message}")
-        }
-        for (url in MANIFEST_URLS) {
+        // (二改) 不从上游蒲公英拉受控端包，避免给电视装上上游版；只认二改仓库清单，失败改选本地包
+        for (url in manifestUrls()) {
             try {
                 fetchFromManifest(url, flavor)?.let { return it }
             } catch (e: Exception) {
@@ -58,9 +56,12 @@ object ReleaseApkFetcher {
     }
 
     private fun fetchFromPgyer(flavor: TvProvisioner.TargetFlavor): ReleaseMeta? {
+        val pgyerKey = ParentRuntimeManager.withFallback {
+            it.devicePgyerKey(flavor == TvProvisioner.TargetFlavor.TV)
+        }.ifBlank { flavor.pgyerKey }
         val form = listOf(
             "_api_key" to PGYER_SDK_API_KEY,
-            "agKey" to flavor.pgyerKey,
+            "agKey" to pgyerKey,
             "version" to "0.0.0",
             "build" to "0",
             "sdkapi" to "30"
@@ -130,6 +131,53 @@ object ReleaseApkFetcher {
         }
     }
 
+    /** 构造受控端 APK 的标准缓存路径（供预下载与无线 ADB 命中同一缓存文件）。 */
+    fun cachedApkFile(context: Context, flavor: TvProvisioner.TargetFlavor, version: String): File {
+        val dir = File(context.cacheDir, "apks").apply { mkdirs() }
+        val safeVersion = version.trim().removePrefix("v").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(dir, "studyontv-${flavor.manifestKey}-v$safeVersion.apk")
+    }
+
+    fun isCachedForVersion(
+        context: Context,
+        flavor: TvProvisioner.TargetFlavor,
+        version: String,
+        expectedSha256: String = "",
+        expectedSize: Long = 0L
+    ): Boolean {
+        val target = cachedApkFile(context, flavor, version)
+        return isValidCachedApk(target, expectedSha256, expectedSize)
+    }
+
+    /** 清理同一变体下过期的历史预下载缓存文件，仅保留当前最新版本。 */
+    fun cleanupStaleCachedApks(context: Context, flavor: TvProvisioner.TargetFlavor, keepFileName: String) {
+        val dir = File(context.cacheDir, "apks")
+        if (!dir.isDirectory) return
+        val prefix = "studyontv-${flavor.manifestKey}-v"
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".apk") && f.name != keepFileName) {
+                try { f.delete() } catch (_: Exception) { }
+            }
+        }
+    }
+
+    /** 断网或拉取清单失败时，查找本地已预下载且校验通过的最新受控端 APK。 */
+    fun findBestCachedApk(context: Context, flavor: TvProvisioner.TargetFlavor): Pair<File, String>? {
+        val dir = File(context.cacheDir, "apks")
+        if (!dir.isDirectory) return null
+        val prefix = "studyontv-${flavor.manifestKey}-v"
+        val candidates = dir.listFiles().orEmpty()
+            .filter { it.isFile && it.name.startsWith(prefix) && it.name.endsWith(".apk") && isValidCachedApk(it, "", 0L) }
+            .map { file ->
+                val ver = file.name.removePrefix(prefix).removeSuffix(".apk")
+                file to ver
+            }
+        if (candidates.isEmpty()) return null
+        return candidates.reduce { best, cur ->
+            if (ParentUpdater.isNewer(cur.second, best.second)) cur else best
+        }
+    }
+
     /**
      * 下载并缓存目标 APK，校验 ZIP 魔数与可选 SHA-256。
      */
@@ -139,8 +187,7 @@ object ReleaseApkFetcher {
         onProgress: (percent: Int) -> Unit
     ): File {
         val dir = File(context.cacheDir, "apks").apply { mkdirs() }
-        val safeVersion = meta.version.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val target = File(dir, "studyontv-${meta.flavor.manifestKey}-v$safeVersion.apk")
+        val target = cachedApkFile(context, meta.flavor, meta.version)
 
         if (isValidCachedApk(target, meta.sha256, meta.expectedSize)) {
             onProgress(100)

@@ -23,6 +23,7 @@ class AdbWizardActivity : Activity() {
     companion object {
         const val EXTRA_PREFILL_IP = "prefill_ip"
         const val EXTRA_FIX_ONLY = "fix_only"
+        const val EXTRA_TARGET_FLAVOR = "target_flavor"
         private const val REQ_PICK_APK = 5201
     }
 
@@ -48,12 +49,24 @@ class AdbWizardActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ParentDiag.init(this)
+        ParentRuntimeManager.init(this)
         val palette = ParentUi.palette(this)
         ParentUi.applySystemBars(this, palette)
 
         val prefillIp = intent.getStringExtra(EXTRA_PREFILL_IP).orEmpty().trim()
-        if (intent.getBooleanExtra(EXTRA_FIX_ONLY, false)) {
+        val fixOnly = intent.getBooleanExtra(EXTRA_FIX_ONLY, false)
+        val customRoot = ParentRuntimeManager.withFallback {
+            it.replaceAdbWizardView(this, ParentHostBridgeImpl(this), prefillIp, fixOnly)
+        }
+        if (customRoot != null) {
+            setContentView(customRoot)
+            return
+        }
+        if (fixOnly) {
             mode = TvProvisioner.Mode.FIX_PERMISSIONS_ONLY
+        }
+        if (intent.getStringExtra(EXTRA_TARGET_FLAVOR) == "mobile") {
+            apkSource = ApkSource.AUTO_MOBILE
         }
 
         views = AdbWizardViews(
@@ -63,6 +76,13 @@ class AdbWizardActivity : Activity() {
             callbacks = object : AdbWizardViews.Callbacks {
                 override fun onBack() = finish()
                 override fun onScanAdb() = triggerAdbScan()
+                override fun onSelectCandidate(candidate: LanNet.AdbCandidate) {
+                    if (!running.get() && apkSource != ApkSource.LOCAL_FILE) {
+                        val isTv = candidate.studyOnTvIsTv ?: return
+                        apkSource = if (isTv) ApkSource.AUTO_TV else ApkSource.AUTO_MOBILE
+                        syncModeAndSource()
+                    }
+                }
                 override fun onSelectMode(mode: TvProvisioner.Mode) {
                     if (!running.get()) {
                         this@AdbWizardActivity.mode = mode
@@ -222,7 +242,12 @@ class AdbWizardActivity : Activity() {
         worker.execute {
             ParentDiag.info("AdbWizard", "start mode=$activeMode source=$activeSource target=${parsed.host}")
             try {
-                val (apkToInstall, preferredFlavor) = resolveInstallArtifact(activeMode, activeSource, chosenLocal)
+                val useAutoResolver = activeMode == TvProvisioner.Mode.INSTALL_AND_CONFIGURE && activeSource != ApkSource.LOCAL_FILE
+                val (apkToInstall, preferredFlavor) = if (useAutoResolver) {
+                    null to null
+                } else {
+                    resolveInstallArtifact(activeMode, activeSource, chosenLocal)
+                }
                 val crypto = AdbCrypto.loadOrCreate(this)
                 val result = TvProvisioner.provision(
                     ip = parsed.ip.trim('[', ']'),
@@ -242,11 +267,21 @@ class AdbWizardActivity : Activity() {
                         override fun onWaitingForTvApproval(ip: String) {
                             runOnUiThread { views.setApprovalBannerVisible(true, scroll = true) }
                         }
-
-                        override fun onPushProgress(percent: Int) {
-                            // 进度已通过 onStep("push") 推送
+                    },
+                    apkResolver = if (useAutoResolver) { info ->
+                        val requested = if (activeSource == ApkSource.AUTO_TV) {
+                            TvProvisioner.TargetFlavor.TV
+                        } else {
+                            TvProvisioner.TargetFlavor.MOBILE
                         }
-                    }
+                        val effective = TvProvisioner.resolveAutoFlavor(requested, info)
+                        val resolvedSource = if (effective == TvProvisioner.TargetFlavor.TV) {
+                            ApkSource.AUTO_TV
+                        } else {
+                            ApkSource.AUTO_MOBILE
+                        }
+                        resolveInstallArtifact(activeMode, resolvedSource, null)
+                    } else null
                 )
 
                 result.discoveredDevice?.let { found ->
@@ -301,18 +336,35 @@ class AdbWizardActivity : Activity() {
             TvProvisioner.TargetFlavor.MOBILE
         }
         postStep(TvProvisioner.StepUpdate("download", "获取最新版本", TvProvisioner.StepState.RUNNING))
-        val meta = ReleaseApkFetcher.fetchLatestMeta(flavor)
-        postStep(TvProvisioner.StepUpdate("download", "下载 v${meta.version}", TvProvisioner.StepState.RUNNING, "0%"))
-        val downloaded = ReleaseApkFetcher.downloadApk(this, meta) { pct ->
-            postStep(TvProvisioner.StepUpdate("download", "下载 v${meta.version}", TvProvisioner.StepState.RUNNING, "$pct%"))
+        val meta = try {
+            ReleaseApkFetcher.fetchLatestMeta(flavor)
+        } catch (e: Exception) {
+            val cached = ReleaseApkFetcher.findBestCachedApk(this, flavor)
+            if (cached != null) {
+                val (file, ver) = cached
+                val sizeMb = String.format(Locale.US, "%.1f MB", file.length() / (1024.0 * 1024.0))
+                postStep(TvProvisioner.StepUpdate("download", "已命中本地预下载 v$ver（$sizeMb）", TvProvisioner.StepState.OK, "离线缓存"))
+                return file to flavor
+            }
+            throw e
         }
+        val hitCache = ReleaseApkFetcher.isCachedForVersion(this, flavor, meta.version, meta.sha256, meta.expectedSize)
+        if (!hitCache) {
+            postStep(TvProvisioner.StepUpdate("download", "下载 v${meta.version}", TvProvisioner.StepState.RUNNING, "0%"))
+        }
+        val downloaded = ReleaseApkFetcher.downloadApk(this, meta) { pct ->
+            if (!hitCache) {
+                postStep(TvProvisioner.StepUpdate("download", "下载 v${meta.version}", TvProvisioner.StepState.RUNNING, "$pct%"))
+            }
+        }
+        ReleaseApkFetcher.cleanupStaleCachedApks(this, flavor, keepFileName = downloaded.name)
         val sizeMb = String.format(Locale.US, "%.1f MB", downloaded.length() / (1024.0 * 1024.0))
         postStep(
             TvProvisioner.StepUpdate(
                 "download",
-                "已下载 v${meta.version}（$sizeMb）",
+                if (hitCache) "已命中预下载 v${meta.version}（$sizeMb）" else "已下载 v${meta.version}（$sizeMb）",
                 TvProvisioner.StepState.OK,
-                meta.source
+                if (hitCache) "本地预下载" else meta.source
             )
         )
         return downloaded to flavor
