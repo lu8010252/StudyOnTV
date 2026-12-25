@@ -269,6 +269,11 @@ class LocalStore(
 
     fun questionMeta(child: String = activeChild()): JSONObject = questionMetaImpl(child)
     fun countQuestions(): Int = countQuestionsImpl()
+    /** (二改) 含已淘汰/停用的全部题目数，SeedAssets 用它避免重复导入内置题库 */
+    fun countAllQuestions(): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM questions", null).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
     fun coverage(
         sample: Int = 20, child: String = activeChild(), gradeSubjects: Map<String, List<String>> = emptyMap(),
         subjects: List<String> = emptyList(), levels: List<String> = emptyList(), banks: List<String> = emptyList()

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
@@ -302,6 +303,8 @@ class GateService : Service() {
         fun rememberActive(pkg: String) { lastActivePackage = pkg }
         fun rememberedActive(): String? = lastActivePackage
         val running: Boolean get() = instance != null
+        /** (二改) 自唤醒闹钟判断服务是否存活 */
+        fun isRunning(): Boolean = instance != null
 
         fun start(context: Context) {
             val intent = Intent(context, GateService::class.java)
