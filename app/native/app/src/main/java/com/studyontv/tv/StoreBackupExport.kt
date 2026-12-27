@@ -10,7 +10,7 @@ internal fun LocalStore.exportBackupImpl(includeQuestions: Boolean): JSONObject 
     readableDatabase.rawQuery("SELECT k,v FROM kv", null).use { c ->
         while (c.moveToNext()) {
             val k = c.getString(0) ?: continue
-            if (k in LocalStore.SECRET_KV_KEYS || k.startsWith("rt_secret_") || k.contains(":rt_secret_") || LocalStore.isEphemeralKvKey(k)) continue
+            if (LocalStore.isSecretKvKey(k) || k.startsWith("rt_secret_") || k.contains(":rt_secret_") || LocalStore.isEphemeralKvKey(k)) continue
             kvObj.put(k, c.getString(1) ?: "")
         }
     }

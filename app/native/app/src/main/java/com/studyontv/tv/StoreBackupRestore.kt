@@ -256,7 +256,7 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
                 val keys = kv.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
-                    if (k in LocalStore.SECRET_KV_KEYS || LocalStore.isEphemeralKvKey(k)) continue
+                    if (LocalStore.isSecretKvKey(k) || LocalStore.isEphemeralKvKey(k)) continue
                     // 合并备份时，已有账本继续使用本机的来源和组数。
                     val field = k.substringAfterLast(':')
                     if (field in usageDayFields && (k.removeSuffix(field) + "usage_day") in priorUsageDays) continue

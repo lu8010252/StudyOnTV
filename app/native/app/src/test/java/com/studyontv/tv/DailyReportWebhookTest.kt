@@ -222,6 +222,10 @@ class DailyReportWebhookTest {
     @Test
     fun backupSecurityAndRouteIsolationProtectWebhookCredentials() {
         assertTrue("daily_report_settings" in LocalStore.SECRET_KV_KEYS)
+        // 星星屋令牌在 points_settings 里，默认孩子和 child:<id>: 前缀两种键都不能进备份
+        assertTrue(LocalStore.isSecretKvKey("points_settings"))
+        assertTrue(LocalStore.isSecretKvKey("child:abc:points_settings"))
+        assertFalse(LocalStore.isSecretKvKey("child:abc:config"))
         assertTrue("daily_report_settings" in LocalStore.SHARED_KEYS)
         assertTrue(LocalStore.isEphemeralKvKey("daily_report_status"))
 
