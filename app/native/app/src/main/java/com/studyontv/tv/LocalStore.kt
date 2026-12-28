@@ -46,7 +46,7 @@ class LocalStore(
 
         /** 含密钥的 kv 键判断：按孩子作用域的键带 child:<id>: 前缀，要剥掉前缀再比对。 */
         internal fun isSecretKvKey(key: String): Boolean =
-            key.substringAfterLast(':') in SECRET_KV_KEYS
+            key.substringAfterLast(':') in SECRET_KV_KEYS || key.substringAfterLast(':').startsWith("rt_secret_")
         /** 绑定本机单调时钟、重启计数或半途会话的瞬态存储键：导出与恢复一律跳过，避免换机污染 */
         internal val EPHEMERAL_KV_KEYS = setOf(
             "active_round", "last_answer", "feedback_result", "feedback_deadline",

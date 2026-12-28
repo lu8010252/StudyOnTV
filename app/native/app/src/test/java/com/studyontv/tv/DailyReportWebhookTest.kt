@@ -226,6 +226,9 @@ class DailyReportWebhookTest {
         assertTrue(LocalStore.isSecretKvKey("points_settings"))
         assertTrue(LocalStore.isSecretKvKey("child:abc:points_settings"))
         assertFalse(LocalStore.isSecretKvKey("child:abc:config"))
+        // 伪造/旧备份不能注入 rt_secret 键（恢复侧与导出侧同口径）
+        assertTrue(LocalStore.isSecretKvKey("rt_secret_remote_relay"))
+        assertTrue(LocalStore.isSecretKvKey("child:abc:rt_secret_token"))
         assertTrue("daily_report_settings" in LocalStore.SHARED_KEYS)
         assertTrue(LocalStore.isEphemeralKvKey("daily_report_status"))
 

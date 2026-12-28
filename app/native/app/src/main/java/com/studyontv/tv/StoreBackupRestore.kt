@@ -220,7 +220,8 @@ internal fun LocalStore.restoreBackupImpl(backup: JSONObject, mode: String, scop
                 db.delete("question_progress", null, null)
                 db.delete("question_stats", null, null)
                 db.delete("rt_docs", null, null)
-                db.delete("kv", "k NOT IN ('admin_token','grading_settings','speech_settings','daily_report_settings','onboarded')", null)
+                // points_settings 含星星屋登录令牌且备份里没有，replace 时必须保留本机这份（含 child:<id>: 前缀）
+                db.delete("kv", "k NOT IN ('admin_token','grading_settings','speech_settings','daily_report_settings','onboarded','points_settings') AND k NOT LIKE 'child:%:points_settings'", null)
                 if (backup.optBoolean("includeQuestions", true) && backup.has("questions")) {
                     db.delete("questions", null, null)
                 }

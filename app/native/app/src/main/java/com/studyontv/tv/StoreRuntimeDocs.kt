@@ -161,7 +161,7 @@ internal fun LocalStore.restoreRuntimeDocsImpl(db: SQLiteDatabase, arr: JSONArra
         val ns = item.optString("ns").trim()
         val id = item.optString("id").trim()
         val data = item.optString("data")
-        if (!RT_NS_RE.matches(ns) || id.isEmpty() || id.length > 96 || data.length > MAX_RT_VALUE_LEN) continue
+        if (!RT_NS_RE.matches(ns) || ns.startsWith("secret") || id.isEmpty() || id.length > 96 || data.length > MAX_RT_VALUE_LEN) continue
         db.insertWithOnConflict("rt_docs", null, ContentValues().apply {
             put("ns", ns)
             put("id", id)
